@@ -46,6 +46,14 @@
 
 ### Breaking
 
+- **formosh 0.11.0 drops the `x-*` schema extensions.** `x-widget`, `x-accept`,
+  `x-max-file-size`, `x-addable` and `x-removable` on JSON Schema nodes are
+  ignored — formosh logs one `console.warn` naming the paths where it found
+  them. A field hidden with `"x-widget": "hidden"`, the way the Slicer docs
+  kept validator-filled fields out of the form, now renders as an ordinary
+  input. Move each hint to the record type's UiSchema (`ui_schema`, or the
+  `{name}.ui_schema.json` sidecar): `{"x_min": {"ui:widget": "hidden"}}`.
+  Clarinet's own schemas carried none of these keys.
 - **`clarinet.api.masking.mask_records` is async and takes a repository.**
   `await mask_records(records, user, repo)` (and the new single-record
   `mask_record`) resolve the viewer-list anon UIDs through

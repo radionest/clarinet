@@ -183,11 +183,13 @@ against the schema (pass 1) → run the validator in Slicer → merge
 `__execResult` over the validated data, **validator wins** on collisions →
 re-validate the merged dict (pass 2) → persist.
 
-The canonical use is a field marked `"x-widget": "hidden"` in the JSON Schema:
-the form does not render it, the validator computes it. **Do not mark such
-fields `required`** — pass 1 runs against the still-empty form and would 422
-before Slicer ever runs. For a presence guarantee, use a custom Python validator
-with `run_on_partial=False`, which runs during pass 2.
+The canonical use is a field marked `"ui:widget": "hidden"` in the record
+type's UiSchema: the form does not render it, the validator computes it.
+Presentation hints live in the UiSchema only — formosh removed its `x-*` JSON
+Schema extensions in 0.11 and ignores a leftover `"x-widget": "hidden"`.
+**Do not mark such fields `required`** — pass 1 runs against the still-empty
+form and would 422 before Slicer ever runs. For a presence guarantee, use a
+custom Python validator with `run_on_partial=False`, which runs during pass 2.
 
 This merge exists because HTTP callbacks from a validator are impossible: at
 that moment the record is `inwork` and mid-transition, so prefill rejects it,
