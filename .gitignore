@@ -99,6 +99,8 @@ docs/superpowers/
 /.zcode/*
 !/.zcode/config.json
 !/.zcode/hooks/
+# Linked worktrees created by zcode sessions (the main checkout stays on main)
+.worktrees/
 
 # CTK DICOM tag cache that headless Slicer drops in its cwd (make test-all-stages stage 1)
 /ctkDICOMTagCache.sql
