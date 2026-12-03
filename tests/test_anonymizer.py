@@ -2,10 +2,11 @@
 
 import hashlib
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 from dicomanonymizer import simpledicomanonymizer  # type: ignore[import-untyped]
-from pydicom import Dataset, config
+from pydicom import Dataset, config, dcmread
 from pydicom.dataelem import RawDataElement
 from pydicom.multival import MultiValue
 from pydicom.tag import Tag
@@ -548,6 +549,39 @@ class TestDateReplacement:
     def test_invalid_date_replacement_raises_at_construction(self) -> None:
         with pytest.raises(ValueError, match="date_replacement"):
             self._anonymizer("2025-01-01")
+
+    def test_dataset_read_from_file(self, tmp_path: Path) -> None:
+        """Elements arrive as RawDataElement; the profile converts the ones it touches."""
+        step = Dataset()
+        step.PerformedProcedureStepStartDate = "20250416"
+        ds = _patient_dataset()
+        ds.ReferencedPerformedProcedureStepSequence = [step]
+        file_meta = Dataset()
+        file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
+        file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+        file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        ds.file_meta = file_meta
+        path = tmp_path / "slice.dcm"
+        ds.save_as(path, enforce_file_format=True)
+
+        read = dcmread(path)
+        assert any(isinstance(elem, RawDataElement) for elem in read.elements())
+        DicomAnonymizer(
+            "test-salt",
+            "CLARINET_1",
+            "AnonName",
+            retain_tags=["PatientSex", "PatientBirthDate"],
+            date_replacement="20250101",
+        ).anonymize_dataset(read)
+
+        assert read.StudyDate == "20250101"
+        assert read.AcquisitionDateTime == "20250101000000.000000+0000"
+        assert (
+            read.ReferencedPerformedProcedureStepSequence[0].PerformedProcedureStepStartDate
+            == "20250101"
+        )
+        assert read.PatientSex == "F"
+        assert read.PatientBirthDate == "19650312"
 
 
 class TestFindInvalidVrValues:

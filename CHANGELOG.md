@@ -33,8 +33,10 @@
 - **The anonymizer's retention policy is configurable.** `anon_retain_tags`
   keeps the listed DICOM tags — keywords or `GGGG,EEEE` pairs, top-level
   elements only — verbatim on the anonymized copy, on top of the
-  `SeriesDescription` clarinet always kept; `["PatientSex", "PatientAge",
-  "PatientBirthDate"]` is what a research project needs to keep sex and age.
+  `SeriesDescription` clarinet always kept; `["PatientSex", "PatientAge"]` is
+  DICOM PS3.15's Retain Patient Characteristics option — what keeps sex and
+  age — and a project that also needs the birth date adds
+  `"PatientBirthDate"`.
   `anon_date_replacement` names a `YYYYMMDD` date that replaces the
   `00010101` / `00010101010101.000000+0000` sentinels the profile writes,
   recursively, at midnight. Both default off. An entry that does not resolve,

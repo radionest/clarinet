@@ -173,7 +173,7 @@ pointing into another study, still maps to the same anonymized UID in both.
 | `anon_failure_threshold` | `0.5` | Failure ratio at which the run raises instead of reporting |
 | `anon_per_study_patient_id` | `false` | Per-study hashed PatientID instead of `anon_id` |
 | `anon_per_study_patient_id_hex_length` | `8` | Hex slice length for that hash |
-| `anon_retain_tags` | `[]` | DICOM keywords / `GGGG,EEEE` kept verbatim on the anonymized copy |
+| `anon_retain_tags` | `[]` | DICOM keywords / `GGGG,EEEE` kept verbatim on the anonymized copy; env as a JSON list: `CLARINET_ANON_RETAIN_TAGS='["PatientSex","PatientAge"]'` |
 | `anon_date_replacement` | `None` | `YYYYMMDD` date replacing the `00010101` date sentinels |
 | `anon_names_list` | `None` | Path to a names list for `anon_name` |
 | `disk_path_template` | `{anon_patient_id}/{anon_study_uid}/{anon_series_uid}` | On-disk layout |
