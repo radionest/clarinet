@@ -28,9 +28,9 @@
 
 ## 5. Gates, openspec, PR
 
-- [ ] 5.1 `timeout 600 make check > /tmp/check-anon-retain-tags-final.txt 2>&1`; re-`Read` every edited file before any further edit (ruff format may have rewritten them)
-- [ ] 5.2 `timeout 300 ./scripts/run_tests.sh tests/test_anonymizer.py tests/test_settings.py tests/integration/test_anonymization.py -q > /tmp/test-anon-retain-tags-final.txt 2>&1` — 124 passed
-- [ ] 5.3 `timeout 600 make test-unit > /tmp/test-anon-retain-tags-unit.txt 2>&1` — no failures
-- [ ] 5.4 Tick the boxes here; verify the change per `.claude/skills/openspec-verify-change`
-- [ ] 5.5 Commit `chore: changelog + openspec task status for anon retention settings`
+- [x] 5.1 `timeout 600 make check > /tmp/check-anon-retain-tags-final.txt 2>&1`; re-`Read` every edited file before any further edit (ruff format may have rewritten them). The worktree venv must be Python 3.12, the CI pin — a fresh `uv run` picks the newest interpreter (3.14 here); recreate with `uv venv --python 3.12 --clear` + `uv sync`
+- [x] 5.2 `timeout 300 ./scripts/run_tests.sh tests/test_anonymizer.py tests/test_settings.py tests/integration/test_anonymization.py -q > /tmp/test-anon-retain-tags-final.txt 2>&1` — 126 passed (64 + 39 + 23; two tests added during 5.4 verification: `test_nested_occurrence_is_not_retained` and `test_private_entry_rejected`)
+- [x] 5.3 `timeout 600 make test-unit > /tmp/test-anon-retain-tags-unit.txt 2>&1` — no failures: 3799 passed, 7 skipped of 3806 on Python 3.12. On a Python 3.14 venv the same target aborted at about 570 of 3806 tests with an xdist worker crash (`node down`, `IndexError` in execnet's unpickler) and a schemathesis `pytest_testnodedown` `INTERNALERROR`; 0 failed among the tests that ran
+- [x] 5.4 Tick the boxes here; verify the change per `.claude/skills/openspec-verify-change` — verification added `test_nested_occurrence_is_not_retained` (the "Nested occurrence" scenario had no test) and `test_private_entry_rejected`, recorded the private-tag rule in the spec, D31 and the proposal, and refreshed `examples/project_template/.claude/rules/anonymization.md` from the packaged doc it mirrored byte-for-byte
+- [x] 5.5 Commit `chore: changelog + openspec task status for anon retention settings` — the changelog rode with the docs commit; task status and the 5.4 fixes are in `test(anon): pin nested retention and private-tag rejection`
 - [ ] 5.6 Push + PR: `git push -u origin anon-retain-tags` → `Agent(pr-diff-reviewer)` BEFORE the first `gh pr create` → `gh pr create` with why-bullets (operators cannot find anonymized studies on a PACS; research projects need sex and age kept; downstream cannot reach the anonymizer) and `Closes #506`; keep the worktree until merge

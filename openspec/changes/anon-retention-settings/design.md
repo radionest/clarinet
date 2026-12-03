@@ -50,10 +50,10 @@ Registered in `openspec/decisions.md` as D30–D32 (coined 2026-12-03).
 - **Alternative**: named presets for the DICOM options — rejected: every preset but "retain" needs scrubbing the library does not implement.
 - **Caveat**: a retained tag nested inside a sequence the profile processes is still scrubbed. None of the tags named in the Goals occurs there.
 
-### D31: Identity tags are reserved
+### D31: Identity tags and private tags are reserved
 
-- **Choice**: `PatientID`, `PatientName`, `StudyInstanceUID`, `SeriesInstanceUID`, `SOPInstanceUID`, `FrameOfReferenceUID` in the retain list raise `ValueError` naming the entry — at settings load and at `DicomAnonymizer` construction.
-- **Rationale**: these tags are the anonymized copy's identity. The anonymizer writes ID and name itself (`anonymizer.py:215-217`); hashed UIDs are what paths, viewers and cross-references address, and the on-disk file name is the SOP UID (`anonymization_service.py:492`). A retain rule silently wins over the setters because the extra rule is applied last (`simpledicomanonymizer.py:421-422`).
+- **Choice**: `PatientID`, `PatientName`, `StudyInstanceUID`, `SeriesInstanceUID`, `SOPInstanceUID`, `FrameOfReferenceUID` and every private tag (odd group) in the retain list raise `ValueError` naming the entry — at settings load and at `DicomAnonymizer` construction.
+- **Rationale**: the six tags are the anonymized copy's identity. The anonymizer writes ID and name itself (`anonymizer.py:215-217`); hashed UIDs are what paths, viewers and cross-references address, and the on-disk file name is the SOP UID (`anonymization_service.py:492`). A retain rule silently wins over the setters because the extra rule is applied last (`simpledicomanonymizer.py:421-422`). A private tag, in turn, is gone before the profile pass (`anonymizer.py:223`), so a retain rule on one would silently do nothing.
 - **Alternative**: let the pinned setters win and log a warning — rejected: a warning is no control for a setting that re-identifies patients.
 
 ### D32: Date replacement is a recursive post-pass on the library's sentinels

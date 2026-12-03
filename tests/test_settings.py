@@ -168,6 +168,11 @@ class TestAnonRetainTagsValidator:
         with pytest.raises(ValidationError, match="PatientID"):
             Settings()
 
+    def test_private_entry_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("CLARINET_ANON_RETAIN_TAGS", '["0019,1001"]')
+        with pytest.raises(ValidationError, match="0019,1001"):
+            Settings()
+
 
 class TestAnonDateReplacementValidator:
     """Settings-level validation for ``anon_date_replacement``.

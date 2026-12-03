@@ -467,6 +467,18 @@ class TestRetainTags:
         with pytest.raises(ValueError, match="0019,1001"):
             self._anonymizer(["0019,1001"])
 
+    def test_nested_occurrence_is_not_retained(self) -> None:
+        """A retained tag nested in a sequence the profile processes is still handled by it."""
+        step = Dataset()
+        step.PerformedProcedureStepStartDate = "20250416"
+        ds = _patient_dataset()
+        ds.ReferencedPerformedProcedureStepSequence = [step]
+        self._anonymizer(["PerformedProcedureStepStartDate"]).anonymize_dataset(ds)
+        assert (
+            ds.ReferencedPerformedProcedureStepSequence[0].PerformedProcedureStepStartDate
+            == "00010101"
+        )
+
     def test_default_retain_list_matches_current_behaviour(self) -> None:
         """No retain list: the profile empties sex, removes age and zeroes the birth date."""
         ds = _patient_dataset()

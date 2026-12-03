@@ -100,16 +100,17 @@ def parse_tag_spec(spec: str) -> tuple[int, int]:
     Raises:
         ValueError: If ``spec`` is neither a known keyword nor a well-formed pair.
     """
-    tag = tag_for_keyword(spec) if isinstance(spec, str) else None
-    if tag is not None:
-        return tag >> 16, tag & 0xFFFF
-    match = _TAG_PAIR_RE.fullmatch(spec) if isinstance(spec, str) else None
-    if match is None:
-        raise ValueError(
-            f"unknown DICOM tag {spec!r}: expected a keyword such as 'PatientSex' "
-            "or a 'GGGG,EEEE' hexadecimal pair such as '0010,0040'"
-        )
-    return int(match["group"], 16), int(match["element"], 16)
+    if isinstance(spec, str):
+        tag = tag_for_keyword(spec)
+        if tag is not None:
+            return tag >> 16, tag & 0xFFFF
+        match = _TAG_PAIR_RE.fullmatch(spec)
+        if match is not None:
+            return int(match["group"], 16), int(match["element"], 16)
+    raise ValueError(
+        f"unknown DICOM tag {spec!r}: expected a keyword such as 'PatientSex' "
+        "or a 'GGGG,EEEE' hexadecimal pair such as '0010,0040'"
+    )
 
 
 def resolve_anon_retain_tags(specs: Sequence[str]) -> frozenset[tuple[int, int]]:

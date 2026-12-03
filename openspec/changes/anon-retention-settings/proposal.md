@@ -9,8 +9,8 @@ The anonymized copy is unusable where it has to be read by people and models: ev
 - To: each listed tag — a DICOM keyword (`PatientSex`) or a `GGGG,EEEE` pair — is kept verbatim on the anonymized dataset, on top of the hardcoded `SeriesDescription` rule.
 - Impact: additive, default-off. Non-breaking: with an empty list the output is byte-for-byte what it is today.
 
-**Reserved identity tags**
-- A retain list naming `PatientID`, `PatientName`, `StudyInstanceUID`, `SeriesInstanceUID`, `SOPInstanceUID` or `FrameOfReferenceUID` is rejected at settings load and at `DicomAnonymizer` construction. Those are the tags whose anonymization clarinet itself writes; a retain rule on them would carry the source identity through a "successful" run.
+**Reserved and private tags**
+- A retain list naming `PatientID`, `PatientName`, `StudyInstanceUID`, `SeriesInstanceUID`, `SOPInstanceUID` or `FrameOfReferenceUID` is rejected at settings load and at `DicomAnonymizer` construction. Those are the tags whose anonymization clarinet itself writes; a retain rule on them would carry the source identity through a "successful" run. A private tag (odd group) is rejected the same way: private tags are removed before the profile pass, so retaining one could never take effect.
 
 **Date sentinel replacement — `anon_date_replacement: str | None` (default `None`)**
 - From: every `DA` the profile touches reads `00010101`, every `DT` `00010101010101.000000+0000`, including inside sequences the profile processes (`ReferencedPerformedProcedureStepSequence`).

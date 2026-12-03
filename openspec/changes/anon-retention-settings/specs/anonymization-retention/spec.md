@@ -72,6 +72,19 @@ constructor.
 - **THEN** settings load fails with an error naming the entry
 - **AND** the constructor raises `ValueError` for the same list
 
+### Requirement: Private tags cannot be retained
+
+`DicomAnonymizer` removes private tags before the profile pass, so a private
+tag in `anon_retain_tags` could never take effect. Such an entry (odd group
+number) MUST be rejected at settings load and MUST raise `ValueError` from the
+`DicomAnonymizer` constructor, naming the entry.
+
+#### Scenario: Private tag in the list
+
+- **WHEN** the list contains `"0019,1001"`
+- **THEN** settings load fails with an error naming the entry
+- **AND** `DicomAnonymizer(..., retain_tags=["0019,1001"])` raises `ValueError`
+
 ### Requirement: Date sentinel replacement
 
 When `settings.anon_date_replacement` is a `YYYYMMDD` date, `DicomAnonymizer`
