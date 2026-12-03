@@ -43,7 +43,7 @@ changes, active and archived.
 | D17 | [study_date sort key with a STUDY_ALIAS join](#d17-study_date-sort-key-with-a-study_alias-join) | `study_date_asc`/`study_date_desc` sort via a per-query `aliased(Study)` outerjoin, NULLS LAST, id tie-break |
 | D18 | [Keyset cursor stays v1](#d18-keyset-cursor-stays-v1) | study-date cursors ride the unmodified v1 payload; dates encode as ISO strings |
 | D19 | [Frontend sort mirror](#d19-frontend-sort-mirror) | `StudyDateAsc`/`StudyDateDesc` ADT + header key `"study_date"`; page update arms stay generic |
-| D20 | [Masked rows show the 1976-01-01 sentinel](#d20-masked-rows-show-the-19760101-sentinel) | masked study dates display the API sentinel verbatim; the UI never special-cases it |
+| D20 | [Masked rows show the 1976-01-01 sentinel](#d20-masked-rows-show-the-1976-01-01-sentinel) | masked study dates display the API sentinel verbatim; the UI never special-cases it |
 | D30 | [Retention is an operator-owned verbatim keep-list of top-level tags](#d30-retention-is-an-operator-owned-verbatim-keep-list-of-top-level-tags) | `anon_retain_tags` keeps listed tags verbatim, top-level only; the retaining project owns auditing their values |
 | D31 | [Identity tags and private tags are reserved](#d31-identity-tags-and-private-tags-are-reserved) | the identity tags the anonymizer replaces itself and private tags are rejected in the retain list, never silently overridden |
 | D32 | [Date replacement is a recursive post-pass on the library's sentinels](#d32-date-replacement-is-a-recursive-post-pass-on-the-librarys-sentinels) | `anon_date_replacement` overwrites the DA/DT sentinels after the profile pass; `None` keeps them |
