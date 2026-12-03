@@ -41,27 +41,7 @@ Facts the design leans on:
 
 ## Decisions
 
-Registered in `openspec/decisions.md` as D30–D32 (coined 2026-12-03).
-
-### D30: Retention is an operator-owned verbatim keep-list of top-level tags
-
-- **Choice**: `anon_retain_tags` entries — DICOM keyword or `GGGG,EEEE` — resolve to `(group, element)` and join `extra_rules` as `_preserve_value`. Values are kept verbatim, top-level elements only.
-- **Rationale**: the smallest surface that answers both deployments. DICOM PS3.15 Table E.1-1 expresses its Retain Patient Characteristics option the same way (`Patient's Sex` Z→K, `Patient's Age` X→K), so `["PatientSex", "PatientAge"]` reproduces it.
-- **Alternative**: named presets for the DICOM options — rejected: every preset but "retain" needs scrubbing the library does not implement.
-- **Caveat**: a retained tag nested inside a sequence the profile processes is still scrubbed. None of the tags named in the Goals occurs there.
-
-### D31: Identity tags and private tags are reserved
-
-- **Choice**: `PatientID`, `PatientName`, `StudyInstanceUID`, `SeriesInstanceUID`, `SOPInstanceUID`, `FrameOfReferenceUID` and every private tag (odd group) in the retain list raise `ValueError` naming the entry — at settings load and at `DicomAnonymizer` construction.
-- **Rationale**: the six tags are the anonymized copy's identity. The anonymizer writes ID and name itself (`anonymizer.py:215-217`); hashed UIDs are what paths, viewers and cross-references address, and the on-disk file name is the SOP UID (`anonymization_service.py:492`). A retain rule silently wins over the setters because the extra rule is applied last (`simpledicomanonymizer.py:421-422`). A private tag, in turn, is gone before the profile pass (`anonymizer.py:223`), so a retain rule on one would silently do nothing.
-- **Alternative**: let the pinned setters win and log a warning — rejected: a warning is no control for a setting that re-identifies patients.
-
-### D32: Date replacement is a recursive post-pass on the library's sentinels
-
-- **Choice**: after the profile pass, walk the dataset and every sequence item; `DA == "00010101"` becomes the configured date, `DT == "00010101010101.000000+0000"` becomes `<date>000000.000000+0000`. No-op when the setting is `None`.
-- **Rationale**: extra rules reach top-level tags only (`simpledicomanonymizer.py:448`) while the sentinel also lands inside processed sequences (measured, Context table); patching `replace_element_date` is module-global. The sentinels are constants, so the match is exact.
-- **Alternative**: a per-patient date shift (DICOM Modified Dates) — keeps age at study and study order, but needs the pre-walk originals and its own setting; a follow-up candidate, not part of this change.
-- **Caveat**: one fixed date flattens longitudinal order, and a PACS that derives age from `PatientBirthDate` and `StudyDate` shows 0 years unless `PatientBirthDate` is retained. Times stay `000000.00`.
+→ `openspec/decisions.md` register (D30–D32).
 
 ## Risks / Trade-offs
 
