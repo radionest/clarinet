@@ -446,10 +446,12 @@ class TestRetainTags:
         self._anonymizer(["PatientSex"]).anonymize_dataset(ds)
         assert ds.SeriesDescription == "Axial"
 
-    def test_hex_pair_spec_resolves(self) -> None:
+    @pytest.mark.parametrize("pair", ["0008,002A", "0008,002a"])
+    def test_hex_pair_spec_resolves(self, pair: str) -> None:
+        """Both letter cases of a GGGG,EEEE pair resolve — AcquisitionDateTime, which the profile zeroes."""
         ds = _patient_dataset()
-        self._anonymizer(["0010,0040"]).anonymize_dataset(ds)
-        assert ds.PatientSex == "F"
+        self._anonymizer([pair]).anonymize_dataset(ds)
+        assert ds.AcquisitionDateTime == "20250416115500.000000+0000"
 
     def test_unknown_spec_raises_at_construction(self) -> None:
         with pytest.raises(ValueError, match="PatietSex"):

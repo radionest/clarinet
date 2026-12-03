@@ -163,9 +163,10 @@ class TestAnonRetainTagsValidator:
         with pytest.raises(ValidationError, match="PatietSex"):
             Settings()
 
-    def test_reserved_entry_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("CLARINET_ANON_RETAIN_TAGS", '["PatientID"]')
-        with pytest.raises(ValidationError, match="PatientID"):
+    @pytest.mark.parametrize("entry", ["PatientID", "0008,0018"])
+    def test_reserved_entry_rejected(self, monkeypatch: pytest.MonkeyPatch, entry: str) -> None:
+        monkeypatch.setenv("CLARINET_ANON_RETAIN_TAGS", f'["{entry}"]')
+        with pytest.raises(ValidationError, match=entry):
             Settings()
 
     def test_private_entry_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:

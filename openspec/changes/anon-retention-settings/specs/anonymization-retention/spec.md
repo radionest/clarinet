@@ -93,7 +93,8 @@ date and every `DT` equal to `00010101010101.000000+0000` with
 `<date>000000.000000+0000`, at every nesting depth of the surviving dataset.
 When the setting is `None` (the default) the pass MUST NOT run. `TM` values
 MUST NOT be modified. A value that is not a real `YYYYMMDD` calendar date MUST
-fail settings load.
+fail settings load and MUST raise `ValueError` from the `DicomAnonymizer`
+constructor.
 
 #### Scenario: Default leaves sentinels
 
@@ -124,6 +125,8 @@ fail settings load.
 
 - **WHEN** `anon_date_replacement` is `2025-01-01`, `20251301` or `202501`
 - **THEN** settings load fails with an error naming `anon_date_replacement`
+- **AND** `DicomAnonymizer(..., date_replacement="2025-01-01")` raises
+  `ValueError`
 
 ### Requirement: The service passes the policy to the anonymizer
 
