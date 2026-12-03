@@ -1,5 +1,9 @@
 # Update Log
 
+## 2026-12-03
+
+* **Update**: [Files and anonymization](./files-and-anonymization.md) — the anonymizer's retention policy is operator-configurable through two default-off settings: `anon_retain_tags` keeps listed tags verbatim (top-level only; identity and private tags rejected) and `anon_date_replacement` overwrites the profile's date sentinels recursively (→ D30–D32).
+
 ## 2026-09-29
 
 * **Update**: [Architecture](./architecture.md) — per-app browser state on a shared host: the session cookie is scoped to `root_url` (legacy `Path=/` expired at login/logout), localStorage keys to `clarinet{base_path}:`; a co-hosted root deploy needs its own `cookie_name`.
