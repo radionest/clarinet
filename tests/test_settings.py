@@ -141,6 +141,57 @@ class TestAnonIdPrefixValidator:
         assert len(Settings().anon_id_prefix) == 55
 
 
+class TestAnonRetainTagsValidator:
+    """Settings-level validation for ``anon_retain_tags``.
+
+    Values come through env (``CLARINET_ANON_RETAIN_TAGS``, a JSON list)
+    because ``settings_customise_sources`` drops ``init_settings``.
+    """
+
+    def test_default_is_empty_list(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("CLARINET_ANON_RETAIN_TAGS", raising=False)
+        assert Settings().anon_retain_tags == []
+
+    def test_env_json_list_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(
+            "CLARINET_ANON_RETAIN_TAGS", '["PatientSex", "PatientAge", "PatientBirthDate"]'
+        )
+        assert Settings().anon_retain_tags == ["PatientSex", "PatientAge", "PatientBirthDate"]
+
+    def test_unknown_entry_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("CLARINET_ANON_RETAIN_TAGS", '["PatietSex"]')
+        with pytest.raises(ValidationError, match="PatietSex"):
+            Settings()
+
+    def test_reserved_entry_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("CLARINET_ANON_RETAIN_TAGS", '["PatientID"]')
+        with pytest.raises(ValidationError, match="PatientID"):
+            Settings()
+
+
+class TestAnonDateReplacementValidator:
+    """Settings-level validation for ``anon_date_replacement``.
+
+    Values come through env (``CLARINET_ANON_DATE_REPLACEMENT``).
+    """
+
+    def test_default_is_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("CLARINET_ANON_DATE_REPLACEMENT", raising=False)
+        assert Settings().anon_date_replacement is None
+
+    def test_env_value_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("CLARINET_ANON_DATE_REPLACEMENT", "20250101")
+        value = Settings().anon_date_replacement
+        assert value == "20250101"
+        assert isinstance(value, str)
+
+    @pytest.mark.parametrize("value", ["2025-01-01", "20251301", "202501"])
+    def test_invalid_value_rejected(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+        monkeypatch.setenv("CLARINET_ANON_DATE_REPLACEMENT", value)
+        with pytest.raises(ValidationError, match="anon_date_replacement"):
+            Settings()
+
+
 class TestDiskPathTemplateValidator:
     """Settings-level validation for ``disk_path_template``.
 
