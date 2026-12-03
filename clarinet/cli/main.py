@@ -195,6 +195,8 @@ secret_key = "change-this-secret-key-in-production"
 # anon_save_to_disk = true
 # anon_send_to_pacs = false
 # anon_failure_threshold = 0.5
+# anon_retain_tags = []                        # tags kept verbatim, e.g. ["PatientSex", "PatientAge"]
+# anon_date_replacement = "20250101"           # date replacing the 00010101 sentinel
 
 # ── Series filter ────────────────────────────────────
 # series_filter_excluded_modalities = ["SR","KO","PR","DOC","RTDOSE","RTPLAN","RTSTRUCT","REG","FID","RWV"]

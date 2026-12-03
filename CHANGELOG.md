@@ -30,6 +30,17 @@
   as an `OSError`). A worker configured for a c-move mode but holding no
   listener now warns at startup, naming `--dicom AET:PORT`, instead of starting
   cleanly and failing at its first retrieve.
+- **The anonymizer's retention policy is configurable.** `anon_retain_tags`
+  keeps the listed DICOM tags — keywords or `GGGG,EEEE` pairs, top-level
+  elements only — verbatim on the anonymized copy, on top of the
+  `SeriesDescription` clarinet always kept; `["PatientSex", "PatientAge",
+  "PatientBirthDate"]` is what a research project needs to keep sex and age.
+  `anon_date_replacement` names a `YYYYMMDD` date that replaces the
+  `00010101` / `00010101010101.000000+0000` sentinels the profile writes,
+  recursively, at midnight. Both default off. An entry that does not resolve,
+  names one of the identity tags the anonymizer replaces itself (`PatientID`,
+  `PatientName`, the Study/Series/SOP Instance UIDs, `FrameOfReferenceUID`) or
+  names a private tag fails at settings load.
 
 ### Breaking
 

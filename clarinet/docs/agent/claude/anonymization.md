@@ -173,12 +173,51 @@ pointing into another study, still maps to the same anonymized UID in both.
 | `anon_failure_threshold` | `0.5` | Failure ratio at which the run raises instead of reporting |
 | `anon_per_study_patient_id` | `false` | Per-study hashed PatientID instead of `anon_id` |
 | `anon_per_study_patient_id_hex_length` | `8` | Hex slice length for that hash |
+| `anon_retain_tags` | `[]` | DICOM keywords / `GGGG,EEEE` kept verbatim on the anonymized copy |
+| `anon_date_replacement` | `None` | `YYYYMMDD` date replacing the `00010101` date sentinels |
 | `anon_names_list` | `None` | Path to a names list for `anon_name` |
 | `disk_path_template` | `{anon_patient_id}/{anon_study_uid}/{anon_series_uid}` | On-disk layout |
 
 Changing `anon_uid_salt`, `anon_id_prefix`, `anon_per_study_patient_id` (or its hex
 length) after studies exist re-renders every path — already-anonymized data becomes
 unreachable. `clarinet anon migrate-paths` only handles `disk_path_template` changes.
+
+## Retention policy
+
+By default the profile removes what identifies a patient and, with it, what a
+research project often needs: `PatientSex` is emptied, `PatientAge` removed,
+`PatientBirthDate` and every other date set to `00010101`, and `StudyDescription`
+deleted (`SeriesDescription` is always kept — it names the sequence).
+
+`anon_retain_tags` keeps the listed tags verbatim, as DICOM keywords or `GGGG,EEEE`
+pairs:
+
+```toml
+anon_retain_tags = ["PatientSex", "PatientAge", "PatientBirthDate"]
+```
+
+That is DICOM PS3.15's *Retain Patient Characteristics* option for sex and age.
+Keep `PatientBirthDate` too when the scanners do not write `PatientAge`, or when
+the age at the time of the study must be derivable from the file.
+
+- **Verbatim means verbatim.** Nothing is scrubbed: a `StudyDescription` with a
+  name typed into it passes straight through, so the retaining project owns
+  auditing its cohort's values.
+- **Reserved tags are rejected.** `PatientID`, `PatientName`, the Study, Series
+  and SOP Instance UIDs and `FrameOfReferenceUID` name the anonymized copy
+  itself, and private tags are removed before the profile pass. Listing either
+  fails at startup, as does a keyword that does not resolve.
+- **Top level only.** A listed tag nested inside a sequence the profile
+  processes is still handled by the profile.
+- **It applies to new runs.** Changing the policy never re-anonymizes: the
+  skip-guard still skips studies that already carry `anon_uid`.
+
+`anon_date_replacement` replaces the `00010101` date sentinel — and the
+`00010101010101.000000+0000` datetime sentinel, at midnight — with one date, at
+every nesting depth; times stay midnight. It makes the studies findable on a PACS
+worklist. Two consequences: every date of a patient collapses onto one day, so
+study order is lost; and a PACS that derives age from `PatientBirthDate` and
+`StudyDate` shows 0 years — retain `PatientBirthDate` when that matters.
 
 ## Paths and `AnonPathError`
 
