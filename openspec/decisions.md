@@ -43,7 +43,10 @@ changes, active and archived.
 | D17 | [study_date sort key with a STUDY_ALIAS join](#d17-study_date-sort-key-with-a-study_alias-join) | `study_date_asc`/`study_date_desc` sort via a per-query `aliased(Study)` outerjoin, NULLS LAST, id tie-break |
 | D18 | [Keyset cursor stays v1](#d18-keyset-cursor-stays-v1) | study-date cursors ride the unmodified v1 payload; dates encode as ISO strings |
 | D19 | [Frontend sort mirror](#d19-frontend-sort-mirror) | `StudyDateAsc`/`StudyDateDesc` ADT + header key `"study_date"`; page update arms stay generic |
-| D20 | [Masked rows show the 1976-01-01 sentinel](#d20-masked-rows-show-the-19760101-sentinel) | masked study dates display the API sentinel verbatim; the UI never special-cases it |
+| D20 | [Masked rows show the 1976-01-01 sentinel](#d20-masked-rows-show-the-1976-01-01-sentinel) | masked study dates display the API sentinel verbatim; the UI never special-cases it |
+| D30 | [Retention is an operator-owned verbatim keep-list of top-level tags](#d30-retention-is-an-operator-owned-verbatim-keep-list-of-top-level-tags) | `anon_retain_tags` keeps listed tags verbatim, top-level only; the retaining project owns auditing their values |
+| D31 | [Identity tags and private tags are reserved](#d31-identity-tags-and-private-tags-are-reserved) | the identity tags the anonymizer replaces itself and private tags are rejected in the retain list, never silently overridden |
+| D32 | [Date replacement is a recursive post-pass on the library's sentinels](#d32-date-replacement-is-a-recursive-post-pass-on-the-librarys-sentinels) | `anon_date_replacement` overwrites the DA/DT sentinels after the profile pass; `None` keeps them |
 
 ## Decision entries
 
@@ -101,6 +104,38 @@ Settled 2026-10-29 (change: `study-date-records-list`). Rows masked by
 `mask_patient_data` display the API's `1976-01-01` sentinel as the leading
 date token, exactly as the Studies section already does. The UI never
 special-cases the sentinel: it renders whatever date the payload carries.
+
+### D30: Retention is an operator-owned verbatim keep-list of top-level tags
+
+Settled 2026-12-03 (change: `anon-retention-settings`). `anon_retain_tags`
+names DICOM keywords or `GGGG,EEEE` pairs that the anonymizer keeps verbatim,
+as keep rules on top of the hardcoded `SeriesDescription` one; top-level
+elements only. Retention is never "clean": the retaining project owns auditing
+its cohort's values. A list over named DICOM option presets because every
+preset but "retain" needs scrubbing the library does not implement; for sex
+and age the list is DICOM PS3.15's Retain Patient Characteristics option.
+
+### D31: Identity tags and private tags are reserved
+
+Settled 2026-12-03 (change: `anon-retention-settings`). `PatientID`,
+`PatientName`, `StudyInstanceUID`, `SeriesInstanceUID`, `SOPInstanceUID` and
+`FrameOfReferenceUID` cannot appear in `anon_retain_tags`, nor can a private
+tag: both raise at settings load and in `DicomAnonymizer`. The six are the
+anonymized copy's identity — a retain rule silently wins over the
+anonymizer's own setters; a private tag is removed before the profile pass,
+so retaining one would silently do nothing. A warning was rejected as no
+control for a setting that re-identifies patients.
+
+### D32: Date replacement is a recursive post-pass on the library's sentinels
+
+Settled 2026-12-03 (change: `anon-retention-settings`). `anon_date_replacement`
+overwrites the `00010101` and `00010101010101.000000+0000` sentinels after the
+profile pass, at every nesting depth; `None` keeps them and times stay
+midnight. A post-pass because the library's extra rules reach top-level tags
+only while the sentinel also lands inside processed sequences, and patching
+the library would be module-global. A per-patient date shift would also keep
+age at study and study order, but needs the pre-walk originals and its own
+setting — deferred.
 
 ## Framework mapping
 

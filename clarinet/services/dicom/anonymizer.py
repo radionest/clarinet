@@ -15,6 +15,7 @@ from pydicom.sequence import Sequence as DicomSequence
 from pydicom.valuerep import VALIDATORS
 
 from clarinet.utils.logger import logger
+from clarinet.utils.validators import resolve_anon_retain_tags, validate_dicom_date
 
 # Text VRs only: binary VRs are multi-valued without "\\" separators.
 _AUDIT_STRING_VRS = frozenset(
@@ -23,6 +24,10 @@ _AUDIT_STRING_VRS = frozenset(
 # Cap reported values: an over-length LT/ST/UR violation can exceed 10 KiB, and
 # full free-text values do not belong in the worker log.
 _MAX_SHOWN_VALUE_LEN = 64
+# What simpledicomanonymizer writes for every DA / DT it touches
+# (replace_element_date / replace_element_date_time).
+_DA_SENTINEL = "00010101"
+_DT_SENTINEL = "00010101010101.000000+0000"
 
 
 def find_invalid_vr_values(datasets: Iterable[Dataset]) -> dict[tuple[str, str, str], int]:
@@ -156,6 +161,23 @@ def compute_per_study_patient_id(
     return digest
 
 
+def _replace_date_sentinels(ds: Dataset, replacement: str) -> None:
+    """Overwrite the profile's DA/DT sentinels with ``replacement`` (DT at midnight).
+
+    Recursive: the sentinel also lands inside sequences the profile processes,
+    which no ``extra_anonymization_rules`` entry can reach.
+    """
+    for elem in ds.elements():
+        if elem.VR == "SQ":
+            if isinstance(elem.value, DicomSequence):
+                for item in elem.value:
+                    _replace_date_sentinels(item, replacement)
+        elif elem.VR == "DA" and elem.value == _DA_SENTINEL:
+            ds[elem.tag].value = replacement
+        elif elem.VR == "DT" and elem.value == _DT_SENTINEL:
+            ds[elem.tag].value = f"{replacement}000000.000000+0000"
+
+
 class DicomAnonymizer:
     """Stateless DICOM anonymizer with deterministic UID generation.
 
@@ -167,12 +189,35 @@ class DicomAnonymizer:
         salt: Salt for deterministic UID hashing
         anon_patient_id: Anonymized patient ID to set
         anon_patient_name: Anonymized patient name to set
+        retain_tags: DICOM keywords / ``GGGG,EEEE`` to keep verbatim. Identity
+            tags the anonymizer replaces itself and private tags are rejected.
+        date_replacement: ``YYYYMMDD`` replacing the profile's date sentinels;
+            ``None`` keeps them.
+
+    Raises:
+        ValueError: If ``retain_tags`` names an unknown, reserved or private
+            tag, or ``date_replacement`` is not a ``YYYYMMDD`` date.
     """
 
-    def __init__(self, salt: str, anon_patient_id: str, anon_patient_name: str):
+    def __init__(
+        self,
+        salt: str,
+        anon_patient_id: str,
+        anon_patient_name: str,
+        *,
+        retain_tags: Sequence[str] = (),
+        date_replacement: str | None = None,
+    ):
         self.salt = salt
         self.anon_patient_id = anon_patient_id
         self.anon_patient_name = anon_patient_name
+        self.retain_tags = resolve_anon_retain_tags(retain_tags)
+        if date_replacement is not None:
+            try:
+                validate_dicom_date(date_replacement)
+            except ValueError as exc:
+                raise ValueError(f"date_replacement {exc}") from None
+        self.date_replacement = date_replacement
 
     def generate_anon_uid(self, original_uid: str) -> str:
         """Generate a deterministic DICOM UID from original UID.
@@ -196,6 +241,8 @@ class DicomAnonymizer:
         Applies dicomanonymizer defaults for most tags (dates, strings,
         private tags), sets the anonymized patient ID/name, and replaces every
         UID dicomanonymizer touches with ``generate_anon_uid`` (see ``_replace_uid``).
+        Tags in ``retain_tags`` are kept verbatim; when ``date_replacement`` is
+        set, the profile's date sentinels are overwritten afterwards.
 
         Args:
             dataset: pydicom Dataset to anonymize (modified in-place)
@@ -217,6 +264,8 @@ class DicomAnonymizer:
             (0x0010, 0x0010): _set_patient_name,  # PatientName
             (0x0008, 0x103E): _preserve_value,  # SeriesDescription — not PHI
         }
+        for tag in self.retain_tags:
+            extra_rules[tag] = _preserve_value
 
         # Remove private tags before walk() to avoid BytesLengthException
         # on malformed vendor-specific tags (e.g. Philips implicit VR)
@@ -238,6 +287,9 @@ class DicomAnonymizer:
             )
         finally:
             simpledicomanonymizer.get_UID = original_get_uid
+
+        if self.date_replacement is not None:
+            _replace_date_sentinels(dataset, self.date_replacement)
 
         logger.debug(
             f"Anonymized dataset: PatientID={anon_patient_id}, "
