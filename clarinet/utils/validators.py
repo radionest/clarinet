@@ -6,6 +6,7 @@ and database-level models to enforce consistent naming conventions.
 
 import re
 from collections.abc import Iterable, Sequence
+from datetime import date
 from typing import Any
 
 from pydicom.datadict import tag_for_keyword
@@ -69,6 +70,23 @@ def validate_json_safe(value: Any) -> Any:
             nested = value
     for item in nested:
         validate_json_safe(item)
+    return value
+
+
+def validate_dicom_date(value: str) -> str:
+    """Require a real ``YYYYMMDD`` calendar date.
+
+    ``date.fromisoformat`` alone would also accept ``2025-01-01``.
+
+    Raises:
+        ValueError: If ``value`` is not an eight-digit string or not a calendar date.
+    """
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{8}", value):
+        raise ValueError(f"must be a DICOM date YYYYMMDD, got {value!r}")
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"must be a real calendar date YYYYMMDD, got {value!r}") from None
     return value
 
 

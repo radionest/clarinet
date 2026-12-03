@@ -1,6 +1,7 @@
 """Unit tests for DicomAnonymizer."""
 
 import hashlib
+from collections.abc import Sequence
 
 import pytest
 from dicomanonymizer import simpledicomanonymizer  # type: ignore[import-untyped]
@@ -62,6 +63,27 @@ def sample_dataset() -> Dataset:
     ds.Rows = 512
     ds.Columns = 512
 
+    return ds
+
+
+def _patient_dataset() -> Dataset:
+    """Slice carrying the sex, age, date and description tags the retention tests read."""
+    ds = Dataset()
+    ds.PatientID = "REAL_PAT_001"
+    ds.PatientName = "Real^Patient"
+    ds.PatientBirthDate = "19650312"
+    ds.PatientSex = "F"
+    ds.PatientAge = "060Y"
+    ds.StudyInstanceUID = "1.2.3.4.5"
+    ds.SeriesInstanceUID = "1.2.3.4.5.6"
+    ds.SOPInstanceUID = "1.2.3.100"
+    ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+    ds.StudyDate = "20250416"
+    ds.StudyTime = "120000"
+    ds.SeriesDate = "20250416"
+    ds.AcquisitionDateTime = "20250416115500.000000+0000"
+    ds.StudyDescription = "CT CHEST"
+    ds.SeriesDescription = "Axial"
     return ds
 
 
@@ -391,6 +413,129 @@ class TestAnonymizeDatasetEdgeCases:
         assert ds2.FrameOfReferenceUID == a2.generate_anon_uid("1.2.3.9")
         # Cross-check: UIDs differ between the two
         assert ds1.StudyInstanceUID != ds2.StudyInstanceUID
+
+
+class TestRetainTags:
+    """``retain_tags`` keeps listed tags verbatim; everything else is still anonymized."""
+
+    _RETAIN = ("PatientSex", "PatientAge", "PatientBirthDate", "StudyDescription")
+
+    @staticmethod
+    def _anonymizer(retain_tags: Sequence[str] = ()) -> DicomAnonymizer:
+        return DicomAnonymizer("test-salt", "CLARINET_1", "AnonName", retain_tags=retain_tags)
+
+    def test_retained_tags_kept_verbatim(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer(self._RETAIN).anonymize_dataset(ds)
+        assert ds.PatientSex == "F"
+        assert ds.PatientAge == "060Y"
+        assert ds.PatientBirthDate == "19650312"
+        assert ds.StudyDescription == "CT CHEST"
+        assert ds.PatientID == "CLARINET_1"
+        assert ds.StudyDate == "00010101"
+
+    def test_retained_tag_absent_stays_absent(self) -> None:
+        ds = _patient_dataset()
+        del ds.PatientAge
+        self._anonymizer(["PatientAge"]).anonymize_dataset(ds)
+        assert "PatientAge" not in ds
+
+    def test_series_description_still_preserved_with_retain_list(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer(["PatientSex"]).anonymize_dataset(ds)
+        assert ds.SeriesDescription == "Axial"
+
+    def test_hex_pair_spec_resolves(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer(["0010,0040"]).anonymize_dataset(ds)
+        assert ds.PatientSex == "F"
+
+    def test_unknown_spec_raises_at_construction(self) -> None:
+        with pytest.raises(ValueError, match="PatietSex"):
+            self._anonymizer(["PatietSex"])
+
+    def test_malformed_pair_raises_at_construction(self) -> None:
+        with pytest.raises(ValueError, match="00100040"):
+            self._anonymizer(["00100040"])
+
+    @pytest.mark.parametrize("spec", ["PatientID", "0008,0018", "SOPInstanceUID"])
+    def test_reserved_tag_raises_at_construction(self, spec: str) -> None:
+        with pytest.raises(ValueError, match=spec):
+            self._anonymizer([spec])
+
+    def test_private_tag_raises_at_construction(self) -> None:
+        with pytest.raises(ValueError, match="0019,1001"):
+            self._anonymizer(["0019,1001"])
+
+    def test_default_retain_list_matches_current_behaviour(self) -> None:
+        """No retain list: the profile empties sex, removes age and zeroes the birth date."""
+        ds = _patient_dataset()
+        DicomAnonymizer("test-salt", "CLARINET_1", "AnonName").anonymize_dataset(ds)
+        assert ds.PatientSex == ""
+        assert "PatientAge" not in ds
+        assert ds.PatientBirthDate == "00010101"
+
+
+class TestDateReplacement:
+    """``date_replacement`` overwrites the profile's date sentinels; times stay midnight."""
+
+    @staticmethod
+    def _anonymizer(
+        date_replacement: str | None, retain_tags: Sequence[str] = ()
+    ) -> DicomAnonymizer:
+        return DicomAnonymizer(
+            "test-salt",
+            "CLARINET_1",
+            "AnonName",
+            retain_tags=retain_tags,
+            date_replacement=date_replacement,
+        )
+
+    def test_none_keeps_sentinels(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer(None).anonymize_dataset(ds)
+        assert ds.StudyDate == "00010101"
+        assert ds.AcquisitionDateTime == "00010101010101.000000+0000"
+
+    def test_top_level_dates_replaced(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer("20250101").anonymize_dataset(ds)
+        assert ds.StudyDate == "20250101"
+        assert ds.SeriesDate == "20250101"
+        assert ds.PatientBirthDate == "20250101"
+        assert ds.AcquisitionDateTime == "20250101000000.000000+0000"
+
+    def test_sentinel_inside_processed_sequence_replaced(self) -> None:
+        step = Dataset()
+        step.PerformedProcedureStepStartDate = "20250416"
+        step.PerformedProcedureStepDescription = "CT Chest routine"
+        ds = _patient_dataset()
+        ds.ReferencedPerformedProcedureStepSequence = [step]
+        self._anonymizer("20250101").anonymize_dataset(ds)
+        assert (
+            ds.ReferencedPerformedProcedureStepSequence[0].PerformedProcedureStepStartDate
+            == "20250101"
+        )
+
+    def test_times_untouched(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer("20250101").anonymize_dataset(ds)
+        assert ds.StudyTime == "000000.00"
+
+    def test_retained_date_untouched(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer("20250101", retain_tags=["StudyDate"]).anonymize_dataset(ds)
+        assert ds.StudyDate == "20250416"
+
+    def test_birth_date_retained_study_date_replaced(self) -> None:
+        ds = _patient_dataset()
+        self._anonymizer("20250101", retain_tags=["PatientBirthDate"]).anonymize_dataset(ds)
+        assert ds.PatientBirthDate == "19650312"
+        assert ds.StudyDate == "20250101"
+
+    def test_invalid_date_replacement_raises_at_construction(self) -> None:
+        with pytest.raises(ValueError, match="date_replacement"):
+            self._anonymizer("2025-01-01")
 
 
 class TestFindInvalidVrValues:

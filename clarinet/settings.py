@@ -7,7 +7,6 @@ configuration from TOML files and environment variables.
 
 import os
 import re
-from datetime import date
 from enum import Enum
 from functools import lru_cache
 from pathlib import Path
@@ -22,7 +21,7 @@ from pydantic_settings import (
 )
 from taskiq.acks import AcknowledgeType
 
-from clarinet.utils.validators import resolve_anon_retain_tags
+from clarinet.utils.validators import resolve_anon_retain_tags, validate_dicom_date
 
 
 class DatabaseDriver(str, Enum):
@@ -415,21 +414,8 @@ class Settings(BaseSettings):
     @field_validator("anon_date_replacement")
     @classmethod
     def validate_anon_date_replacement(cls, v: str | None) -> str | None:
-        """Require a real ``YYYYMMDD`` calendar date.
-
-        ``date.fromisoformat`` alone would also accept ``2025-01-01``.
-        """
-        if v is None:
-            return None
-        if not re.fullmatch(r"[0-9]{8}", v):
-            raise ValueError(f"anon_date_replacement must be a DICOM date YYYYMMDD, got {v!r}")
-        try:
-            date.fromisoformat(v)
-        except ValueError:
-            raise ValueError(
-                f"anon_date_replacement must be a real calendar date YYYYMMDD, got {v!r}"
-            ) from None
-        return v
+        """Fail at settings load rather than on every anonymization run."""
+        return None if v is None else validate_dicom_date(v)
 
     # C-GET retry settings
     dicom_cget_max_retries: int = 3
