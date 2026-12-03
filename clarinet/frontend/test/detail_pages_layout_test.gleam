@@ -44,6 +44,26 @@ pub fn record_page_collapses_activity_and_workflow_after_actions_test() {
   |> should.be_true
 }
 
+// Regular users open this page to fill in the form; the audit trail behind
+// the activity feed is for admins only.
+pub fn record_page_hides_activity_from_non_admin_test() {
+  let html = render_record_as(make_record(42), make_user(is_superuser: False))
+  let assert Ok(#(content, tail)) = string.split_once(html, "page-actions")
+  content |> string.contains("<details") |> should.be_false
+  details_tags(tail) |> list.length |> should.equal(0)
+  html
+  |> string.contains("<summary><h3>Activity</h3></summary>")
+  |> should.be_false
+}
+
+pub fn record_page_shows_activity_to_admin_role_test() {
+  let admin =
+    models.User(..make_user(is_superuser: False), role_names: ["admin"])
+  render_record_as(make_record(42), admin)
+  |> string.contains("<summary><h3>Activity</h3></summary>")
+  |> should.be_true
+}
+
 pub fn record_page_names_study_without_description_test() {
   models.Record(..make_record(42), study: Some(make_study(None)))
   |> render_record
@@ -170,7 +190,16 @@ pub fn modal_keeps_page_at_the_same_root_position_test() {
 // --- Rendering ---
 
 fn render_record(record: models.Record) -> String {
-  let ctx = make_shared(cache.put_record(cache.init(), record))
+  render_record_as(record, make_user(is_superuser: True))
+}
+
+/// The record page as seen by `user`, with `record` already in the cache.
+fn render_record_as(record: models.Record, user: models.User) -> String {
+  let ctx =
+    shared.Shared(
+      ..make_shared(cache.put_record(cache.init(), record)),
+      user: Some(user),
+    )
   let #(model, _eff, _out) = execute.init("42", ctx)
   execute.view(
     execute.Model(..model, record_load_status: load_status.Loaded),
@@ -279,19 +308,21 @@ fn links_to(html: String, path: String) -> Int {
 
 // --- Fixtures ---
 
+fn make_user(is_superuser is_superuser: Bool) -> models.User {
+  models.User(
+    id: "admin",
+    email: "admin@example.com",
+    is_active: True,
+    is_superuser: is_superuser,
+    is_verified: True,
+    role_names: [],
+    capabilities: [],
+  )
+}
+
 fn make_shared(c: cache.Model) -> shared.Shared {
   shared.Shared(
-    user: Some(
-      models.User(
-        id: "admin",
-        email: "admin@example.com",
-        is_active: True,
-        is_superuser: True,
-        is_verified: True,
-        role_names: [],
-        capabilities: [],
-      ),
-    ),
+    user: Some(make_user(is_superuser: True)),
     route: router.Home,
     previous_route: None,
     project_name: "",

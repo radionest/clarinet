@@ -758,6 +758,10 @@
   buttons (the id or date is the link); Delete Study / Delete Patient moved
   from the header to the bottom of the page, and the patient's PACS search
   lives in the Studies card header.
+- **The record page's Activity feed is admin-only.** Regular users no longer
+  see the section, and the page no longer requests the record's events and
+  pipeline runs for them. The endpoints (`GET /api/records/{id}/events`,
+  `/runs`) are unchanged and still answer to anyone with record access.
 - Hard invalidation (`POST /records/{id}/invalidate`, RecordFlow
   `invalidate_records()`) now always fires `on_status("pending")` flows —
   even when the record was already `pending`. Previously an already-pending
