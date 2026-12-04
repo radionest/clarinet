@@ -407,13 +407,16 @@ pub fn update(
       // Auto-return only on a completing submit (POST). Editing an already
       // finished record (PATCH, edit window) stays on the page — the cache
       // still holds the pre-submit status at this point, so Finished here
-      // means the submit was an edit. Direct URL entries stay put too.
-      let out = case
-        record_was_finished(model.record_id, shared),
-        shared.previous_route
-      {
-        False, Some(prev) -> list.append(out, [shared.Navigate(prev)])
-        _, _ -> out
+      // means the submit was an edit. The refetch above stays even when
+      // leaving: the form response carries no record to cache, unlike the
+      // no-form completion below.
+      let out = case record_was_finished(model.record_id, shared) {
+        True -> out
+        False ->
+          case auto_return_target(shared) {
+            Some(target) -> list.append(out, [shared.Navigate(target)])
+            None -> out
+          }
       }
       #(model, slicer_effect, out)
     }
@@ -442,10 +445,10 @@ pub fn update(
         shared.ShowSuccess("Record completed successfully"),
       ]
       // When auto-returning, skip the refetch — the response is already
-      // cached and the user is leaving the page. When staying (direct URL
-      // entry), refetch to pick up server-side flow effects.
-      let out = case shared.previous_route {
-        Some(prev) -> list.append(out, [shared.Navigate(prev)])
+      // cached and the user is leaving the page. When staying (admin on a
+      // direct URL entry), refetch to pick up server-side flow effects.
+      let out = case auto_return_target(shared) {
+        Some(target) -> list.append(out, [shared.Navigate(target)])
         None -> list.append(out, [shared.ReloadRecord(model.record_id)])
       }
       #(model, slicer_eff, out)
@@ -1319,9 +1322,9 @@ fn dispatch_fire_effect(
 
 // --- Helpers ---
 
-/// Where "Back" / post-completion auto-return should lead: the page the
-/// user came from, or — on direct entry — the Records list for admins and the
-/// dashboard for non-admins (who can't open the admin-gated Records list).
+/// Where "Back" should lead: the page the user came from, or — on direct
+/// entry — the Records list for admins and the dashboard for non-admins
+/// (who can't open the admin-gated Records list).
 fn back_target(shared: Shared) -> router.Route {
   let fallback = case shared.user {
     Some(user) ->
@@ -1332,6 +1335,22 @@ fn back_target(shared: Shared) -> router.Route {
     None -> router.Home
   }
   option.unwrap(shared.previous_route, fallback)
+}
+
+/// Where a completing submit returns the user. With a known origin it is the
+/// originating page. Without one (page refresh, direct URL) admins stay on
+/// the record — they work down a list and the Records page is one click
+/// away — while non-admins go to the dashboard: it is the only page they
+/// can take the next task from.
+fn auto_return_target(shared: Shared) -> Option(router.Route) {
+  case shared.previous_route {
+    Some(prev) -> Some(prev)
+    None ->
+      case is_admin_user(shared) {
+        True -> None
+        False -> Some(router.Home)
+      }
+  }
 }
 
 /// Pre-submit status check: True when the cached record is already
