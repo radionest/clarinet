@@ -16,6 +16,7 @@ import gleam/int
 import gleam/javascript/promise
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
 import lustre/attribute
 import lustre/effect.{type Effect}
@@ -37,6 +38,8 @@ pub type Model {
     // the empty-pool message before the data arrives.
     pool_loaded: Bool,
     // Selected type in the "take a task" picker ("" = nothing selected).
+    // Persisted to localStorage: the claim → answer → back loop remounts
+    // this page for every record.
     selected_type: String,
     // True while a claim request is in flight (disables the button).
     claiming: Bool,
@@ -110,7 +113,11 @@ pub fn init(shared: Shared) -> #(Model, Effect(Msg), List(OutMsg)) {
           shared.ReloadUsers,
         ])
         False -> #(
-          Model(..empty_model(), group_open: load_group_open()),
+          Model(
+            ..empty_model(),
+            group_open: load_group_open(),
+            selected_type: load_selected_type(),
+          ),
           load_available_types_effect(),
           list.map(worklist_groups, fn(g) {
             shared.FetchBucket(worklist_key(u.id, g.0))
@@ -129,11 +136,19 @@ pub fn update(
   shared: Shared,
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   case msg {
-    AvailableTypesLoaded(Ok(counts)) -> #(
-      Model(..model, pool_types: sorted_pool_types(counts), pool_loaded: True),
-      effect.none(),
-      [],
-    )
+    AvailableTypesLoaded(Ok(counts)) -> {
+      let pool_types = sorted_pool_types(counts)
+      #(
+        Model(
+          ..model,
+          pool_types: pool_types,
+          pool_loaded: True,
+          selected_type: retained_selection(model.selected_type, pool_types),
+        ),
+        effect.none(),
+        [],
+      )
+    }
     AvailableTypesLoaded(Error(err)) -> #(
       Model(..model, pool_loaded: True),
       effect.none(),
@@ -141,7 +156,7 @@ pub fn update(
     )
     PoolTypeSelected(name) -> #(
       Model(..model, selected_type: name),
-      effect.none(),
+      save_selected_type_effect(name),
       [],
     )
     TakeTaskClicked ->
@@ -240,6 +255,42 @@ fn save_group_open_effect(group_open: dict.Dict(String, Bool)) -> Effect(Msg) {
     }
   })
   |> storage.save_dict(storage.Local, group_open_key, _)
+}
+
+const selected_type_key = "dashboard_selected_type"
+
+const selected_type_field = "type"
+
+/// The picked pool type outlives this page: the claim → answer → back loop
+/// remounts Home for every record, and picking the same type each time is
+/// pure friction. Stored like the collapse state above; logout sweeps it
+/// with the rest of the project's keys.
+fn load_selected_type() -> String {
+  storage.load_dict_sync(storage.Local, selected_type_key)
+  |> dict.get(selected_type_field)
+  |> result.unwrap("")
+}
+
+fn save_selected_type_effect(name: String) -> Effect(Msg) {
+  storage.save_dict(
+    storage.Local,
+    selected_type_key,
+    dict.from_list([#(selected_type_field, name)]),
+  )
+}
+
+/// A stored pick can be stale by the time the pool loads — its type drained
+/// or retired. Keep it only while the dropdown still offers it: the select
+/// cannot show a value missing from its options, yet the claim button would
+/// stay enabled for it.
+fn retained_selection(
+  selected: String,
+  pool_types: List(#(String, Int)),
+) -> String {
+  case list.any(pool_types, fn(pair) { pair.0 == selected }) {
+    True -> selected
+    False -> ""
+  }
 }
 
 // --- View ---

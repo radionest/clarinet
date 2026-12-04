@@ -1129,6 +1129,19 @@
   TOML mode only the edited type is re-exported, so the next startup rejects
   the disagreement until the other types' TOML files match (follow-up: #564,
   re-validate and re-export sibling types).
+- **A non-admin keeps the picked task type and lands on the dashboard after
+  each answer.**
+  The "take a task" picker on the home page reset to the placeholder every
+  time the page was remounted, and the claim → answer → back loop remounts
+  it for every record, so a user working through a pool had to pick the same
+  type again each time. The pick now lives in the browser's localStorage
+  (swept on logout, like the worklist collapse state) and is restored on
+  return; it is dropped as soon as the pool stops offering the type. The
+  auto-return after a completing submit stayed on the record whenever the
+  originating page was unknown — after a page refresh or on a direct link —
+  leaving non-admins on a finished record; they now go to the dashboard, the
+  only page they can take the next task from. Admins and edit-window
+  re-submits of finished records are unchanged.
 
 ## 0.7.0 — Post-submit edit locking (RecordType.editable / edit_window_days)
 

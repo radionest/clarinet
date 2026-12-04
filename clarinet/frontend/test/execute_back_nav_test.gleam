@@ -1,9 +1,10 @@
 // Unit tests for back-navigation on the record execute page: NavigateBack,
 // DeleteResult, CompleteRecordResult and FormSubmitSuccess follow
 // shared.previous_route when set and, on direct URL entry, fall back to the
-// admin-gated Records list for admins / Home for non-admins (or stay on the
-// page for auto-return). Effects are not executed — only the returned OutMsg
-// list is asserted (same approach as unassign_user_test).
+// admin-gated Records list for admins / Home for non-admins; the auto-return
+// after a completing submit keeps only admins on the page. Effects are not
+// executed — only the returned OutMsg list is asserted (same approach as
+// unassign_user_test).
 import api/models
 import api/types
 import cache
@@ -195,6 +196,25 @@ pub fn complete_ok_without_previous_route_stays_test() {
   ])
 }
 
+pub fn complete_ok_non_admin_without_previous_route_goes_home_test() {
+  // A non-admin's next task waits on the dashboard, so a record without a
+  // form returns there even when no origin is known.
+  let record = make_record()
+  let #(_model, _eff, out) =
+    execute.update(
+      make_execute_model("42"),
+      execute.CompleteRecordResult(Ok(record)),
+      make_shared_for_user(Some(make_non_admin_user()), None, cache.init()),
+    )
+  out
+  |> should.equal([
+    shared.SetLoading(False),
+    shared.CacheRecord(record),
+    shared.ShowSuccess("Record completed successfully"),
+    shared.Navigate(router.Home),
+  ])
+}
+
 // --- FormSubmitSuccess ---
 
 pub fn form_submit_success_navigates_to_previous_route_test() {
@@ -233,6 +253,66 @@ pub fn form_submit_on_finished_record_stays_test() {
   let shared_ctx =
     make_shared_with_cache(
       Some(router.PatientDetail("p1")),
+      cache.put_record(cache.init(), finished),
+    )
+  let #(_model, _eff, out) =
+    execute.update(
+      make_execute_model("42"),
+      execute.FormSubmitSuccess,
+      shared_ctx,
+    )
+  out
+  |> should.equal([
+    shared.ShowSuccess("Record data submitted successfully"),
+    shared.ReloadRecord("42"),
+  ])
+}
+
+pub fn form_submit_success_non_admin_returns_to_dashboard_test() {
+  // The take-a-task loop: dashboard → record → answer → dashboard.
+  let #(_model, _eff, out) =
+    execute.update(
+      make_execute_model("42"),
+      execute.FormSubmitSuccess,
+      make_shared_for_user(
+        Some(make_non_admin_user()),
+        Some(router.Home),
+        cache.init(),
+      ),
+    )
+  out
+  |> should.equal([
+    shared.ShowSuccess("Record data submitted successfully"),
+    shared.ReloadRecord("42"),
+    shared.Navigate(router.Home),
+  ])
+}
+
+pub fn form_submit_success_non_admin_without_previous_route_goes_home_test() {
+  // Page refresh or direct URL: no origin is known, yet a non-admin's next
+  // task waits on the dashboard.
+  let #(_model, _eff, out) =
+    execute.update(
+      make_execute_model("42"),
+      execute.FormSubmitSuccess,
+      make_shared_for_user(Some(make_non_admin_user()), None, cache.init()),
+    )
+  out
+  |> should.equal([
+    shared.ShowSuccess("Record data submitted successfully"),
+    shared.ReloadRecord("42"),
+    shared.Navigate(router.Home),
+  ])
+}
+
+pub fn form_submit_on_finished_record_non_admin_stays_test() {
+  // The edit-window PATCH guard holds for non-admins too: re-answering a
+  // finished record is not taking the next task.
+  let finished = models.Record(..make_record(), status: types.Finished)
+  let shared_ctx =
+    make_shared_for_user(
+      Some(make_non_admin_user()),
+      None,
       cache.put_record(cache.init(), finished),
     )
   let #(_model, _eff, out) =
