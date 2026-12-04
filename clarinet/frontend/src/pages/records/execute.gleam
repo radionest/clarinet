@@ -1320,9 +1320,9 @@ fn dispatch_fire_effect(
 
 // --- Helpers ---
 
-/// Where "Back" / post-completion auto-return should lead: the page the
-/// user came from, or — on direct entry — the Records list for admins and the
-/// dashboard for non-admins (who can't open the admin-gated Records list).
+/// Where "Back" should lead: the page the user came from, or — on direct
+/// entry — the Records list for admins and the dashboard for non-admins
+/// (who can't open the admin-gated Records list).
 fn back_target(shared: Shared) -> router.Route {
   let fallback = case shared.user {
     Some(user) ->
