@@ -282,7 +282,8 @@ fn save_selected_type_effect(name: String) -> Effect(Msg) {
 /// A stored pick can be stale by the time the pool loads — its type drained
 /// or retired. Keep it only while the dropdown still offers it: the select
 /// cannot show a value missing from its options, yet the claim button would
-/// stay enabled for it.
+/// stay enabled for it. Only the model is reset — the stored value stays,
+/// so the pick returns on a later visit once the pool offers the type again.
 fn retained_selection(
   selected: String,
   pool_types: List(#(String, Int)),

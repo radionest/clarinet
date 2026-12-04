@@ -1136,8 +1136,8 @@
   it for every record, so a user working through a pool had to pick the same
   type again each time. The pick now lives in the browser's localStorage
   (swept on logout, like the worklist collapse state) and is restored on
-  return; it is dropped as soon as the pool stops offering the type. The
-  auto-return after a completing submit stayed on the record whenever the
+  return; while the pool offers no task of that type, nothing is selected.
+  The auto-return after a completing submit stayed on the record whenever the
   originating page was unknown — after a page refresh or on a direct link —
   leaving non-admins on a finished record; they now go to the dashboard, the
   only page they can take the next task from. Admins and edit-window

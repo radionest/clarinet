@@ -407,7 +407,9 @@ pub fn update(
       // Auto-return only on a completing submit (POST). Editing an already
       // finished record (PATCH, edit window) stays on the page — the cache
       // still holds the pre-submit status at this point, so Finished here
-      // means the submit was an edit.
+      // means the submit was an edit. The refetch above stays even when
+      // leaving: the form response carries no record to cache, unlike the
+      // no-form completion below.
       let out = case record_was_finished(model.record_id, shared) {
         True -> out
         False ->
