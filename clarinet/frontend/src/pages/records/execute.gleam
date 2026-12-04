@@ -74,8 +74,8 @@ pub type Model {
     /// Generation counter — bumped on every workflow_load_effect dispatch
     /// so late responses from rapid TogglePipeline clicks are dropped.
     workflow_request_id: Int,
-    // Activity section (record events + pipeline runs) — visible to anyone
-    // with record access; loaded on init alongside the record.
+    // Activity section (record events + pipeline runs) — admin-only; its
+    // load fires on init for admins only.
     activity: activity_feed.Model,
   )
 }
@@ -232,6 +232,12 @@ pub fn init(
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   let #(activity, activity_eff, _activity_out) =
     activity_feed.init(activity_feed.RecordSource(record_id))
+  // Non-admins never see the activity section, so don't waste its two
+  // requests — same policy as the workflow section.
+  let activity_eff = case is_admin_user(shared) {
+    True -> activity_eff
+    False -> effect.none()
+  }
   let model =
     Model(
       record_id: record_id,
@@ -1528,9 +1534,11 @@ fn render_record_execution(
   ])
 }
 
-// Collapsed by default: the view never sets `open`, so a user's expand
-// survives re-renders. Data still loads on init, so expanding is instant.
+// Admin-only: regular users don't get the audit trail. Collapsed by default:
+// the view never sets `open`, so a user's expand survives re-renders. Data
+// loads on init, so expanding is instant.
 fn activity_section(model: Model, shared: Shared) -> Element(Msg) {
+  use <- bool.guard(!is_admin_user(shared), element.none())
   html.details([attribute.class("card")], [
     html.summary([], [
       html.h3([], [html.text(shared.translate(i18n.NavActivity))]),
