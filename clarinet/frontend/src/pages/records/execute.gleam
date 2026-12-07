@@ -1480,7 +1480,13 @@ fn render_record_execution(
     html.div([attribute.class("record-form-container card")], [
       case record.record_type {
         Some(record_type) ->
-          render_dynamic_form(model, record, record_type, shared.user)
+          render_dynamic_form(
+            model,
+            record,
+            record_type,
+            shared.user,
+            shared.locale,
+          )
         None -> error_view("Record type not found")
       },
     ]),
@@ -1722,6 +1728,7 @@ fn render_dynamic_form(
   record: Record,
   record_type: RecordType,
   user: Option(models.User),
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   // Prefer hydrated schema over static schema
   let effective_schema = case model.hydrated_schema {
@@ -1741,9 +1748,15 @@ fn render_dynamic_form(
             record_type.ui_schema,
             model.record_id,
             record,
+            locale,
           )
         False ->
-          render_readonly_form(schema_json, record_type.ui_schema, record)
+          render_readonly_form(
+            schema_json,
+            record_type.ui_schema,
+            record,
+            locale,
+          )
       }
     }
     None -> {
@@ -1820,6 +1833,7 @@ fn render_editable_form(
   ui_schema_json: Option(String),
   record_id: String,
   record: Record,
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   let submit_url = case record.record_type {
     Some(models.RecordType(slicer_result_validator: Some(_), ..)) ->
@@ -1836,6 +1850,9 @@ fn render_editable_form(
     formosh_component.schema_string(schema_json),
     formosh_component.submit_url(submit_url),
     formosh_component.submit_method(method),
+    // formosh renders its own buttons and built-in text — follow the
+    // interface language via its locale switch ("en" default).
+    formosh_component.locale(i18n.locale_to_string(locale)),
     event.on("formosh-submit", decode_form_submit()),
   ]
 
@@ -1877,6 +1894,7 @@ fn render_readonly_form(
   schema_json: String,
   ui_schema_json: Option(String),
   record: Record,
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   case record.data {
     None ->
@@ -1887,6 +1905,9 @@ fn render_readonly_form(
       let base_attrs = [
         formosh_component.schema_string(schema_json),
         formosh_component.read_only(True),
+        // Keep the read-only view on the interface language like the
+        // editable form — formosh's built-in value text follows the locale.
+        formosh_component.locale(i18n.locale_to_string(locale)),
         formosh_component.initial_values_string(data),
       ]
       formosh_component.element(append_ui_schema(base_attrs, ui_schema_json))

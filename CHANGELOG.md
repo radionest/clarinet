@@ -4,6 +4,17 @@
 
 ### Added
 
+- **The data forms follow the interface language.** formosh 0.12.0 ships a
+  locale switch with a Russian catalogue of every string it renders
+  built-in, and both formosh hosts — the record execution form and the
+  record type edit form — now pass the interface locale through it. A
+  Russian interface no longer shows "Submit" / "Reset" under Russian
+  labels: buttons render as "Отправить" / "Сбросить", and validation
+  messages, Yes/No values ("Да" / "Нет") and upload errors come
+  translated too. English stays the default locale, and per-key
+  overrides remain available through formosh's `messages` attribute.
+  The bump also picks up formosh's re-validate-on-Reset fix, so Submit
+  reflects the reset form's validity.
 - **The NRRD header to LPS grid resolver is public.**
   `clarinet.services.image.nrrd_grid_from_header(header, source=None, *,
   spatial=slice(0, 3))` and its `NrrdGrid` result place a pynrrd header's
