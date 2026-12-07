@@ -12,7 +12,7 @@ gleam_stdlib = "~> 0.63"
 gleam_http = "~> 4.3"
 modem = "~> 2.1"
 gleam_fetch = "~> 1.3"
-formosh = { git = "git@github.com:radionest/gleam_formosh.git", ref = "33ebdbb1082a95593e4daac161b88b380a826313" }
+formosh = { git = "git@github.com:radionest/gleam_formosh.git", ref = "06387757e595e3a64298e8f00debfd273fc3dc37" }
 plinth = "~> 0.7.2"
 gleam_time = "~> 1.7"
 lazy_const = "~> 1.0"
