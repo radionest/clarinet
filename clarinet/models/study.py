@@ -15,6 +15,12 @@ from .patient import Patient, PatientID, PatientInfo
 if TYPE_CHECKING:
     from .record import Record, RecordFind
 
+# Sentinel shown in place of the real study acquisition date for masked
+# (anonymized, non-superuser) records — neither the date nor its year leaks.
+# Defined here so the response mask (clarinet.api.masking) and the study-date
+# sort (RecordRepository.find_page) use one value.
+MASKED_STUDY_DATE = date(1976, 1, 1)
+
 
 class StudyBase(BaseModel):
     """Base model for study data."""

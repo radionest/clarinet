@@ -21,7 +21,9 @@
   studies are tellable apart at a glance, and the column is sortable
   server-side (`study_date_asc` / `study_date_desc`, NULLS LAST for
   patient-level records, keyset-cursor safe). Masking is unchanged:
-  non-superusers still see the `1976-01-01` sentinel for anonymized patients.
+  non-superusers still see the `1976-01-01` sentinel for anonymized patients,
+  and the sort follows it: those rows order on the sentinel, so neither the
+  ordering nor the paging cursor gives away the stored date.
 - **The NRRD header to LPS grid resolver is public.**
   `clarinet.services.image.nrrd_grid_from_header(header, source=None, *,
   spatial=slice(0, 3))` and its `NrrdGrid` result place a pynrrd header's

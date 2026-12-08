@@ -44,7 +44,8 @@ date the payload carries.
 ### Requirement: Server-side study_date sort
 
 `POST /records/find` SHALL accept `"sort": "study_date_asc"` and
-`"sort": "study_date_desc"`, ordering by `Study.date` via a per-query
+`"sort": "study_date_desc"`, ordering by the study date the caller is shown
+(stored `Study.date`, masked per the next requirement) via a per-query
 `aliased(Study)` outerjoin. Null study dates (patient-level records) SHALL
 sort last in both directions, and the ordering SHALL tie-break on
 `Record.id ASC`. Unknown sort values MUST continue to be rejected with 422.
@@ -76,6 +77,41 @@ sort last in both directions, and the ordering SHALL tie-break on
 
 - **WHEN** the request carries `"sort": "study_date"` (no direction suffix)
 - **THEN** the response is 422
+
+### Requirement: The study_date sort never reveals a masked study date
+
+For a non-superuser, the study-date ordering and the keyset cursor SHALL use
+the study date that caller is shown — `MASKED_STUDY_DATE` for every record
+whose date `clarinet.api.masking` replaces — never the stored `Study.date`.
+A row the mask leaves untouched (record type with `mask_patient_data=False`,
+study not yet anonymized, patient not anonymized) SHALL keep sorting on its
+stored date. Superusers SHALL sort on the stored date. The sort key of a
+cursor SHALL equal the study date displayed by the row it was issued after.
+
+#### Scenario: Non-superuser orders by the shown date
+
+- **WHEN** an anonymized patient has two masked studies whose stored dates
+  run opposite to their record ids, next to rows that keep their stored date
+  and a patient-level record, and a non-superuser fetches them with
+  `"sort": "study_date_asc"` one row per page
+- **THEN** the two masked rows come first, in `Record.id` order, followed by
+  the unmasked rows in stored-date order and the patient-level record last
+- **AND** `"study_date_desc"` puts the unmasked rows first, newest stored
+  date first, and still leaves the masked rows in `Record.id` order
+
+#### Scenario: Cursor key equals the displayed date
+
+- **WHEN** a non-superuser pages that dataset one row per page
+- **THEN** the sort key of every cursor equals the study date displayed by
+  the row it was issued after
+- **AND** no cursor carries a masked study's stored date
+
+#### Scenario: Superuser sees the stored order
+
+- **WHEN** a superuser fetches the same dataset with `"sort": "study_date_asc"`
+  one row per page
+- **THEN** the rows follow the stored dates and every cursor carries the
+  stored date of its row
 
 ### Requirement: Cursor compatibility is preserved
 

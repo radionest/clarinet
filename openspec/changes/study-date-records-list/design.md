@@ -56,12 +56,14 @@ Constraints:
 - No new column, no locale date formatting (`format_dicom_date` at
   `pages/patients/detail.gleam:709` is for DICOM `YYYYMMDD` strings from PACS
   search — not applicable).
-- No masking changes of any kind.
+- No masking changes of any kind — what a non-superuser is shown stays
+  exactly as today; the sort only has to agree with it (D33).
 - No stand rollout (downstream pin bump).
 
 ## Decisions
 
-Registered in `openspec/decisions.md` as D16–D20 (coined 2026-10-29).
+Registered in `openspec/decisions.md` as D16–D20 (coined 2026-10-29) and
+D33 (coined 2026-12-08 in PR #729 review).
 
 ### D16: Date-first ISO rendering of the study/series cell
 
@@ -119,6 +121,33 @@ Registered in `openspec/decisions.md` as D16–D20 (coined 2026-10-29).
   Studies section (`entity_link.gleam:49`); a UI-side hide would leak that a
   date was suppressed.
 
+### D33: The study_date sort orders and pages on the date the viewer is shown
+
+- **Choice**: For non-superusers `find_page` sorts and keyset-pages on
+  `CASE WHEN <the row's study date is masked> THEN MASKED_STUDY_DATE ELSE
+  Study.date END`, and the cursor key of a masked row is the sentinel.
+  Superusers keep the stored date. The predicate mirrors the date branch of
+  `mask_record_patient_data` (anonymized patient, `mask_patient_data` record
+  type, anonymized study) in a SQL form and an ORM form that sit side by
+  side; the sentinel is defined once, as `MASKED_STUDY_DATE` in
+  `clarinet/models/study.py`, and read by both the mask and the sort.
+- **Rationale**: The cursor is plain base64 JSON and an ordering is itself a
+  statement about stored values, so sorting on `Study.date` handed every
+  non-superuser each masked study's real acquisition date — the quasi-identifier
+  `mask_record_patient_data` exists to replace. The response path was never
+  affected; only the sort bypassed the mask, contradicting D20.
+- **Alternative**: encrypting the cursor payload for all sorts — hides the
+  value but leaves the ordering, and it is a pagination-layer change rather
+  than part of this one.
+- **Alternative**: restricting the sort to superusers — drops the column
+  order for non-superusers, who lose nothing by having masked rows ordered
+  by id.
+- **Consequence**: with masked rows present, a non-superuser's study-date
+  order is not the stored order; masked rows cluster on `1976-01-01` in
+  `Record.id` order. The other sorts share the cursor path and still carry
+  stored keys (`patient_asc` / `patient_desc` carry the stored patient id);
+  that predates this change and is out of scope.
+
 ## Risks / Trade-offs
 
 - [Risk] `extract_key` hits `MissingGreenlet` if `selectinload(Record.study)`
@@ -131,6 +160,13 @@ Registered in `openspec/decisions.md` as D16–D20 (coined 2026-10-29).
   no UUID-ordering assertions.
 - [Trade-off] A masked row reads as a real 1976 date → accepted (D20); it is
   the value the rest of the UI already shows.
+- [Risk] The SQL mask predicate and its ORM twin drift from
+  `mask_record_patient_data` → Mitigation: one sentinel constant shared with
+  the mask (D33); `TestStudyDateSortMasking` pages one row at a time and
+  asserts every cursor key equals the date its row displays, over the masked,
+  specialist-type, not-yet-anonymized and plain branches.
+- [Trade-off] For non-superusers the column cannot order anonymized studies
+  by real date → accepted (D33): that order is itself the leak.
 - [Trade-off] The date arrives in every payload already, so Phase 1 ships no
   API change → intentional; the change is rendering + sorting only.
 

@@ -13,7 +13,7 @@ from itertools import batched
 from typing import Any, assert_never
 from uuid import UUID
 
-from sqlalchemy import and_, distinct, exists, func, literal, or_, tuple_
+from sqlalchemy import and_, case, distinct, exists, func, literal, or_, tuple_
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,7 +36,7 @@ from clarinet.models.base import DicomQueryLevel, RecordStatus
 from clarinet.models.file_schema import FileRole, RecordFileLink, RecordTypeFileLink
 from clarinet.models.patient import Patient
 from clarinet.models.record import RecordFindResult, RecordFindResultComparisonOperator, RecordType
-from clarinet.models.study import Series, Study
+from clarinet.models.study import MASKED_STUDY_DATE, Series, Study
 from clarinet.models.user import User, UserRolesLink
 from clarinet.repositories.base import BaseRepository
 from clarinet.services.events.capture import emit_entity
@@ -128,7 +128,10 @@ class _SortColumnKind(Enum):
     `find_page`. Same eager-load caveat as MODALITY_ALIAS: `extract_key`
     reads `r.study.date` from the relationship, so it depends on
     `selectinload(Record.study)` staying in `_build_criteria_query` —
-    removing it would cause a `MissingGreenlet` in async context."""
+    removing it would cause a `MissingGreenlet` in async context.
+
+    For non-superusers `find_page` wraps the column so masked studies sort on
+    `MASKED_STUDY_DATE` rather than on the stored date."""
 
 
 @dataclass(frozen=True)
@@ -327,6 +330,32 @@ def _keyset_where(
         cmp_op,
         and_(sort_col == literal(casted_key), col(Record.id) > literal(cursor_id)),
         sort_col.is_(None),
+    )
+
+
+def _study_date_masked_sql(patient_alias: Any, study_alias: Any) -> Any:
+    """SQL form of :func:`_study_date_is_masked` over the sort's table aliases."""
+    return and_(
+        col(patient_alias.anon_name).is_not(None),
+        col(RecordType.mask_patient_data).is_(True),
+        col(study_alias.anon_uid).is_not(None),
+    )
+
+
+def _study_date_is_masked(record: Record) -> bool:
+    """Whether ``mask_record_patient_data`` hides this record's study date.
+
+    True for a non-superuser once the patient is anonymized, the record type
+    masks patient data and the study itself is anonymized. The study-date sort
+    orders on the SQL form of this predicate and puts the same verdict in its
+    cursor: the two forms must stay in step with each other and with
+    ``clarinet.api.masking``, or rows page wrong or reveal the stored date.
+    """
+    return (
+        record.patient.anon_name is not None
+        and record.record_type.mask_patient_data
+        and record.study is not None
+        and record.study.anon_uid is not None
     )
 
 
@@ -1588,8 +1617,27 @@ class RecordRepository(BaseRepository[Record]):
                 col(Record.study_uid) == col(study_sort_alias.study_uid),
             )
 
-        sort_col = sort_spec.column(series_sort_alias, study_sort_alias)
+        sort_col: Any = sort_spec.column(series_sort_alias, study_sort_alias)
         ascending = sort_spec.ascending
+
+        # A non-superuser must not learn a masked study's stored date from the
+        # sort: order and page on the date that viewer is shown instead.
+        # ``role_names`` is attached for non-superusers only.
+        mask_study_date = (
+            sort_spec.kind is _SortColumnKind.STUDY_ALIAS and criteria.role_names is not None
+        )
+        if mask_study_date:
+            patient_sort_alias = aliased(Patient)
+            statement = statement.outerjoin(
+                patient_sort_alias, col(Record.patient_id) == col(patient_sort_alias.id)
+            )
+            sort_col = case(
+                (
+                    _study_date_masked_sql(patient_sort_alias, study_sort_alias),
+                    MASKED_STUDY_DATE,
+                ),
+                else_=sort_col,
+            )
 
         # Sort order: primary by sort column (NULLS LAST for nullable), tie-break by id.
         if sort == "changed_at_desc":
@@ -1644,7 +1692,10 @@ class RecordRepository(BaseRepository[Record]):
         if len(records) > limit:
             records = records[:limit]
             last = records[-1]
-            next_cursor = encode_cursor(sort, sort_spec.extract_key(last), last.id)  # type: ignore[arg-type]
+            sort_key = sort_spec.extract_key(last)
+            if sort_key is not None and mask_study_date and _study_date_is_masked(last):
+                sort_key = MASKED_STUDY_DATE
+            next_cursor = encode_cursor(sort, sort_key, last.id)  # type: ignore[arg-type]
         else:
             next_cursor = None
 
