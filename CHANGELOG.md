@@ -507,12 +507,13 @@
   dev/docs-only ones (`urllib3>=2.8.0`, `werkzeug>=3.1.9`,
   `graphql-core>=3.2.12`) are constrained in `[tool.uv]
   constraint-dependencies`, restored for that purpose, and `black` rises to
-  `>=26.10.1` in the dev group. Pillow 13 changes a few edge cases (saving
-  I-mode images as PNG, `ImageColor.getcolor()` for `RGBa`/`La`, duplicate
-  TIFF tags) and removes some private or little-used APIs; Clarinet does not
-  import PIL, so only a downstream project that imports it is affected. A
-  downstream environment pinned below any of the new floors no longer resolves
-  until it upgrades.
+  `>=26.10.1` in the dev group. In the lock, `yarl` moves to 1.25.1, as
+  aiohttp 3.14.5 requires; it gets no floor of its own. Pillow 13 changes a
+  few edge cases (saving I-mode images as PNG, `ImageColor.getcolor()` for
+  `RGBa`/`La`, duplicate TIFF tags) and removes some private or little-used
+  APIs; Clarinet does not import PIL, so only a downstream project that
+  imports it is affected. A downstream environment pinned below any of the
+  new floors no longer resolves until it upgrades.
 - **The general API no longer caches authenticated users.** Every route outside
   `/dicom-web` checks the session and the `X-Internal-Token` admin row against
   the database on each request, so a revoked, limit-evicted or deactivated
