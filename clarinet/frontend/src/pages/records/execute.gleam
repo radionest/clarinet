@@ -74,8 +74,8 @@ pub type Model {
     /// Generation counter — bumped on every workflow_load_effect dispatch
     /// so late responses from rapid TogglePipeline clicks are dropped.
     workflow_request_id: Int,
-    // Activity section (record events + pipeline runs) — visible to anyone
-    // with record access; loaded on init alongside the record.
+    // Activity section (record events + pipeline runs) — admin-only; its
+    // load fires on init for admins only.
     activity: activity_feed.Model,
   )
 }
@@ -232,6 +232,12 @@ pub fn init(
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   let #(activity, activity_eff, _activity_out) =
     activity_feed.init(activity_feed.RecordSource(record_id))
+  // Non-admins never see the activity section, so don't waste its two
+  // requests — same policy as the workflow section.
+  let activity_eff = case is_admin_user(shared) {
+    True -> activity_eff
+    False -> effect.none()
+  }
   let model =
     Model(
       record_id: record_id,
@@ -401,13 +407,16 @@ pub fn update(
       // Auto-return only on a completing submit (POST). Editing an already
       // finished record (PATCH, edit window) stays on the page — the cache
       // still holds the pre-submit status at this point, so Finished here
-      // means the submit was an edit. Direct URL entries stay put too.
-      let out = case
-        record_was_finished(model.record_id, shared),
-        shared.previous_route
-      {
-        False, Some(prev) -> list.append(out, [shared.Navigate(prev)])
-        _, _ -> out
+      // means the submit was an edit. The refetch above stays even when
+      // leaving: the form response carries no record to cache, unlike the
+      // no-form completion below.
+      let out = case record_was_finished(model.record_id, shared) {
+        True -> out
+        False ->
+          case auto_return_target(shared) {
+            Some(target) -> list.append(out, [shared.Navigate(target)])
+            None -> out
+          }
       }
       #(model, slicer_effect, out)
     }
@@ -436,10 +445,10 @@ pub fn update(
         shared.ShowSuccess("Record completed successfully"),
       ]
       // When auto-returning, skip the refetch — the response is already
-      // cached and the user is leaving the page. When staying (direct URL
-      // entry), refetch to pick up server-side flow effects.
-      let out = case shared.previous_route {
-        Some(prev) -> list.append(out, [shared.Navigate(prev)])
+      // cached and the user is leaving the page. When staying (admin on a
+      // direct URL entry), refetch to pick up server-side flow effects.
+      let out = case auto_return_target(shared) {
+        Some(target) -> list.append(out, [shared.Navigate(target)])
         None -> list.append(out, [shared.ReloadRecord(model.record_id)])
       }
       #(model, slicer_eff, out)
@@ -1313,9 +1322,9 @@ fn dispatch_fire_effect(
 
 // --- Helpers ---
 
-/// Where "Back" / post-completion auto-return should lead: the page the
-/// user came from, or — on direct entry — the Records list for admins and the
-/// dashboard for non-admins (who can't open the admin-gated Records list).
+/// Where "Back" should lead: the page the user came from, or — on direct
+/// entry — the Records list for admins and the dashboard for non-admins
+/// (who can't open the admin-gated Records list).
 fn back_target(shared: Shared) -> router.Route {
   let fallback = case shared.user {
     Some(user) ->
@@ -1326,6 +1335,22 @@ fn back_target(shared: Shared) -> router.Route {
     None -> router.Home
   }
   option.unwrap(shared.previous_route, fallback)
+}
+
+/// Where a completing submit returns the user. With a known origin it is the
+/// originating page. Without one (page refresh, direct URL) admins stay on
+/// the record — they work down a list and the Records page is one click
+/// away — while non-admins go to the dashboard: it is the only page they
+/// can take the next task from.
+fn auto_return_target(shared: Shared) -> Option(router.Route) {
+  case shared.previous_route {
+    Some(prev) -> Some(prev)
+    None ->
+      case is_admin_user(shared) {
+        True -> None
+        False -> Some(router.Home)
+      }
+  }
 }
 
 /// Pre-submit status check: True when the cached record is already
@@ -1455,7 +1480,13 @@ fn render_record_execution(
     html.div([attribute.class("record-form-container card")], [
       case record.record_type {
         Some(record_type) ->
-          render_dynamic_form(model, record, record_type, shared.user)
+          render_dynamic_form(
+            model,
+            record,
+            record_type,
+            shared.user,
+            shared.locale,
+          )
         None -> error_view("Record type not found")
       },
     ]),
@@ -1528,9 +1559,11 @@ fn render_record_execution(
   ])
 }
 
-// Collapsed by default: the view never sets `open`, so a user's expand
-// survives re-renders. Data still loads on init, so expanding is instant.
+// Admin-only: regular users don't get the audit trail. Collapsed by default:
+// the view never sets `open`, so a user's expand survives re-renders. Data
+// loads on init, so expanding is instant.
 fn activity_section(model: Model, shared: Shared) -> Element(Msg) {
+  use <- bool.guard(!is_admin_user(shared), element.none())
   html.details([attribute.class("card")], [
     html.summary([], [
       html.h3([], [html.text(shared.translate(i18n.NavActivity))]),
@@ -1695,6 +1728,7 @@ fn render_dynamic_form(
   record: Record,
   record_type: RecordType,
   user: Option(models.User),
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   // Prefer hydrated schema over static schema
   let effective_schema = case model.hydrated_schema {
@@ -1714,9 +1748,15 @@ fn render_dynamic_form(
             record_type.ui_schema,
             model.record_id,
             record,
+            locale,
           )
         False ->
-          render_readonly_form(schema_json, record_type.ui_schema, record)
+          render_readonly_form(
+            schema_json,
+            record_type.ui_schema,
+            record,
+            locale,
+          )
       }
     }
     None -> {
@@ -1793,6 +1833,7 @@ fn render_editable_form(
   ui_schema_json: Option(String),
   record_id: String,
   record: Record,
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   let submit_url = case record.record_type {
     Some(models.RecordType(slicer_result_validator: Some(_), ..)) ->
@@ -1809,6 +1850,9 @@ fn render_editable_form(
     formosh_component.schema_string(schema_json),
     formosh_component.submit_url(submit_url),
     formosh_component.submit_method(method),
+    // formosh renders its own buttons and built-in text — follow the
+    // interface language via its locale switch ("en" default).
+    formosh_component.locale(i18n.locale_to_string(locale)),
     event.on("formosh-submit", decode_form_submit()),
   ]
 
@@ -1850,6 +1894,7 @@ fn render_readonly_form(
   schema_json: String,
   ui_schema_json: Option(String),
   record: Record,
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   case record.data {
     None ->
@@ -1860,6 +1905,9 @@ fn render_readonly_form(
       let base_attrs = [
         formosh_component.schema_string(schema_json),
         formosh_component.read_only(True),
+        // Keep the read-only view on the interface language like the
+        // editable form — formosh's built-in value text follows the locale.
+        formosh_component.locale(i18n.locale_to_string(locale)),
         formosh_component.initial_values_string(data),
       ]
       formosh_component.element(append_ui_schema(base_attrs, ui_schema_json))

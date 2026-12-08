@@ -159,24 +159,40 @@ HTTP-callbacks from validators are unsupported" below).
    custom Python validators as user-submitted fields.
 6. Record is persisted.
 
-### Canonical use case — `x-widget: "hidden"`
+### Canonical use case — `ui:widget: "hidden"` in the UiSchema
 
-The formosh JSON Schema extension `"x-widget": "hidden"` excludes a field from
-the rendered form. The validator computes the value and provides it via
+A field marked `ui:widget: "hidden"` in the record type's UiSchema is excluded
+from the rendered form. The validator computes the value and provides it via
 `__execResult` — the framework merges it into `record.data` and re-validates.
+Presentation hints live in the UiSchema only: formosh removed its `x-*` JSON
+Schema extensions in 0.11, so a leftover `"x-widget": "hidden"` in the schema
+is ignored and the field renders.
 
 ```json
 // plan/schemas/cropping-box.schema.json
 {
   "type": "object",
   "properties": {
-    "x_min": { "type": "number", "x-widget": "hidden" },
-    "x_max": { "type": "number", "x-widget": "hidden" },
-    "y_min": { "type": "number", "x-widget": "hidden" },
-    "y_max": { "type": "number", "x-widget": "hidden" },
-    "z_min": { "type": "number", "x-widget": "hidden" },
-    "z_max": { "type": "number", "x-widget": "hidden" }
+    "x_min": { "type": "number" },
+    "x_max": { "type": "number" },
+    "y_min": { "type": "number" },
+    "y_max": { "type": "number" },
+    "z_min": { "type": "number" },
+    "z_max": { "type": "number" }
   }
+}
+```
+
+```json
+// plan/schemas/cropping-box.ui_schema.json — the record type's ui_schema
+// points here; a {name}.ui_schema.json sidecar next to the config works too
+{
+  "x_min": { "ui:widget": "hidden" },
+  "x_max": { "ui:widget": "hidden" },
+  "y_min": { "ui:widget": "hidden" },
+  "y_max": { "ui:widget": "hidden" },
+  "z_min": { "ui:widget": "hidden" },
+  "z_max": { "ui:widget": "hidden" }
 }
 ```
 

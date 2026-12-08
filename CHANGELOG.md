@@ -4,6 +4,17 @@
 
 ### Added
 
+- **The data forms follow the interface language.** formosh 0.12.0 ships a
+  locale switch with a Russian catalogue of every string it renders
+  built-in, and both formosh hosts — the record execution form and the
+  record type edit form — now pass the interface locale through it. A
+  Russian interface no longer shows "Submit" / "Reset" under Russian
+  labels: buttons render as "Отправить" / "Сбросить", and validation
+  messages, Yes/No values ("Да" / "Нет") and upload errors come
+  translated too. English stays the default locale, and per-key
+  overrides remain available through formosh's `messages` attribute.
+  The bump also picks up formosh's re-validate-on-Reset fix, so Submit
+  reflects the reset form's validity.
 - **Records tables show and sort by the study date.** The shared
   study/series cell (Records page, patient detail) leads with the study's
   acquisition date (`2024-05-12 abdomen / MR - ABDOMEN`), so same-named
@@ -37,9 +48,30 @@
   as an `OSError`). A worker configured for a c-move mode but holding no
   listener now warns at startup, naming `--dicom AET:PORT`, instead of starting
   cleanly and failing at its first retrieve.
+- **The anonymizer's retention policy is configurable.** `anon_retain_tags`
+  keeps the listed DICOM tags — keywords or `GGGG,EEEE` pairs, top-level
+  elements only — verbatim on the anonymized copy, on top of the
+  `SeriesDescription` clarinet always kept; `["PatientSex", "PatientAge"]` is
+  DICOM PS3.15's Retain Patient Characteristics option — what keeps sex and
+  age — and a project that also needs the birth date adds
+  `"PatientBirthDate"`.
+  `anon_date_replacement` names a `YYYYMMDD` date that replaces the
+  `00010101` / `00010101010101.000000+0000` sentinels the profile writes,
+  recursively, at midnight. Both default off. An entry that does not resolve,
+  names one of the identity tags the anonymizer replaces itself (`PatientID`,
+  `PatientName`, the Study/Series/SOP Instance UIDs, `FrameOfReferenceUID`) or
+  names a private tag fails at settings load.
 
 ### Breaking
 
+- **formosh 0.11.0 drops the `x-*` schema extensions.** `x-widget`, `x-accept`,
+  `x-max-file-size`, `x-addable` and `x-removable` on JSON Schema nodes are
+  ignored — formosh logs one `console.warn` naming the paths where it found
+  them. A field hidden with `"x-widget": "hidden"`, the way the Slicer docs
+  kept validator-filled fields out of the form, now renders as an ordinary
+  input. Move each hint to the record type's UiSchema (`ui_schema`, or the
+  `{name}.ui_schema.json` sidecar): `{"x_min": {"ui:widget": "hidden"}}`.
+  Clarinet's own schemas carried none of these keys.
 - **`clarinet.api.masking.mask_records` is async and takes a repository.**
   `await mask_records(records, user, repo)` (and the new single-record
   `mask_record`) resolve the viewer-list anon UIDs through
@@ -474,6 +506,21 @@
 
 ### Security
 
+- **Security floors are raised to the first patched releases of the current
+  Dependabot advisories.** `aiohttp` rises to `>=3.14.4`, `mako` to `>=1.4.2`,
+  `pillow` to `>=13.0.0`, `pyjwt` to `>=2.15.0` and `tornado` to `>=6.6.1`, and
+  three more runtime transitive dependencies get a floor as a base dependency:
+  `certifi>=2026.10.18`, `dnspython>=2.9.2` and `multidict>=6.9.1`. The
+  dev/docs-only ones (`urllib3>=2.8.0`, `werkzeug>=3.1.9`,
+  `graphql-core>=3.2.12`) are constrained in `[tool.uv]
+  constraint-dependencies`, restored for that purpose, and `black` rises to
+  `>=26.10.1` in the dev group. In the lock, `yarl` moves to 1.25.1, as
+  aiohttp 3.14.5 requires; it gets no floor of its own. Pillow 13 changes a
+  few edge cases (saving I-mode images as PNG, `ImageColor.getcolor()` for
+  `RGBa`/`La`, duplicate TIFF tags) and removes some private or little-used
+  APIs; Clarinet does not import PIL, so only a downstream project that
+  imports it is affected. A downstream environment pinned below any of the
+  new floors no longer resolves until it upgrades.
 - **The general API no longer caches authenticated users.** Every route outside
   `/dicom-web` checks the session and the `X-Internal-Token` admin row against
   the database on each request, so a revoked, limit-evicted or deactivated
@@ -744,6 +791,10 @@
   buttons (the id or date is the link); Delete Study / Delete Patient moved
   from the header to the bottom of the page, and the patient's PACS search
   lives in the Studies card header.
+- **The record page's Activity feed is admin-only.** Regular users no longer
+  see the section, and the page no longer requests the record's events and
+  pipeline runs for them. The endpoints (`GET /api/records/{id}/events`,
+  `/runs`) are unchanged and still answer to anyone with record access.
 - Hard invalidation (`POST /records/{id}/invalidate`, RecordFlow
   `invalidate_records()`) now always fires `on_status("pending")` flows —
   even when the record was already `pending`. Previously an already-pending
@@ -1111,6 +1162,19 @@
   TOML mode only the edited type is re-exported, so the next startup rejects
   the disagreement until the other types' TOML files match (follow-up: #564,
   re-validate and re-export sibling types).
+- **A non-admin keeps the picked task type and lands on the dashboard after
+  each answer.**
+  The "take a task" picker on the home page reset to the placeholder every
+  time the page was remounted, and the claim → answer → back loop remounts
+  it for every record, so a user working through a pool had to pick the same
+  type again each time. The pick now lives in the browser's localStorage
+  (swept on logout, like the worklist collapse state) and is restored on
+  return; while the pool offers no task of that type, nothing is selected.
+  The auto-return after a completing submit stayed on the record whenever the
+  originating page was unknown — after a page refresh or on a direct link —
+  leaving non-admins on a finished record; they now go to the dashboard, the
+  only page they can take the next task from. Admins and edit-window
+  re-submits of finished records are unchanged.
 
 ## 0.7.0 — Post-submit edit locking (RecordType.editable / edit_window_days)
 

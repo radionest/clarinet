@@ -120,6 +120,16 @@ with `anon_fail_on_send_error=True` any send failure raises
 `AnonymizationSendError` **before** `study.anon_uid` persists, so a retry redoes
 the run cleanly.
 
+How much the profile takes is the operator's call, and only through two
+settings: the anonymizer keeps the tags in `settings.anon_retain_tags` verbatim
+(top-level elements only; the identity tags it replaces itself and private tags
+are rejected, at settings load and again at `DicomAnonymizer` construction), and
+`settings.anon_date_replacement` overwrites the `00010101`
+date sentinels after the profile pass — a recursive post-pass, because the
+library's extra rules reach top-level tags only. Both default off, and neither
+re-anonymizes: the skip-guard still skips studies that already carry `anon_uid`.
+→ D30–D32
+
 ## File definitions
 
 What a name like `"mask"` means is declared by the project's file registry —

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "clarinet"
-version = "0.11.4"
+version = "0.11.7"
 description = "Clarinet — an imaging-centric framework for structured research workflows"
 readme = "README.md"
 authors = [
@@ -79,15 +79,18 @@ dependencies = [
     # reached only via the docs extra or a dev group (e.g. urllib3 via
     # sphinx -> requests) goes in [tool.uv] constraint-dependencies instead,
     # so it doesn't become a runtime requirement.
-    "aiohttp>=3.14.3",          # via taskiq; GHSA-cq5v-8q36-5273, GHSA-mfx4-hv73-q22v, GHSA-mq44-7p77-q5h7
+    "aiohttp>=3.14.4",          # via taskiq; GHSA-28qf-cpwq-vmc2, GHSA-pw86-h8fm-j323 +15 more
     "anyio>=4.14.2",            # via httpx/starlette/taskiq; GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp
+    "certifi>=2026.10.18",      # via httpx -> httpcore; GHSA-6q48-6c7w-9gw2
     "cryptography>=50.0.0",     # via pyjwt[crypto] -> fastapi-users; GHSA-g6cj-pr64-35w5 (was GHSA-537c-gmf6-5ccf)
+    "dnspython>=2.9.2",         # via fastapi-users -> email-validator; GHSA-vvf4-9x63-8xvv, GHSA-45c3-73f7-pv4m
     "idna>=3.15",               # via anyio/httpx/yarl; GHSA-65pc-fj4g-8rjx
-    "mako>=1.3.12",             # via alembic; GHSA-2h4p-vjrc-8xpq, GHSA-v92g-xgxw-vvmm
-    "pillow>=12.3.0",           # via scikit-image/imageio; GHSA-9hw9-ch79-4vh6, GHSA-vjc4-5qp5-m44j +12 more
-    "pyjwt>=2.13.0",            # via fastapi-users; GHSA-w7vc-732c-9m39, GHSA-xgmm-8j9v-c9wx, GHSA-jq35-7prp-9v3f
+    "mako>=1.4.2",              # via alembic; GHSA-5639-2j2p-m4mx
+    "multidict>=6.9.1",         # via aiohttp/yarl; GHSA-54p9-h82j-f925
+    "pillow>=13.0.0",           # via scikit-image/imageio; GHSA-wqgw-9xfh-qf2g, GHSA-xcvg-w56q-r89m +41 more
+    "pyjwt>=2.15.0",            # via fastapi-users; GHSA-x33g-cr3x-6449, GHSA-42vr-xj54-vc7v
     "starlette>=1.3.1",         # via fastapi; CVE-2026-48817/48818/54282/54283
-    "tornado>=6.5.8",           # via ipykernel/jupyter-client; GHSA-mpf4-983q-p7j4, GHSA-8423-8fgw-73vq, GHSA-wwv5-g3v4-889x
+    "tornado>=6.6.1",           # via ipykernel/jupyter-client; GHSA-5cjw-f85j-cv6r, GHSA-r4j5-9xpp-3985, GHSA-pw9p-v7r6-gx4p, GHSA-pcg2-g6cj-q92c
 ]
 
 [project.optional-dependencies]
@@ -108,6 +111,18 @@ clarinet = "clarinet.cli.main:main"
 [project.urls]
 Repository = "https://github.com/radionest/clarinet"
 Issues = "https://github.com/radionest/clarinet/issues"
+
+[tool.uv]
+# Security floors for transitive deps that are reached only through the docs
+# extra or a dev group. Kept here, not in [project] dependencies, so they never
+# reach the wheel's Requires-Dist; they still keep `uv lock --upgrade` from
+# relocking into vulnerable ranges. Each floor is the first patched release for
+# the advisory; raise on new alerts.
+constraint-dependencies = [
+    "graphql-core>=3.2.12",     # via schemathesis -> hypothesis-graphql (dev); GHSA-r77w-qph3-7vf8, GHSA-vj8h-fx38-h3vc
+    "urllib3>=2.8.0",           # via schemathesis/sphinx -> requests (dev, docs); GHSA-vxq7-64xx-v4gw, GHSA-8988-9cw3-xx77, GHSA-gh4c-6fx4-qh6g
+    "werkzeug>=3.1.9",          # via schemathesis (dev); GHSA-g6x2-hccm-hh4m
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["clarinet"]
@@ -130,7 +145,7 @@ dev = [
     "pytest>=9.0.3",
     "pytest-asyncio>=1.1.0",
     "requests>=2.28.0",
-    "black>=23.3.0",
+    "black>=26.10.1",
     "isort>=5.12.0",
     "mypy>=1.15.0",
     "ruff",

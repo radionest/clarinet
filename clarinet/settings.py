@@ -21,6 +21,8 @@ from pydantic_settings import (
 )
 from taskiq.acks import AcknowledgeType
 
+from clarinet.utils.validators import resolve_anon_retain_tags, validate_dicom_date
+
 
 class DatabaseDriver(str, Enum):
     """Supported database drivers."""
@@ -395,6 +397,25 @@ class Settings(BaseSettings):
         PacsNodeSettings
     ] = []  # extra C-STORE destinations for anonymized instances
     anon_fail_on_send_error: bool = False  # raise AnonymizationSendError on any C-STORE failure
+    anon_retain_tags: list[str] = []  # keywords / GGGG,EEEE kept verbatim on the anonymized copy
+    anon_date_replacement: str | None = None  # YYYYMMDD replacing the 00010101 date sentinels
+
+    @field_validator("anon_retain_tags")
+    @classmethod
+    def validate_anon_retain_tags(cls, v: list[str]) -> list[str]:
+        """Reject entries that do not resolve or name a reserved or private tag.
+
+        ``DicomAnonymizer`` runs the same check for programmatic callers; here it
+        turns a typo into a startup failure instead of a failed Record per run.
+        """
+        resolve_anon_retain_tags(v)
+        return v
+
+    @field_validator("anon_date_replacement")
+    @classmethod
+    def validate_anon_date_replacement(cls, v: str | None) -> str | None:
+        """Fail at settings load rather than on every anonymization run."""
+        return None if v is None else validate_dicom_date(v)
 
     # C-GET retry settings
     dicom_cget_max_retries: int = 3
