@@ -1693,7 +1693,7 @@ class RecordRepository(BaseRepository[Record]):
             records = records[:limit]
             last = records[-1]
             sort_key = sort_spec.extract_key(last)
-            if sort_key is not None and mask_study_date and _study_date_is_masked(last):
+            if mask_study_date and _study_date_is_masked(last):
                 sort_key = MASKED_STUDY_DATE
             next_cursor = encode_cursor(sort, sort_key, last.id)  # type: ignore[arg-type]
         else:

@@ -7,7 +7,7 @@ The shared "Study / Series" cell (Records page and patient detail page) renders 
 **Study / series cell rendering**
 - From: the study part of the cell shows `study_description` alone (`format_study_series_summary`, `clarinet/frontend/src/components/records_list.gleam:399-427`).
 - To: the study part leads with the ISO date — `2024-05-12 abdomen` — followed by the unchanged series part and `" / "` join.
-- Impact: non-breaking; one shared-widget change fixes both consuming pages (Admin page has the section off). Masking is unchanged: anonymized patients viewed by non-superusers already carry the sentinel `1976-01-01` from the API (`clarinet/api/masking.py:43,154`), displayed verbatim like the Studies section does today.
+- Impact: non-breaking; one shared-widget change fixes both consuming pages (Admin page has the section off). Masking is unchanged: anonymized patients viewed by non-superusers already carry the sentinel `1976-01-01` from the API (`MASKED_STUDY_DATE` in `clarinet/models/study.py`, applied by `clarinet/api/masking.py`), displayed verbatim like the Studies section does today.
 
 **Server-side study-date sort**
 - From: `POST /records/find` sorts by `id`, `created_at`, `modality_asc/desc`.
@@ -36,4 +36,4 @@ None — `openspec/specs/` holds no capability covering the records list today.
 - Docs: `CHANGELOG.md` (Unreleased → Added).
 - No DB migration, no new dependency, no new endpoint, no masking changes — the sort follows the existing mask (D33).
 
-Out of scope: the other sorts' cursors still carry stored keys (`patient_asc` / `patient_desc` carry the stored patient id for a non-superuser) — predates this change and needs its own fix. The deployed `nir_ablation` stand runs an older clarinet pin; reaching it requires a downstream pin bump + redeploy.
+Out of scope: the other sorts' cursors still carry stored keys — predates this change and needs its own review. The deployed `nir_ablation` stand runs an older clarinet pin; reaching it requires a downstream pin bump + redeploy.

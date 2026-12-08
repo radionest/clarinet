@@ -15,9 +15,9 @@ Admin page has it off (`pages/admin.gleam:719`). One change fixes both pages.
 
 Masking: for anonymized patients viewed by non-superusers (record types with
 `mask_patient_data=True`), the API already replaces `study.date` with
-sentinel `1976-01-01` (`clarinet/api/masking.py:43`, `:154`) and the UI
-displays it verbatim — same as the Studies section via
-`entity_link.gleam:49`.
+sentinel `1976-01-01` (`MASKED_STUDY_DATE` in `clarinet/models/study.py`,
+applied by `clarinet/api/masking.py`) and the UI displays it verbatim —
+same as the Studies section via `entity_link.gleam:49`.
 
 Sort machinery today: `SortOrder` Literal (`clarinet/utils/pagination.py:12-26`),
 `_SORT_SPECS` + `_SortColumnKind` in
@@ -145,8 +145,7 @@ D33 (coined 2026-12-08 in PR #729 review).
 - **Consequence**: with masked rows present, a non-superuser's study-date
   order is not the stored order; masked rows cluster on `1976-01-01` in
   `Record.id` order. The other sorts share the cursor path and still carry
-  stored keys (`patient_asc` / `patient_desc` carry the stored patient id);
-  that predates this change and is out of scope.
+  stored keys; that predates this change and is out of scope.
 
 ## Risks / Trade-offs
 
