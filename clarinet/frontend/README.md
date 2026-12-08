@@ -202,19 +202,18 @@ The frontend communicates with the FastAPI backend through the `/api` prefix:
 
 ## Building for Production
 
+From the repository root:
 ```bash
-# Build optimized JavaScript
-python -m clarinet frontend build
-
-# The output will be in:
-# build/dev/javascript/clarinet.mjs
+make frontend-build
 ```
+
+The minified bundle lands in `clarinet/static/clarinet_frontend.js`, which FastAPI serves at `{root_url}/clarinet_frontend.js`.
 
 ## Testing
 
-Run tests with:
+Unit tests live in `clarinet/frontend/test/` and run with gleeunit:
 ```bash
-cd src/frontend
+cd clarinet/frontend
 gleam test
 ```
 
@@ -232,7 +231,7 @@ gleam build
 ### Frontend Not Loading
 
 1. Check that `frontend_enabled = true` in settings
-2. Verify build output exists in `build/dev/javascript/`
+2. Verify the bundle exists: `clarinet/static/clarinet_frontend.js`
 3. Check browser console for JavaScript errors
 4. Ensure the backend is running and accessible
 
