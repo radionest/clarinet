@@ -4,7 +4,9 @@ target = "javascript"
 description = "Clarinet imaging trials framework frontend"
 
 [dependencies]
-lustre = "~> 5.8"
+# Held below 5.9: test/home_test.gleam calls Lustre's internal effect.perform,
+# whose parameter list can change between minor releases.
+lustre = ">= 5.8.0 and < 5.9.0"
 
 gleam_json = "~> 3.0"
 gleam_javascript = "~> 1.0"
