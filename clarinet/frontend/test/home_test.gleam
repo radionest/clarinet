@@ -108,6 +108,8 @@ fn perform(eff: Effect(a)) -> Nil {
     fn(_) { Nil },
     fn() { dynamic.string("") },
     fn(_, _) { Nil },
+    fn(_, _) { Nil },
+    fn(_) { Nil },
   )
 }
 
