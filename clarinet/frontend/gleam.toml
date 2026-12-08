@@ -13,6 +13,8 @@ gleam_http = "~> 4.5"
 modem = "~> 2.1"
 gleam_fetch = "~> 1.4"
 formosh = { git = "git@github.com:radionest/gleam_formosh.git", ref = "06387757e595e3a64298e8f00debfd273fc3dc37" }
+# Pinned on purpose: plinth 0.11.0 renames the storage module and reshapes
+# window.location — it needs a code migration (#772), not a version bump.
 plinth = "~> 0.7.2"
 gleam_time = "~> 1.12"
 lazy_const = "~> 1.0"
