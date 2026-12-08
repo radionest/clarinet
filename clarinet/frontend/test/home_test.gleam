@@ -99,6 +99,11 @@ fn option_is_selected(html: String, label: String) -> Bool {
 }
 
 /// Run an effect's synchronous actions the way the Lustre runtime does.
+///
+/// `effect.perform` is Lustre-internal and its parameter list can change in
+/// any minor release (5.7.0 added `subscribe` and `unsubscribe`), which is
+/// why `gleam.toml` holds lustre below 5.9. The stubs follow that list:
+/// dispatch, emit, select, root, provide, subscribe, unsubscribe.
 fn perform(eff: Effect(a)) -> Nil {
   // Only dispatch is used by the effects under test.
   effect.perform(
@@ -108,6 +113,8 @@ fn perform(eff: Effect(a)) -> Nil {
     fn(_) { Nil },
     fn() { dynamic.string("") },
     fn(_, _) { Nil },
+    fn(_, _) { Nil },
+    fn(_) { Nil },
   )
 }
 
