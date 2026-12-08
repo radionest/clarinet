@@ -499,6 +499,21 @@
 
 ### Security
 
+- **Security floors are raised to the first patched releases of the current
+  Dependabot advisories.** `aiohttp` rises to `>=3.14.4`, `mako` to `>=1.4.2`,
+  `pillow` to `>=13.0.0`, `pyjwt` to `>=2.15.0` and `tornado` to `>=6.6.1`, and
+  three more runtime transitive dependencies get a floor as a base dependency:
+  `certifi>=2026.10.18`, `dnspython>=2.9.2` and `multidict>=6.9.1`. The
+  dev/docs-only ones (`urllib3>=2.8.0`, `werkzeug>=3.1.9`,
+  `graphql-core>=3.2.12`) are constrained in `[tool.uv]
+  constraint-dependencies`, restored for that purpose, and `black` rises to
+  `>=26.10.1` in the dev group. In the lock, `yarl` moves to 1.25.1, as
+  aiohttp 3.14.5 requires; it gets no floor of its own. Pillow 13 changes a
+  few edge cases (saving I-mode images as PNG, `ImageColor.getcolor()` for
+  `RGBa`/`La`, duplicate TIFF tags) and removes some private or little-used
+  APIs; Clarinet does not import PIL, so only a downstream project that
+  imports it is affected. A downstream environment pinned below any of the
+  new floors no longer resolves until it upgrades.
 - **The general API no longer caches authenticated users.** Every route outside
   `/dicom-web` checks the session and the `X-Internal-Token` admin row against
   the database on each request, so a revoked, limit-evicted or deactivated
