@@ -825,8 +825,8 @@ class RecordRepository(BaseRepository[Record]):
         using the instance — the links exist either way.
 
         Args:
-            record: Record with ``record_type.file_links`` and ``file_links``
-                eagerly loaded.
+            record: Persisted Record (PK assigned) with ``record_type.file_links``
+                and ``file_links`` eagerly loaded.
             matched_files: Dict mapping file definition name to matched filename.
 
         Returns:
