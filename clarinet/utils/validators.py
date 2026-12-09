@@ -57,7 +57,8 @@ def validate_slug(value: str) -> str:
 def validate_json_safe(value: Any) -> Any:
     """Reject integers outside i64 range in nested JSON structures.
 
-    orjson (used by ORJSONResponse) only supports 64-bit integers.
+    orjson (``clarinet.utils.serialization``: HTTP client, logger, pipeline DLQ)
+    only supports 64-bit integers.
     """
     nested: Iterable[Any] = ()
     match value:
