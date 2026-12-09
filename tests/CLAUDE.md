@@ -45,6 +45,7 @@ when overriding the `client` fixture in e2e tests:
 ```python
 from tests.conftest import create_authenticated_client, create_mock_superuser
 
+
 @pytest_asyncio.fixture
 async def client(test_session, test_settings) -> AsyncGenerator[AsyncClient]:
     mock_user = await create_mock_superuser(test_session, email="my_test@test.com")

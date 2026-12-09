@@ -25,11 +25,11 @@ Anonymization is tracked by a Record whose type name comes from
 
 ```python
 anonymize_study = RecordDef(
-    name="anonymize-study",     # must match settings.anon_record_type_name
+    name="anonymize-study",  # must match settings.anon_record_type_name
     description="Automatic study anonymization — fetch from PACS, anonymize, distribute",
     label="Anonymize study",
     level="STUDY",
-    role="auto",                # machine-driven, no inspector UI
+    role="auto",  # machine-driven, no inspector UI
     min_records=1,
     max_records=1,
 )
@@ -80,6 +80,7 @@ fields are merged into the Record `data` on **all** branches (success, skip, err
 
 ```python
 from clarinet.services.dicom.pipeline import run_anonymization
+
 
 @pipeline_task(queue=settings.dicom_queue_name)
 async def anonymize_study_with_type(msg: PipelineMessage, ctx: TaskContext) -> None:

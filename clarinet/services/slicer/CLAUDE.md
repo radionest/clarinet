@@ -31,15 +31,15 @@ Context builder and hydration details: `.claude/rules/slicer-context.md` (auto-l
 ## Settings (`clarinet/settings.py`)
 
 ```python
-slicer_port: int = 2016          # Default Slicer web server port
-slicer_timeout: float = 10.0     # HTTP timeout (seconds)
-slicer_script_paths: list[str]   # Additional script directories (unused currently)
+slicer_port: int = 2016  # Default Slicer web server port
+slicer_timeout: float = 10.0  # HTTP timeout (seconds)
+slicer_script_paths: list[str]  # Additional script directories (unused currently)
 storage_path_client: str | None  # Legacy global fallback for the prefix
-                                 # that replaces the server POSIX path in
-                                 # Slicer context. Overridden per-request
-                                 # by the X-Clarinet-Storage-Path-Client
-                                 # header (frontend ↔ `/settings` page →
-                                 # localStorage).
+# that replaces the server POSIX path in
+# Slicer context. Overridden per-request
+# by the X-Clarinet-Storage-Path-Client
+# header (frontend ↔ `/settings` page →
+# localStorage).
 ```
 
 ### Per-client storage path override
@@ -206,13 +206,16 @@ merged dict during the second validation pass.
 ```python
 # plan/validators/cropping_box_validator.py
 roi = slicer.util.getNodesByClass("vtkMRMLMarkupsROINode")[0]
-center, size = [0.0]*3, [0.0]*3
+center, size = [0.0] * 3, [0.0] * 3
 roi.GetCenterWorld(center)
 roi.GetSizeWorld(size)
 __execResult = {
-    "x_min": center[0] - size[0] / 2.0, "x_max": center[0] + size[0] / 2.0,
-    "y_min": center[1] - size[1] / 2.0, "y_max": center[1] + size[1] / 2.0,
-    "z_min": center[2] - size[2] / 2.0, "z_max": center[2] + size[2] / 2.0,
+    "x_min": center[0] - size[0] / 2.0,
+    "x_max": center[0] + size[0] / 2.0,
+    "y_min": center[1] - size[1] / 2.0,
+    "y_max": center[1] + size[1] / 2.0,
+    "z_min": center[2] - size[2] / 2.0,
+    "z_max": center[2] + size[2] / 2.0,
 }
 ```
 

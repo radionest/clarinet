@@ -63,9 +63,9 @@ from clarinet_plan.definitions.record_types import master_model
 header = {
     "type": "unsigned char",
     "dimension": 3,
-    "space": "left-posterior-superior",                    # LPS — Slicer convention
-    "space directions": (direction * np.array(spacing)).T, # 3x3 cosine matrix
-    "space origin": np.array(origin),                       # XYZ origin
+    "space": "left-posterior-superior",  # LPS — Slicer convention
+    "space directions": (direction * np.array(spacing)).T,  # 3x3 cosine matrix
+    "space origin": np.array(origin),  # XYZ origin
 }
 ```
 
@@ -75,9 +75,9 @@ For each segment (i = 0, 1, ...):
 
 ```python
 header[f"Segment{i}_ID"] = f"Segment_{i}"
-header[f"Segment{i}_Name"] = name           # name shown in the UI
-header[f"Segment{i}_LabelValue"] = str(lbl) # integer label in the array
-header[f"Segment{i}_Layer"] = "0"           # usually "0"
+header[f"Segment{i}_Name"] = name  # name shown in the UI
+header[f"Segment{i}_LabelValue"] = str(lbl)  # integer label in the array
+header[f"Segment{i}_Layer"] = "0"  # usually "0"
 ```
 
 ### Label converter
@@ -93,6 +93,8 @@ For categories (`"defect"` → `1`):
 
 ```python
 SEG_LABELS = {"defect": 1, "indeterminate": 2, "cosmetic": 3}
+
+
 def category_converter(name: str) -> int:
     return SEG_LABELS[name]
 ```
@@ -102,6 +104,7 @@ def category_converter(name: str) -> int:
 ```python
 import nrrd
 import numpy as np
+
 
 def save_seg_nrrd(
     data: np.ndarray,
@@ -148,11 +151,11 @@ from clarinet.services.image import Segmentation
 
 seg = Segmentation(autolabel=False)
 seg.read(path)
-seg.img         # 3D numpy array
-seg.spacing     # voxel spacing
+seg.img  # 3D numpy array
+seg.spacing  # voxel spacing
 seg._origin
 seg._direction
-seg.count       # voxel count
+seg.count  # voxel count
 seg.difference(other_seg, max_overlap_ratio=0.05)
 ```
 

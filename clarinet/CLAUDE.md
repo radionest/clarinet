@@ -38,10 +38,14 @@ Use PEP 695 syntax for generics — Ruff UP040 flags old-style `TypeVar`:
 ```python
 # Good — PEP 695
 def func[T](x: T) -> T: ...
+
+
 type Alias[T] = list[T]
 
 # Bad — flagged by UP040
 T = TypeVar("T")
+
+
 def func(x: T) -> T: ...
 ```
 Legacy `TypeVar` in `clarinet/repositories/base.py` and `clarinet/utils/common.py` is pre-existing and exempt until refactored.
@@ -110,8 +114,8 @@ from clarinet.files import Files
 
 # Strict (raises AnonPathError for not-yet-anonymized records)
 f = Files(record)
-f.dir()               # working directory at record's level
-f.resolve("mask")     # absolute path for a FileDefinition name
+f.dir()  # working directory at record's level
+f.resolve("mask")  # absolute path for a FileDefinition name
 
 # Lenient — falls back to raw UIDs; use in UX layer / Slicer context
 f = Files(record, fallback=True)

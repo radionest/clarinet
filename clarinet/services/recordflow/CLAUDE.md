@@ -119,12 +119,16 @@ record("trigger").on_finished().add_record("unlinked_output", inherit_user=True)
 ## Engine Setup
 
 ```python
-from clarinet.services.recordflow import RecordFlowEngine, discover_and_load_flows, load_flows_from_file
+from clarinet.services.recordflow import (
+    RecordFlowEngine,
+    discover_and_load_flows,
+    load_flows_from_file,
+)
 from pathlib import Path
 
 engine = RecordFlowEngine(client)
 # discover_and_load_flows accepts directories OR individual files:
-discover_and_load_flows(engine, [Path('flows/')])
+discover_and_load_flows(engine, [Path("flows/")])
 # or load a single file directly:
 # load_flows_from_file(Path('flows/ct_flow.py'))  # clears RECORD_REGISTRY/ENTITY_REGISTRY/FILE_REGISTRY first
 
