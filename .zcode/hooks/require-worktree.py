@@ -6,6 +6,8 @@ the same rule: .zcode/, .claude/, openspec/, root AGENTS.md/CLAUDE.md,
 .gitignore, .github/.
 """
 
+import os
+
 import _hooklib
 
 MAIN_BRANCHES = ("main", "master")
@@ -14,28 +16,30 @@ BLOCK_MESSAGE = (
     "Work on a feature branch in a git worktree before making changes "
     "(see the using-git-worktrees workflow)."
 )
+# Repo-root files editable on main. normcase so the comparison survives the
+# case-folding in norm() on Windows (identity on POSIX).
+ROOT_FILES = tuple(os.path.normcase(name) for name in ("AGENTS.md", "CLAUDE.md", ".gitignore"))
 
 
 def main() -> None:
     if not _hooklib.in_worktree():
         _hooklib.allow()
 
-    file_path = _hooklib.payload().get("tool_input", {}).get("file_path", "")
-    if file_path:
+    raw_path = _hooklib.payload().get("tool_input", {}).get("file_path", "")
+    if raw_path:
         root = _hooklib.git("rev-parse", "--show-toplevel")
         if root:
-            if file_path.startswith(f"{root}/.zcode/"):
-                _hooklib.allow()  # infra files always allowed
-            if file_path.startswith(f"{root}/.claude/"):
-                _hooklib.allow()  # back-compat with .claude/ infra
-            if file_path.startswith(f"{root}/openspec/"):
-                _hooklib.allow()  # OpenSpec planning scratch
-            if file_path in (f"{root}/AGENTS.md", f"{root}/CLAUDE.md"):
-                _hooklib.allow()  # harness canon — edit on main
-            if file_path == f"{root}/.gitignore" or file_path.startswith(f"{root}/.github/"):
-                _hooklib.allow()  # harness infra — edit on main
+            # Same form on both sides (see norm); normpath folds `..` too, so
+            # "<root>/.zcode/../x" can't ride an infra exemption.
+            file_path = _hooklib.norm(raw_path)
+            root = _hooklib.norm(root)
             if not file_path.startswith(f"{root}/"):
                 _hooklib.allow()  # file outside repo — skip
+            rel = file_path[len(root) + 1 :]
+            if rel.split("/", 1)[0] in (".zcode", ".claude", "openspec", ".github"):
+                _hooklib.allow()  # infra dirs + OpenSpec scratch — editable on main
+            if rel in ROOT_FILES:
+                _hooklib.allow()  # harness canon — editable on main
 
     if _hooklib.current_branch() in MAIN_BRANCHES:
         _hooklib.block(BLOCK_MESSAGE)

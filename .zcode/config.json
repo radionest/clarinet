@@ -6,13 +6,21 @@
         {
           "matcher": "Edit|Write",
           "hooks": [
-            { "type": "command", "command": "${ZCODE_PROJECT_DIR}/.zcode/hooks/require-worktree.py", "timeout": 5 }
+            {
+              "type": "command",
+              "command": "python3 -B -c \"import os,subprocess,sys; p=r'${ZCODE_PROJECT_DIR}/.zcode/hooks/require-worktree.py'; q=r'${ZCODE_PROJECT_DIR}/.claude/hooks/require-worktree.sh'; sys.exit(subprocess.call([sys.executable,'-B',p] if os.path.isfile(p) else ['bash',q]))\"",
+              "timeout": 5
+            }
           ]
         },
         {
           "matcher": "Bash",
           "hooks": [
-            { "type": "command", "command": "${ZCODE_PROJECT_DIR}/.zcode/hooks/block-branch-switch.py", "timeout": 5 }
+            {
+              "type": "command",
+              "command": "python3 -B -c \"import os,subprocess,sys; p=r'${ZCODE_PROJECT_DIR}/.zcode/hooks/block-branch-switch.py'; q=r'${ZCODE_PROJECT_DIR}/.claude/hooks/block-branch-switch.sh'; sys.exit(subprocess.call([sys.executable,'-B',p] if os.path.isfile(p) else ['bash',q]))\"",
+              "timeout": 5
+            }
           ]
         }
       ]

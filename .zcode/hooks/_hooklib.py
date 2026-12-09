@@ -3,6 +3,12 @@
 
 Each hook does `import _hooklib`; Python puts the hook's own directory on
 sys.path[0], so the sibling import resolves without packaging.
+
+.zcode/config.json must not name a hook as a bare script path: on Windows
+ZCode runs command hooks via `cmd.exe /d /s /c`, which cannot execute one —
+it opens the file in whatever is registered for .py and the hook never runs.
+The config starts a `python3 -B -c` dispatcher that runs the hook through
+sys.executable with stdin inherited.
 """
 
 import json
@@ -13,14 +19,17 @@ from typing import NoReturn
 
 
 def payload() -> dict:
-    """Parse the hook JSON payload from stdin; {} if empty or invalid."""
-    raw = sys.stdin.read().strip()
-    if not raw:
-        return {}
+    """Parse the hook JSON payload from stdin; {} if empty or invalid.
+
+    Decodes UTF-8 explicitly instead of the locale encoding (which garbles or
+    raises on non-ASCII under a Windows code page), and never raises: a hook
+    that crashes fails every Edit/Write/Bash instead of deciding.
+    """
     try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
+        parsed = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
+    except Exception:
         return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def git(*args: str) -> str:
@@ -30,12 +39,23 @@ def git(*args: str) -> str:
             ["git", *args],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=5,
             stdin=subprocess.DEVNULL,
         )
         return result.stdout.strip()
-    except (subprocess.TimeoutExpired, FileNotFoundError):
+    except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def norm(path: str) -> str:
+    """Comparison form of a path: case-folded and `/`-separated on Windows.
+
+    git prints the repo root with forward slashes while tool_input carries
+    backslash paths there, so a raw startswith() across the two never matches.
+    """
+    return os.path.normcase(os.path.normpath(path)).replace(os.sep, "/")
 
 
 def in_worktree() -> bool:
