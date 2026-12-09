@@ -5,10 +5,11 @@ with a single reusable function.
 """
 
 from collections.abc import Sequence
+from typing import cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from clarinet.models.file_schema import FileDefinitionRead, RecordTypeFileLink
+from clarinet.models.file_schema import FileDefinitionRead, FileRole, RecordTypeFileLink
 from clarinet.models.record import RecordType
 from clarinet.repositories.file_definition_repository import FileDefinitionRepository
 
@@ -59,12 +60,13 @@ async def sync_file_links(
     new_links: list[RecordTypeFileLink] = []
     for fd in file_defs:
         file_def = fd_map[fd.name]
+        assert file_def.id is not None
         role = fd.role.value if hasattr(fd.role, "value") else str(fd.role)
         link = RecordTypeFileLink(
             record_type_name=record_type.name,
             file_definition_id=file_def.id,
             file_definition=file_def,
-            role=role,
+            role=cast(FileRole, role),
             required=fd.required,
             allow_path_collision=fd.allow_path_collision,
         )

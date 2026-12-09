@@ -47,7 +47,7 @@ class RecordTypeRepository(BaseRepository[RecordType]):
             select(RecordType).where(RecordType.name == id).options(*_file_links_eager_load())
         )
         result = await self.session.execute(statement)
-        entity = result.scalars().first()
+        entity: RecordType | None = result.scalars().first()
         if not entity:
             raise RecordTypeNotFoundError(id)
         return entity

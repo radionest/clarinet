@@ -65,7 +65,8 @@ class PatientRepository(BaseRepository[Patient]):
         """
         if settings.database_driver != DatabaseDriver.SQLITE:
             result = await self.session.execute(select(patient_auto_id_seq.next_value()))
-            return result.scalar_one()
+            next_value: int = result.scalar_one()
+            return next_value
 
         # SQLite fallback: counter table
         stmt = select(AutoIdCounter).where(AutoIdCounter.name == _COUNTER_NAME)
@@ -76,7 +77,7 @@ class PatientRepository(BaseRepository[Patient]):
             max_result = await self.session.execute(
                 select(func.coalesce(func.max(Patient.auto_id), 0))
             )
-            seed: int = max_result.scalar_one()  # type: ignore[assignment]
+            seed: int = max_result.scalar_one()
             counter = AutoIdCounter(name=_COUNTER_NAME, last_value=seed)
             self.session.add(counter)
 
@@ -103,7 +104,7 @@ class PatientRepository(BaseRepository[Patient]):
             max_result = await self.session.execute(
                 select(func.coalesce(func.max(Patient.auto_id), 0))
             )
-            current_max: int = max_result.scalar_one()  # type: ignore[assignment]
+            current_max: int = max_result.scalar_one()
             counter = AutoIdCounter(name=_COUNTER_NAME, last_value=max(value, current_max))
             self.session.add(counter)
         elif counter.last_value < value:
@@ -147,7 +148,7 @@ class PatientRepository(BaseRepository[Patient]):
             )
         )
         result = await self.session.execute(statement)
-        patient = result.scalars().first()
+        patient: Patient | None = result.scalars().first()
 
         if not patient:
             raise PatientNotFoundError(patient_id)

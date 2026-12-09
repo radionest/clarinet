@@ -500,7 +500,7 @@ class RecordRepository(BaseRepository[Record]):
             .options(_record_type_with_files(), _record_file_links_eager_load())
         )
         result = await self.session.execute(statement)
-        record = result.scalars().first()
+        record: Record | None = result.scalars().first()
         if not record:
             raise RecordNotFoundError(record_id)
         return record
@@ -534,7 +534,7 @@ class RecordRepository(BaseRepository[Record]):
         if lock:
             statement = statement.with_for_update()
         result = await self.session.execute(statement)
-        record = result.scalars().first()
+        record: Record | None = result.scalars().first()
         if not record:
             raise RecordNotFoundError(record_id)
         return record
@@ -848,7 +848,17 @@ class RecordRepository(BaseRepository[Record]):
             fd = fd_map.get(name)
             if fd is None or fd.id in linked_ids:
                 continue
-            self.session.add(RecordFileLink(record=record, file_definition=fd, filename=filename))
+            assert record.id is not None
+            assert fd.id is not None
+            self.session.add(
+                RecordFileLink(
+                    record_id=record.id,
+                    file_definition_id=fd.id,
+                    record=record,
+                    file_definition=fd,
+                    filename=filename,
+                )
+            )
             created += 1
         try:
             await self.session.commit()
@@ -889,8 +899,10 @@ class RecordRepository(BaseRepository[Record]):
         await self.session.flush()
 
         # Create new file links
+        assert record.id is not None
         for name, filename in matched_files.items():
             fd = fd_map[name]
+            assert fd.id is not None
             link = RecordFileLink(
                 record_id=record.id,
                 file_definition_id=fd.id,
@@ -1133,7 +1145,8 @@ class RecordRepository(BaseRepository[Record]):
             case _:
                 raise ValueError(f"Unsupported level for record count: {level}")
         result = await self.session.execute(query)
-        return result.scalar_one()
+        count: int = result.scalar_one()
+        return count
 
     async def get_record_type(self, name: str, *, with_files: bool = True) -> RecordType:
         """Get a RecordType by name with file_links eagerly loaded.
@@ -1152,7 +1165,7 @@ class RecordRepository(BaseRepository[Record]):
             RecordTypeNotFoundError: If record type doesn't exist
         """
         if not with_files:
-            record_type_by_pk = await self.session.get(RecordType, name)
+            record_type_by_pk: RecordType | None = await self.session.get(RecordType, name)
             if record_type_by_pk is None:
                 raise RecordTypeNotFoundError(name)
             return record_type_by_pk
@@ -1164,7 +1177,7 @@ class RecordRepository(BaseRepository[Record]):
             )
         )
         result = await self.session.execute(stmt)
-        record_type = result.scalars().first()
+        record_type: RecordType | None = result.scalars().first()
         if not record_type:
             raise RecordTypeNotFoundError(name)
         return record_type
@@ -1695,7 +1708,7 @@ class RecordRepository(BaseRepository[Record]):
             sort_key = sort_spec.extract_key(last)
             if mask_study_date and _study_date_is_masked(last):
                 sort_key = MASKED_STUDY_DATE
-            next_cursor = encode_cursor(sort, sort_key, last.id)  # type: ignore[arg-type]
+            next_cursor = encode_cursor(sort, sort_key, last.id)
         else:
             next_cursor = None
 

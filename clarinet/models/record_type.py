@@ -8,7 +8,7 @@ Slicer integration settings.
 
 import json as json_lib
 import warnings
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import field_serializer, field_validator, model_validator
 from sqlalchemy import String
@@ -30,7 +30,7 @@ from clarinet.types import (
 from clarinet.utils.validators import validate_json_safe, validate_slug
 
 from .base import DicomQueryLevel, ViewerMode
-from .file_schema import FileDefinitionRead, RecordTypeFileLink
+from .file_schema import FileDefinitionRead, GridMismatchAction, RecordTypeFileLink
 from .user import UserRole
 
 if TYPE_CHECKING:
@@ -323,7 +323,9 @@ class RecordType(RecordTypeBase, table=True):
                         level=link.file_definition.level,
                         allow_path_collision=link.allow_path_collision,
                         grid_conform_to=link.file_definition.grid_conform_to,
-                        on_grid_mismatch=link.file_definition.on_grid_mismatch,
+                        on_grid_mismatch=cast(
+                            GridMismatchAction | None, link.file_definition.on_grid_mismatch
+                        ),
                     )
                 )
             except ValidationError as exc:

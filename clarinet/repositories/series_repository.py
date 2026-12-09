@@ -59,7 +59,7 @@ class SeriesRepository(BaseRepository[Series]):
             )
         )
         result = await self.session.execute(statement)
-        series = result.scalars().first()
+        series: Series | None = result.scalars().first()
 
         if not series:
             raise SeriesNotFoundError(series_id)
@@ -263,7 +263,7 @@ class SeriesRepository(BaseRepository[Series]):
             .limit(1)
         )
         result = await self.session.execute(statement)
-        series = result.scalars().first()
+        series: Series | None = result.scalars().first()
 
         if not series:
             raise EntityNotFoundError("No series found")
