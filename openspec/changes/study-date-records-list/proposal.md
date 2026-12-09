@@ -7,11 +7,11 @@ The shared "Study / Series" cell (Records page and patient detail page) renders 
 **Study / series cell rendering**
 - From: the study part of the cell shows `study_description` alone (`format_study_series_summary`, `clarinet/frontend/src/components/records_list.gleam:399-427`).
 - To: the study part leads with the ISO date — `2024-05-12 abdomen` — followed by the unchanged series part and `" / "` join.
-- Impact: non-breaking; one shared-widget change fixes both consuming pages (Admin page has the section off). Masking is unchanged: anonymized patients viewed by non-superusers already carry the sentinel `1976-01-01` from the API (`clarinet/api/masking.py:43,154`), displayed verbatim like the Studies section does today.
+- Impact: non-breaking; one shared-widget change fixes both consuming pages (Admin page has the section off). Masking is unchanged: anonymized patients viewed by non-superusers already carry the sentinel `1976-01-01` from the API (`MASKED_STUDY_DATE` in `clarinet/models/study.py`, applied by `clarinet/api/masking.py`), displayed verbatim like the Studies section does today.
 
 **Server-side study-date sort**
 - From: `POST /records/find` sorts by `id`, `created_at`, `modality_asc/desc`.
-- To: plus `study_date_asc` / `study_date_desc` — a new `_SortColumnKind.STUDY_ALIAS` with a per-query `aliased(Study)` outerjoin (mirrors `MODALITY_ALIAS`), `NULLS LAST` in both directions (patient-level records have no study), `Record.id ASC` tie-break, all via the existing generic keyset paths in `find_page` / `_keyset_where`.
+- To: plus `study_date_asc` / `study_date_desc` — a new `_SortColumnKind.STUDY_ALIAS` with a per-query `aliased(Study)` outerjoin (mirrors `MODALITY_ALIAS`), `NULLS LAST` in both directions (patient-level records have no study), `Record.id ASC` tie-break, all via the existing generic keyset paths in `find_page` / `_keyset_where`. For non-superusers the ordering and the cursor use the study date that viewer is shown, so a masked study never reveals its stored date (D33).
 - Impact: additive and non-breaking; the keyset cursor payload stays `"v": 1`, so previously issued cursors remain valid. Unknown sort values keep failing with 422.
 
 **Frontend sort mirror**
@@ -30,10 +30,10 @@ None — `openspec/specs/` holds no capability covering the records list today.
 
 ## Impact
 
-- Backend: `clarinet/utils/pagination.py` (extend the `SortOrder` Literal), `clarinet/repositories/record_repository.py` (`date` import, `STUDY_ALIAS` kind, `_SortSpec.column` signature, two `_SORT_SPECS` entries, `find_page` alias join). The request model (`clarinet/models/record.py`) references the shared Literal and needs no edit.
+- Backend: `clarinet/utils/pagination.py` (extend the `SortOrder` Literal), `clarinet/repositories/record_repository.py` (`date` import, `STUDY_ALIAS` kind, `_SortSpec.column` signature, two `_SORT_SPECS` entries, `find_page` alias join and the non-superuser mask wrapper), `clarinet/models/study.py` (`MASKED_STUDY_DATE`, shared by the mask and the sort), `clarinet/api/masking.py` (imports the shared sentinel). The request model (`clarinet/models/record.py`) references the shared Literal and needs no edit.
 - Frontend: `clarinet/frontend/src/components/records_list.gleam`, `clarinet/frontend/src/cache/bucket.gleam`, `clarinet/frontend/src/utils/records_query.gleam`.
-- Tests: `tests/integration/test_records_find_e2e_sort.py` (fixture + 3 tests), `clarinet/frontend/test/detail_pages_layout_test.gleam`, `clarinet/frontend/test/cache/bucket_test.gleam`, `clarinet/frontend/test/utils/records_query_test.gleam`.
+- Tests: `tests/integration/test_records_find_e2e_sort.py` (fixtures + 3 sort tests + 2 masking tests), `clarinet/frontend/test/detail_pages_layout_test.gleam`, `clarinet/frontend/test/cache/bucket_test.gleam`, `clarinet/frontend/test/utils/records_query_test.gleam`.
 - Docs: `CHANGELOG.md` (Unreleased → Added).
-- No DB migration, no new dependency, no new endpoint, no masking changes.
+- No DB migration, no new dependency, no new endpoint, no masking changes — the sort follows the existing mask (D33).
 
-Out of scope: the deployed `nir_ablation` stand runs an older clarinet pin; reaching it requires a downstream pin bump + redeploy.
+Out of scope: the other sorts' cursors still carry stored keys — predates this change and needs its own review. The deployed `nir_ablation` stand runs an older clarinet pin; reaching it requires a downstream pin bump + redeploy.

@@ -47,6 +47,7 @@ changes, active and archived.
 | D30 | [Retention is an operator-owned verbatim keep-list of top-level tags](#d30-retention-is-an-operator-owned-verbatim-keep-list-of-top-level-tags) | `anon_retain_tags` keeps listed tags verbatim, top-level only; the retaining project owns auditing their values |
 | D31 | [Identity tags and private tags are reserved](#d31-identity-tags-and-private-tags-are-reserved) | the identity tags the anonymizer replaces itself and private tags are rejected in the retain list, never silently overridden |
 | D32 | [Date replacement is a recursive post-pass on the library's sentinels](#d32-date-replacement-is-a-recursive-post-pass-on-the-librarys-sentinels) | `anon_date_replacement` overwrites the DA/DT sentinels after the profile pass; `None` keeps them |
+| D33 | [The study_date sort orders and pages on the date the viewer is shown](#d33-the-study_date-sort-orders-and-pages-on-the-date-the-viewer-is-shown) | non-superusers sort masked studies on the sentinel and get it in the cursor; the stored date never reaches them |
 
 ## Decision entries
 
@@ -136,6 +137,18 @@ only while the sentinel also lands inside processed sequences, and patching
 the library would be module-global. A per-patient date shift would also keep
 age at study and study order, but needs the pre-walk originals and its own
 setting — deferred.
+
+### D33: The study_date sort orders and pages on the date the viewer is shown
+
+Settled 2026-12-08 (change: `study-date-records-list`). `study_date_asc` /
+`study_date_desc` order and keyset-page a non-superuser's rows on the study
+date that viewer is shown — `MASKED_STUDY_DATE` wherever
+`mask_record_patient_data` replaces the date — and the cursor key of such a
+row is the sentinel; superusers sort on the stored date. The cursor is plain
+base64 JSON and an ordering is itself a statement about stored values, so
+sorting on `Study.date` handed non-superusers every masked study's real
+acquisition date. The sentinel is defined once, in
+`clarinet/models/study.py`, for the mask and the sort alike.
 
 ## Framework mapping
 
