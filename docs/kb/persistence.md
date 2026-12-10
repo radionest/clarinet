@@ -36,8 +36,10 @@ not trip the `E711` lint rule enabled in this repo.
 
 ## Eager loading
 
-Async SQLAlchemy cannot lazy-load, so a missed `selectinload()` surfaces as
-`MissingGreenlet` at response-serialisation time rather than as an N+1.
+Async SQLAlchemy cannot lazy-load, so a missed `selectinload()` surfaces as a
+`StatementError` whose `.orig` is the `MissingGreenlet` loader error (SQLAlchemy
+2.1 wraps the loader error; older releases raised it bare) at
+response-serialisation time rather than as an N+1.
 
 - Every `RecordType` query must eager-load file links:
   `selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)`.
@@ -58,7 +60,8 @@ Async SQLAlchemy cannot lazy-load, so a missed `selectinload()` surfaces as
   `select(RecordType).where(RecordType.name.in_(names))` → build a dict.
 - The authenticated `User` (`read_token`, the `X-Internal-Token` admin row, the
   `/dicom-web` cache) is returned **detached**, with only `roles` eager-loaded, so
-  a rollback later in the request cannot expire it into `MissingGreenlet`. The
+  a rollback later in the request cannot expire it into `StatementError` (the
+  `MissingGreenlet` loader error, wrapped since SQLAlchemy 2.1). The
   role rows themselves stay in the session (the default cascade has no
   `expunge`): read role names before any rollback. Do not touch the user's other
   relationships; re-fetch through the user repository.
@@ -81,7 +84,8 @@ inherit it because workers legitimately send `queue=""`.
 
 **Computed fields belong on `*Read`, not on the ORM model.** A `@computed_field`
 on the Pydantic response model reads plain data and cannot trigger a lazy load;
-the same field on the ORM class raises `MissingGreenlet`. Pydantic v2 also
+the same field on the ORM class raises `StatementError` wrapping
+`MissingGreenlet`. Pydantic v2 also
 refuses to let a `@computed_field` override a parent field — use a `@property`
 on the ORM plus a regular field on the DTO populated by
 `model_validator(mode="before")` (see `RecordType.file_registry` →
