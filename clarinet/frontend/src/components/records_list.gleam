@@ -28,6 +28,11 @@ import utils/table_sort.{type SortDirection}
 /// with the order `records_query.parse_sort_from_filters` asks the server for.
 pub const default_sort_col = "id"
 
+/// A page-specific select rendered through the same filter callback contract.
+pub type FilterDefinition {
+  FilterDefinition(key: String, name: String, options: List(#(String, String)))
+}
+
 /// Per-page configuration. Boolean flags toggle optional filters/columns;
 /// the `*_cell` callbacks render the cells that differ between pages and
 /// close over page-local state (admin's inline-edit buffers, permissions).
@@ -37,6 +42,7 @@ pub type Config(msg) {
     show_type_filter: Bool,
     show_patient_filter: Bool,
     show_user_filter: Bool,
+    additional_filters: List(FilterDefinition),
     // Optional columns
     show_patient_columns: Bool,
     show_study_series: Bool,
@@ -167,6 +173,16 @@ fn filter_bar(
     ]
     False -> []
   }
+  let additional_selects =
+    list.map(config.additional_filters, fn(filter) {
+      filter_select(
+        active_filters,
+        filter.key,
+        filter.name,
+        filter.options,
+        config,
+      )
+    })
   let clear_button = case record_filters.has_user_filters(active_filters) {
     True -> [
       html.button(
@@ -185,6 +201,7 @@ fn filter_bar(
     [attribute.class("filter-bar")],
     list.flatten([
       [status_select],
+      additional_selects,
       type_select,
       patient_select,
       user_select,

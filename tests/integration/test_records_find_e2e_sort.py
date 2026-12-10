@@ -375,6 +375,189 @@ class TestStudyDateSortPagination:
         assert response.status_code == 422
 
 
+# --- Role/level/study/series filter combinations ---
+
+
+@pytest_asyncio.fixture
+async def role_level_dataset(test_session, role_sort_regular):
+    """Mixed record types and DICOM contexts for exact filter combinations."""
+    author_role = UserRole(name="role_filter_author")
+    reader = role_sort_regular.name
+    rt_patient = make_record_type(
+        "filter-patient-rt", role_name=reader, level=DicomQueryLevel.PATIENT
+    )
+    rt_study = make_record_type("filter-study-rt", role_name=reader, level=DicomQueryLevel.STUDY)
+    rt_series = make_record_type(
+        "filter-series-rt", role_name=author_role.name, level=DicomQueryLevel.SERIES
+    )
+
+    repo_pat = PatientRepository(test_session)
+    patient_a = await repo_pat.create(make_patient("FILTER_PAT_A"))
+    patient_b = await repo_pat.create(make_patient("FILTER_PAT_B"))
+    study_a1 = make_study(patient_a.id, "1.2.3.980.1")
+    study_a2 = make_study(patient_a.id, "1.2.3.980.2")
+    study_b = make_study(patient_b.id, "1.2.3.980.3")
+    series_a = make_series(study_a1.study_uid, "1.2.3.980.1.1", num=1)
+    series_b = make_series(study_a1.study_uid, "1.2.3.980.1.2", num=2)
+    test_session.add_all(
+        [
+            author_role,
+            rt_patient,
+            rt_study,
+            rt_series,
+            study_a1,
+            study_a2,
+            study_b,
+            series_a,
+            series_b,
+        ]
+    )
+    await test_session.commit()
+
+    records = {
+        "patient": await seed_record(
+            test_session,
+            patient_id=patient_a.id,
+            study_uid=None,
+            series_uid=None,
+            rt_name=rt_patient.name,
+        ),
+        "study": await seed_record(
+            test_session,
+            patient_id=patient_a.id,
+            study_uid=study_a1.study_uid,
+            series_uid=None,
+            rt_name=rt_study.name,
+        ),
+        "series_a": await seed_record(
+            test_session,
+            patient_id=patient_a.id,
+            study_uid=study_a1.study_uid,
+            series_uid=series_a.series_uid,
+            rt_name=rt_series.name,
+        ),
+        "series_b": await seed_record(
+            test_session,
+            patient_id=patient_a.id,
+            study_uid=study_a1.study_uid,
+            series_uid=series_b.series_uid,
+            rt_name=rt_series.name,
+        ),
+        "study_a2": await seed_record(
+            test_session,
+            patient_id=patient_a.id,
+            study_uid=study_a2.study_uid,
+            series_uid=None,
+            rt_name=rt_study.name,
+        ),
+        "other_patient": await seed_record(
+            test_session,
+            patient_id=patient_b.id,
+            study_uid=study_b.study_uid,
+            series_uid=None,
+            rt_name=rt_study.name,
+        ),
+    }
+    return {
+        "records": records,
+        "patient_id": patient_a.id,
+        "reader_role": reader,
+        "author_role": author_role.name,
+        "study_uid": study_a1.study_uid,
+        "series_uid": series_a.series_uid,
+    }
+
+
+async def _find_ids(client: AsyncClient, body: dict[str, Any]) -> set[int]:
+    response = await client.post(RECORDS_FIND, json={"sort": "id_asc", **body})
+    assert response.status_code == 200, response.text
+    return {record["id"] for record in response.json()["items"]}
+
+
+class TestRoleLevelStudySeriesFilters:
+    @pytest.mark.asyncio
+    async def test_role_filter_is_exact_and_patient_scoped(self, client, role_level_dataset):
+        data = role_level_dataset
+        records = data["records"]
+        ids = await _find_ids(
+            client,
+            {"patient_id": data["patient_id"], "role_name": data["reader_role"]},
+        )
+        assert ids == {records[key].id for key in ("patient", "study", "study_a2")}
+
+        ids = await _find_ids(
+            client,
+            {"patient_id": data["patient_id"], "role_name": data["author_role"]},
+        )
+        assert ids == {records[key].id for key in ("series_a", "series_b")}
+
+    @pytest.mark.asyncio
+    async def test_level_filter_matches_record_type_level(self, client, role_level_dataset):
+        data = role_level_dataset
+        records = data["records"]
+        ids = await _find_ids(
+            client,
+            {"patient_id": data["patient_id"], "level": "STUDY"},
+        )
+        assert ids == {records[key].id for key in ("study", "study_a2")}
+
+        ids = await _find_ids(
+            client,
+            {"patient_id": data["patient_id"], "level": "PATIENT"},
+        )
+        assert ids == {records["patient"].id}
+
+    @pytest.mark.asyncio
+    async def test_study_includes_series_but_series_is_exact(self, client, role_level_dataset):
+        data = role_level_dataset
+        records = data["records"]
+        ids = await _find_ids(
+            client,
+            {"patient_id": data["patient_id"], "study_uid": data["study_uid"]},
+        )
+        assert ids == {records[key].id for key in ("study", "series_a", "series_b")}
+
+        ids = await _find_ids(
+            client,
+            {"patient_id": data["patient_id"], "series_uid": data["series_uid"]},
+        )
+        assert ids == {records["series_a"].id}
+
+    @pytest.mark.asyncio
+    async def test_all_filter_dimensions_compose_with_and(self, client, role_level_dataset):
+        data = role_level_dataset
+        records = data["records"]
+        ids = await _find_ids(
+            client,
+            {
+                "patient_id": data["patient_id"],
+                "role_name": data["reader_role"],
+                "level": "STUDY",
+                "study_uid": data["study_uid"],
+            },
+        )
+        assert ids == {records["study"].id}
+
+        ids = await _find_ids(
+            client,
+            {"role_name": data["author_role"], "level": "STUDY"},
+        )
+        assert ids == set()
+
+    @pytest.mark.asyncio
+    async def test_selected_role_cannot_widen_rbac(self, regular_sort_client, role_level_dataset):
+        data = role_level_dataset
+        records = data["records"]
+        ids = await _find_ids(regular_sort_client, {"role_name": data["author_role"]})
+        assert ids == set()
+
+        ids = await _find_ids(
+            regular_sort_client,
+            {"patient_id": data["patient_id"], "role_name": data["reader_role"]},
+        )
+        assert ids == {records[key].id for key in ("patient", "study", "study_a2")}
+
+
 # --- Non-superuser: the study_date sort must not reveal masked dates ---
 
 

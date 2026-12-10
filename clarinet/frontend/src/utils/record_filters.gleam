@@ -4,12 +4,15 @@ import clarinet_frontend/i18n.{type Key}
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import utils/status
 
 // User-controlled filter keys for the records list. Cleared by the
 // "Clear filters" action; do NOT include sort/sort_dir here (we want
 // "Clear filters" to keep the user's sort selection).
-pub const user_filter_keys = ["status", "record_type", "patient", "user"]
+pub const user_filter_keys = [
+  "status", "record_type", "role", "level", "patient", "study_series", "user",
+]
 
 // Superset of `user_filter_keys` — every key that gets persisted to the
 // URL query string and to localStorage. Single source of truth for both
@@ -18,7 +21,8 @@ pub const user_filter_keys = ["status", "record_type", "patient", "user"]
 // filters_to_query). When adding a new filter, update `user_filter_keys`
 // AND this constant in the same change.
 pub const serializable_filter_keys = [
-  "status", "record_type", "patient", "user", "sort", "sort_dir",
+  "status", "record_type", "role", "level", "patient", "study_series", "user",
+  "sort", "sort_dir",
 ]
 
 /// Special "user" filter value matching records with no assigned user.
@@ -97,6 +101,29 @@ pub fn status_options(translate: fn(Key) -> String) -> List(#(String, String)) {
     #("finished", translate(i18n.StatusCompleted)),
     #("failed", translate(i18n.StatusFailed)),
     #("pause", translate(i18n.StatusPaused)),
+  ]
+}
+
+/// Build sorted, unique options for the record-type RBAC role filter.
+pub fn role_options(
+  role_names: List(String),
+  translate: fn(Key) -> String,
+) -> List(#(String, String)) {
+  let entries =
+    role_names
+    |> list.unique
+    |> list.sort(string.compare)
+    |> list.map(fn(role) { #(role, role) })
+  [#("", translate(i18n.FilterAllRoles)), ..entries]
+}
+
+/// Static dropdown options for the record-type DICOM level filter.
+pub fn level_options(translate: fn(Key) -> String) -> List(#(String, String)) {
+  [
+    #("", translate(i18n.FilterAllLevels)),
+    #("PATIENT", "PATIENT"),
+    #("STUDY", "STUDY"),
+    #("SERIES", "SERIES"),
   ]
 }
 

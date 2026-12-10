@@ -182,6 +182,18 @@ pub fn has_user_filters_user_test() {
   |> should.equal(True)
 }
 
+pub fn has_user_filters_new_patient_filters_test() {
+  dict.from_list([#("role", "radiologist")])
+  |> record_filters.has_user_filters
+  |> should.equal(True)
+  dict.from_list([#("level", "STUDY")])
+  |> record_filters.has_user_filters
+  |> should.equal(True)
+  dict.from_list([#("study_series", "study:1.2.3")])
+  |> record_filters.has_user_filters
+  |> should.equal(True)
+}
+
 // --- clear_user_filters preserves sort, drops user filter keys ---
 
 pub fn clear_user_filters_preserves_sort_test() {
@@ -189,12 +201,18 @@ pub fn clear_user_filters_preserves_sort_test() {
     dict.from_list([
       #("status", "pending"),
       #("user", "uid-a"),
+      #("role", "radiologist"),
+      #("level", "STUDY"),
+      #("study_series", "study:1.2.3"),
       #("sort", "patient"),
       #("sort_dir", "desc"),
     ])
   let cleared = record_filters.clear_user_filters(initial)
   dict.get(cleared, "status") |> should.equal(Error(Nil))
   dict.get(cleared, "user") |> should.equal(Error(Nil))
+  dict.get(cleared, "role") |> should.equal(Error(Nil))
+  dict.get(cleared, "level") |> should.equal(Error(Nil))
+  dict.get(cleared, "study_series") |> should.equal(Error(Nil))
   dict.get(cleared, "sort") |> should.equal(Ok("patient"))
   dict.get(cleared, "sort_dir") |> should.equal(Ok("desc"))
 }
@@ -266,6 +284,23 @@ pub fn user_options_preserves_backend_order_test() {
     }
     _ -> should.fail()
   }
+}
+
+// --- Role and level options ---
+
+pub fn role_options_sorts_and_deduplicates_test() {
+  record_filters.role_options(["surgeon", "radiologist", "surgeon"], t)
+  |> should.equal([
+    #("", ""),
+    #("radiologist", "radiologist"),
+    #("surgeon", "surgeon"),
+  ])
+}
+
+pub fn level_options_lists_all_dicom_levels_test() {
+  record_filters.level_options(t)
+  |> list_values
+  |> should.equal(["", "PATIENT", "STUDY", "SERIES"])
 }
 
 // --- helpers private to this test module ---
