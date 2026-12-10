@@ -499,12 +499,12 @@
 ### Changed
 
 - **SQLAlchemy upgraded 2.0.59 → 2.1.10.** One observable change for
-  downstream code: an illegal lazy-load in async SQLAlchemy no longer raises a
-  bare `MissingGreenlet` — 2.1 wraps the loader error in
-  `sqlalchemy.exc.StatementError` (`.orig` still carries the
-  `MissingGreenlet`), so exception handlers and `pytest.raises` assertions
-  must match `StatementError` and check `.orig` — see the eager-loading
-  guidance in `docs/kb/persistence.md`. Dev-facing: SQLAlchemy's own mypy
+  downstream code: an illegal lazy-load in async SQLAlchemy can now surface as
+  `sqlalchemy.exc.StatementError` wrapping `MissingGreenlet` (`.orig`) — on
+  sqlite under 2.1 it is wrapped, while asyncpg and <=2.0 raise
+  `MissingGreenlet` directly — so exception handlers and `pytest.raises`
+  assertions must accept both — see the eager-loading guidance in
+  `docs/kb/persistence.md`. Dev-facing: SQLAlchemy's own mypy
   plugin is removed in 2.1 and dropped from the mypy config
   (`pyproject.toml`), and `session.execute()` results now need explicit
   `Result`/`Row` annotations (applied across the repositories and the DB

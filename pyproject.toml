@@ -23,8 +23,7 @@ dependencies = [
     "sqlmodel>=0.0.34",
     # Imported directly, and it must arrive with the asyncio extra: SQLAlchemy
     # >= 2.1 ships greenlet only under that extra, while sqlmodel requests
-    # plain SQLAlchemy. uv.lock is unaffected (its 2.0.x requires greenlet
-    # outside any extra), but an install resolved outside the lock — the
+    # plain SQLAlchemy. Any install resolved outside uv.lock — the
     # `pip download` bundle for the offline VM install, a downstream app's
     # fresh venv — crashes at the first `sqlalchemy.ext.asyncio` import.
     "sqlalchemy[asyncio]>=2.0.14",

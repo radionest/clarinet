@@ -54,7 +54,7 @@ async def client(test_session, test_settings) -> AsyncGenerator[AsyncClient]:
 ```
 
 `create_mock_superuser` **expunges** the user after `refresh()` — this prevents
-`MissingGreenlet` when other fixtures (e.g. `demo_record_types`) call
+`MissingGreenlet` (or `StatementError` wrapping it on sqlite under 2.1) when other fixtures (e.g. `demo_record_types`) call
 `session.expire_all()`. Without expunge, accessing `user.is_superuser` in an
 endpoint triggers a lazy-load on the expired object in async context.
 
@@ -108,8 +108,8 @@ then update) leaves stale cached `FileDefinition` attributes — call
 
 Use `fresh_session` (from `conftest.py`) instead of `test_session` when you need to
 verify eager loading works correctly. It provides an empty identity map, simulating
-production behavior and catching illegal lazy-loads (`StatementError` wrapping
-`MissingGreenlet` since SQLAlchemy 2.1) that `test_session` masks.
+production behavior and catching illegal lazy-loads (`MissingGreenlet`, or
+`StatementError` wrapping it on sqlite under 2.1) that `test_session` masks.
 
 ### Module-level Singletons in Tests
 

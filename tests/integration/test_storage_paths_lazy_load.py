@@ -2,9 +2,9 @@
 
 Uses ``fresh_session`` (empty identity map, simulates a production request) so
 that any attempt to traverse ``Study.series`` from a non-eager-loaded Study
-raises ``MissingGreenlet`` (wrapped in ``StatementError`` since SQLAlchemy
-2.1) immediately — the shared ``test_session``'s
-identity-map cache would otherwise mask such a bug.
+raises ``MissingGreenlet`` (bare on asyncpg and <=2.0, wrapped in
+``StatementError`` by SQLAlchemy 2.1 on sqlite) immediately — the shared
+``test_session``'s identity-map cache would otherwise mask such a bug.
 """
 
 from datetime import UTC, datetime
@@ -50,11 +50,12 @@ async def test_modalities_string_no_series_lazy_load(test_session, fresh_session
 
     assert _modalities_string(fresh_study) == "unknown"
 
-    with pytest.raises(StatementError) as exc_info:
+    with pytest.raises((MissingGreenlet, StatementError)) as exc_info:
         _ = fresh_study.series
-    # SQLAlchemy 2.1 wraps the loader-callable error in StatementError; the
-    # original MissingGreenlet as .orig still proves the lazy-load attempt.
-    assert isinstance(exc_info.value.orig, MissingGreenlet)
+    # SQLAlchemy 2.1 wraps the loader error in StatementError on sqlite;
+    # asyncpg (and <=2.0) raises MissingGreenlet directly.
+    err = exc_info.value.orig if isinstance(exc_info.value, StatementError) else exc_info.value
+    assert isinstance(err, MissingGreenlet)
 
 
 @pytest.mark.asyncio
@@ -100,8 +101,9 @@ async def test_build_context_no_series_lazy_load(test_session, fresh_session):
     )
     assert ctx["study_modalities"] == "CT_PT"
 
-    with pytest.raises(StatementError) as exc_info:
+    with pytest.raises((MissingGreenlet, StatementError)) as exc_info:
         _ = fresh_study.series
-    # SQLAlchemy 2.1 wraps the loader-callable error in StatementError; the
-    # original MissingGreenlet as .orig still proves the lazy-load attempt.
-    assert isinstance(exc_info.value.orig, MissingGreenlet)
+    # SQLAlchemy 2.1 wraps the loader error in StatementError on sqlite;
+    # asyncpg (and <=2.0) raises MissingGreenlet directly.
+    err = exc_info.value.orig if isinstance(exc_info.value, StatementError) else exc_info.value
+    assert isinstance(err, MissingGreenlet)
