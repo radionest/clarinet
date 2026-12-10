@@ -108,7 +108,8 @@ then update) leaves stale cached `FileDefinition` attributes — call
 
 Use `fresh_session` (from `conftest.py`) instead of `test_session` when you need to
 verify eager loading works correctly. It provides an empty identity map, simulating
-production behavior and catching `MissingGreenlet` errors that `test_session` masks.
+production behavior and catching illegal lazy-loads (`StatementError` wrapping
+`MissingGreenlet` since SQLAlchemy 2.1) that `test_session` masks.
 
 ### Module-level Singletons in Tests
 
@@ -156,7 +157,7 @@ Mix sync (`make_*`) and async (`*Factory.create_*`) freely — sync factories pr
 ### Fixture Hierarchy
 
 `test_engine` (session) → `test_session` (function, DELETE cleanup) → `client` (function, httpx).
-`fresh_session` — clean identity map, simulates production (catches MissingGreenlet).
+`fresh_session` — clean identity map, simulates production (catches illegal lazy loads).
 
 ### Expected Status Codes
 
