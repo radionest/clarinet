@@ -21,6 +21,13 @@ dependencies = [
     "fastapi>=0.133.0",  # first release without starlette<1.0; see the starlette floor below
     "uvicorn>=0.21.1",
     "sqlmodel>=0.0.34",
+    # Imported directly, and it must arrive with the asyncio extra: SQLAlchemy
+    # >= 2.1 ships greenlet only under that extra, while sqlmodel requests
+    # plain SQLAlchemy. uv.lock is unaffected (its 2.0.x requires greenlet
+    # outside any extra), but an install resolved outside the lock — the
+    # `pip download` bundle for the offline VM install, a downstream app's
+    # fresh venv — crashes at the first `sqlalchemy.ext.asyncio` import.
+    "sqlalchemy[asyncio]>=2.0.14",
     "pydicom>=2.3.1",
     "pydantic>=2.12.0",
     "pydantic-settings>=2.14.2",

@@ -836,6 +836,15 @@
 
 ### Fixed
 
+- **Fresh installs no longer crash at startup on SQLAlchemy 2.1.** Clarinet
+  now depends on `sqlalchemy[asyncio]`. SQLAlchemy 2.1 ships greenlet only
+  under that extra and sqlmodel asks for plain SQLAlchemy, so every install
+  resolved outside `uv.lock` — the offline dependency bundle for the VM
+  deploy, a downstream app's fresh venv — landed without greenlet and the
+  `clarinet` CLI died at its first import of `sqlalchemy.ext.asyncio`:
+  `db init`, `ohif install` and `quarto install` failed during the deploy,
+  and the API answered 502 behind nginx. Lock-based installs are unchanged
+  (#734).
 - **JSON responses no longer raise a FastAPI deprecation warning.** The app set
   `ORJSONResponse` as its default response class, and FastAPI deprecates that
   class in every version Clarinet accepts (0.133 and later), so each response
