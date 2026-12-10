@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any, TypeVar
 
-from sqlalchemy import func
+from sqlalchemy import Result, func
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
@@ -181,7 +181,7 @@ class BaseRepository[ModelT: SQLModel]:
         return base_query
 
     async def execute_query(self, query: Select[Any]) -> Sequence[ModelT]:
-        result = await self.session.execute(query)
+        result: Result[Any] = await self.session.execute(query)
         return result.scalars().all()
 
     async def refresh(self, entity: ModelT, attribute_names: list[str] | None = None) -> ModelT:

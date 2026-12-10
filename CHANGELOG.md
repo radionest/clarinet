@@ -496,6 +496,20 @@
   reach `/dicom-web` must also override
   `clarinet.api.dependencies.current_dicomweb_user`.
 
+### Changed
+
+- **SQLAlchemy upgraded 2.0.59 → 2.1.10.** One observable change for
+  downstream code: an illegal lazy-load in async SQLAlchemy can now surface as
+  `sqlalchemy.exc.StatementError` wrapping `MissingGreenlet` (`.orig`) — on
+  sqlite under 2.1 it is wrapped, while asyncpg and <=2.0 raise
+  `MissingGreenlet` directly — so exception handlers and `pytest.raises`
+  assertions must accept both — see the eager-loading guidance in
+  `docs/kb/persistence.md`. Dev-facing: SQLAlchemy's own mypy
+  plugin is removed in 2.1 and dropped from the mypy config
+  (`pyproject.toml`), and `session.execute()` results now need explicit
+  `Result`/`Row` annotations (applied across the repositories and the DB
+  scrubber).
+
 ### Deprecated
 
 - **`export_segmentation(reference_volume=)` → `conform_to=`; removed in the
@@ -661,6 +675,7 @@
   ```python
   # against a copy of the deployment's DB
   from clarinet.files import validate_file_pattern
+
   for name, pattern, multiple in rows:  # SELECT name, pattern, multiple FROM filedefinition
       try:
           validate_file_pattern(pattern, is_collection=multiple)

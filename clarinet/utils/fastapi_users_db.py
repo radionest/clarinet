@@ -84,7 +84,7 @@ class SQLModelUserDatabaseAsync(BaseUserDatabase[UP, ID]):
         results = await self.session.execute(statement)
         oauth_account = results.first()
         if oauth_account:
-            user = oauth_account[0].user
+            user = oauth_account[0].user  # type: ignore[attr-defined]
             return cast("UP", user)
         return None
 

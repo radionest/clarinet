@@ -82,7 +82,8 @@ await repo.update(entity, data, options=[selectinload(Model.relationship)])
 ```
 
 Without `options`, `update()` uses `session.refresh()` which does NOT load relationships.
-Accessing a relationship after plain `update()` causes `MissingGreenlet` in async contexts.
+Accessing a relationship after plain `update()` raises a lazy-load error in async contexts
+(`MissingGreenlet`, or `StatementError` wrapping it on sqlite under SQLAlchemy 2.1).
 
 Alternatives when you don't use `options`:
 - Re-fetch via `repo.get()` (if the repo overrides `get()` with eager loading)
