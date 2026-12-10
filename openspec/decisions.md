@@ -48,6 +48,10 @@ changes, active and archived.
 | D31 | [Identity tags and private tags are reserved](#d31-identity-tags-and-private-tags-are-reserved) | the identity tags the anonymizer replaces itself and private tags are rejected in the retain list, never silently overridden |
 | D32 | [Date replacement is a recursive post-pass on the library's sentinels](#d32-date-replacement-is-a-recursive-post-pass-on-the-librarys-sentinels) | `anon_date_replacement` overwrites the DA/DT sentinels after the profile pass; `None` keeps them |
 | D33 | [The study_date sort orders and pages on the date the viewer is shown](#d33-the-study_date-sort-orders-and-pages-on-the-date-the-viewer-is-shown) | non-superusers sort masked studies on the sentinel and get it in the cursor; the stored date never reaches them |
+| D34 | [Exact totals ride `RecordPage` behind `include_total`](#d34-exact-totals-ride-recordpage-behind-include_total) | `POST /records/find` answers `include_total` with an exact count over the list's own criteria; no separate counting endpoint |
+| D35 | [Sentinel is a custom element bridged through `event.on`](#d35-sentinel-is-a-custom-element-bridged-through-eventon) | `<clarinet-sentinel>` + IntersectionObserver dispatch a custom event; the "Load more" button stays as the fallback |
+| D36 | [Refresh refetches at the loaded depth](#d36-refresh-refetches-at-the-loaded-depth) | a stale list is refetched with `limit` = rows shown (100–1000) in one request instead of page 1 |
+| D37 | [Activity feed pages by offset with id-deduplicated appends](#d37-activity-feed-pages-by-offset-with-id-deduplicated-appends) | `skip` / `limit` plus a probe row, rows deduplicated by id; pipeline runs tie-break on `id` |
 
 ## Decision entries
 
@@ -149,6 +153,52 @@ base64 JSON and an ordering is itself a statement about stored values, so
 sorting on `Study.date` handed non-superusers every masked study's real
 acquisition date. The sentinel is defined once, in
 `clarinet/models/study.py`, for the mask and the sort alike.
+### D34: Exact totals ride `RecordPage` behind `include_total`
+
+Settled 2026-12-08 (change: `list-pagination-counters`). `POST /records/find`
+takes `include_total` (default `false`) and answers with `total` — an exact
+count over the same criteria as the items, RBAC scope included — rather than
+getting a separate counting endpoint. The criteria builder already encodes
+every filter and the caller's scope, so a total derived from it is by
+construction the number of rows the user can page through; a second route would
+re-derive the same criteria and could drift from the list. The count is opt-in
+because only first-page fetches need it. Estimated counts were rejected:
+research deployments count tens of thousands of rows over indexed filters, and
+`/admin/stats` already runs exact counts.
+
+### D35: Sentinel is a custom element bridged through `event.on`
+
+Settled 2026-12-08 (change: `list-pagination-counters`). Infinite scroll uses a
+`<clarinet-sentinel>` custom element registered once in `main.init`: an
+IntersectionObserver dispatches a bubbling custom event that the element's
+`event.on` turns into the page's load-more message, and the "Load more" button
+stays as the fallback. Lustre 5.6 attaches `event.on` listeners on the node
+itself and effects cannot reach the DOM, so a custom element is the only bridge
+that needs no runtime patch; IntersectionObserver works with whichever element
+scrolls, and these pages scroll the window. A `scroll` listener with
+`event.throttle` was rejected because it needs an inner scroll container, and
+list virtualization because lists stay in the hundreds of DOM rows.
+
+### D36: Refresh refetches at the loaded depth
+
+Settled 2026-12-08 (change: `list-pagination-counters`). A stale list is
+refetched with a `limit` equal to the number of rows already shown — at least
+100, at most 1000 — in one request, instead of the first 100. With infinite
+scroll, collapsing to the first page throws away what the reader scrolled for
+on every SSE invalidation; a first page with a larger limit is the same head of
+the list, so one request restores the depth and refreshes the total. The cost
+grows with depth, bounded by the server's 1000-row cap; deeper lists are
+trimmed to their 1000 leading rows.
+
+### D37: Activity feed pages by offset with id-deduplicated appends
+
+Settled 2026-12-08 (change: `list-pagination-counters`). Audit events and
+pipeline runs keep `skip` / `limit` paging: the feed requests one probe row
+past the page size to learn whether more remain, drops rows whose id is already
+shown, and pipeline runs gain an `id` tie-break so pages are stable. The
+endpoints already take `skip` / `limit`; keyset cursors would add a second
+paging style for lists that are read occasionally. A row inserted at the top
+between two pages repeats at most one row, which the dedup absorbs.
 
 ## Framework mapping
 
