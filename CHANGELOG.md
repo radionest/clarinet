@@ -836,6 +836,20 @@
 
 ### Fixed
 
+- **JSON responses no longer raise a FastAPI deprecation warning.** The app set
+  `ORJSONResponse` as its default response class, and FastAPI deprecates that
+  class in every version Clarinet accepts (0.133 and later), so each response
+  rendered through it raised a `FastAPIDeprecationWarning` — printed once per
+  process, and pointing at `fastapi/routing.py` rather than at the app. The app
+  now keeps the FastAPI default, which serializes typed routes straight from
+  Pydantic to JSON bytes instead of model → dict → orjson. Response bodies are
+  byte-identical, with one exception: an integer beyond 64 bits inside a
+  free-form `Any` field (such as record data) no longer fails the whole
+  response with a 500 and is returned as a JSON number, which JavaScript
+  readers read with lost precision above 2^53. A project route without a
+  response model no longer has its return value rendered by orjson: UUID,
+  datetime and enum values are handled the same way, while a NaN or Infinity
+  float now fails the response instead of being written as `null`.
 - **`clarinet quarto new` no longer fails on the default Quarto 1.4.557.**
   Generating the default `reference.docx` (no `--from-docx`, none in the
   reports folder yet) exited 1 with `pandoc produced no output`: that Quarto's

@@ -127,6 +127,14 @@ Routers carry no `prefix=` of their own; every prefix is assigned by
 `include_router` in `clarinet/api/app.py`. The full endpoint table lives in
 `.claude/rules/api-urls.md`.
 
+JSON responses use FastAPI's default serialization: `create_app` sets no
+`default_response_class`, since a custom class (the deprecated `ORJSONResponse`
+was one) disables FastAPI's direct Pydantic-to-JSON-bytes path for every typed
+route and emits a `FastAPIDeprecationWarning` on each response. orjson itself
+lives only in `clarinet/utils/serialization.py` (HTTP client, logger, pipeline
+DLQ); its 64-bit-integer limit is enforced where input arrives, by
+`validate_json_safe` on `RecordType` fields, not at response rendering.
+
 ## Frontend
 
 `clarinet/frontend/` is a Gleam + Lustre SPA compiled to a single
