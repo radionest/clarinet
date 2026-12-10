@@ -18,16 +18,24 @@ enabled = false
 #   Body-level validation is enforced via extra="forbid" on Pydantic models instead.
 # - unsupported_method: Starlette returns 404 (not 405) for sub-path action
 #   endpoints and fastapi-users auto-generated endpoints
+# - allow_header_conformance: sibling of the unsupported_method quirk — Starlette
+#   405 responses advertise `Allow` from the first matching route only, which
+#   cannot match a multi-method OpenAPI path. The coverage phase in
+#   schemathesis >= 4.35 probes undocumented methods (OPTIONS with a
+#   schema-valid body), surfacing this on every such path.
 #
 # positive_data_acceptance is ENABLED (schema-valid data must be accepted; the
-# check fails only on 400/422 — 404/409 are allowed). Kept green by advertising
+# check fails only on 400/422 — 404/409 are allowed, and 405 is accepted for the
+# coverage-phase method probes described above). Kept green by advertising
 # param constraints in OpenAPI so hypothesis can't generate rejectable values —
 # e.g. study.py PatientIdPath (pattern) and pipeline.py record_id (int32 bounds)
 # — not by disabling it (PR #437's "constraints not advertised in OpenAPI" was
 # wrong: PatientIdPath advertises them fine). Operations whose validity OpenAPI
-# cannot express (records/find opaque cursor, records/types nested JSON-Schema)
-# stay opted out via excluded_checks in tests/schema/test_critical_endpoints.py
-# and EXCLUDED_PATTERN in tests/schema/test_api_schema.py.
+# cannot express stay opted out: the per-[[operations]] blocks below (in-range
+# since schemathesis 4.35, supersedes the excluded_checks/EXCLUDED_PATTERN
+# mechanism for new cases) plus records/find opaque cursor and records/types
+# nested JSON-Schema in tests/schema/test_critical_endpoints.py and
+# tests/schema/test_api_schema.py.
 [checks.ignored_auth]
 enabled = false
 
@@ -35,4 +43,59 @@ enabled = false
 enabled = false
 
 [checks.unsupported_method]
+enabled = false
+
+[checks.allow_header_conformance]
+enabled = false
+
+[checks.positive_data_acceptance]
+expected-statuses = ["2xx", "3xx", "401", "403", "404", "405", "409", "429", "5xx"]
+
+# Coverage-phase templates (schemathesis >= 4.35) generate schema-valid values
+# whose rejection is correct server behaviour but whose validity cannot be
+# expressed in OpenAPI — positive_data_acceptance fails on the correct 422s.
+
+# fastapi-users EmailStr rejects special-use/reserved domains (e.g. `.test`).
+[[operations]]
+include-method = "post"
+include-path = "/api/user/"
+
+[operations.checks.positive_data_acceptance]
+enabled = false
+
+[[operations]]
+include-method = "put"
+include-path = "/api/user/{user_id}"
+
+[operations.checks.positive_data_acceptance]
+enabled = false
+
+# records/find/random parses the numeric suffix of patient_anon_id; huge digit
+# strings reach the OverflowError handler (422 "Numeric value out of range").
+[[operations]]
+include-method = "post"
+include-path = "/api/records/find/random"
+
+[operations.checks.positive_data_acceptance]
+enabled = false
+
+# Audit-event list rejects empty-string query filter values (422).
+[[operations]]
+include-method = "get"
+include-path = "/api/admin/records/events"
+
+[operations.checks.positive_data_acceptance]
+enabled = false
+
+# Quarto render consumes a binary body: garbage bodies hit the body-parse guard
+# (422) or return a 400 that OpenAPI does not document. Behaviour is covered by
+# tests/integration/test_quarto_reports.py.
+[[operations]]
+include-method = "post"
+include-path = "/api/admin/quarto-reports/{name}/render"
+
+[operations.checks.positive_data_acceptance]
+enabled = false
+
+[operations.checks.status_code_conformance]
 enabled = false

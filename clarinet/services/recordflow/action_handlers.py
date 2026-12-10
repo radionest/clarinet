@@ -8,7 +8,7 @@ authentication helpers, the action model, and the unified flow context.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from clarinet.client import ClarinetAPIError
 from clarinet.exceptions.domain import RecordLimitReachedError, RecordUniquePerUserError
@@ -34,6 +34,7 @@ def _fr_log_name(fr: FlowResult) -> str:
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from uuid import UUID
 
     from clarinet.models import RecordRead
 
@@ -129,10 +130,10 @@ async def create_record(
     try:
         record_create = RecordCreate(
             record_type_name=action.record_type_name,
-            patient_id=ctx.patient_id,
+            patient_id=cast(str, ctx.patient_id),
             study_uid=ctx.study_uid,
             series_uid=series_uid,
-            user_id=user_id,
+            user_id=cast("UUID | None", user_id),
             parent_record_id=parent_record_id,
             context_info=action.context_info or default_info,
         )

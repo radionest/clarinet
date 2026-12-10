@@ -3,7 +3,7 @@ Dependencies for FastAPI application with enhanced dependency injection.
 """
 
 from collections.abc import Awaitable, Callable
-from typing import Annotated, cast
+from typing import Annotated
 from urllib.parse import unquote
 from uuid import UUID
 
@@ -572,7 +572,7 @@ async def current_dicomweb_user(request: Request, session: SessionDep) -> User:
     cacheable = settings.session_cache_ttl_seconds > 0
     cache_key = (token, request.client.host if request.client else None) if token else None
     if cache_key and cacheable and (cached := _dicomweb_user_cache.get(cache_key)) is not None:
-        return cast(User, cached)
+        return cached
     cookie_user = await DatabaseStrategy(session, request).read_token(token, None)  # type: ignore[arg-type]
     user = require_role_holder(await current_active_user(request, session, cookie_user))
     if cache_key and cacheable and user is cookie_user:

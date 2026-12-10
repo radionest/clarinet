@@ -45,7 +45,7 @@ class StudyRepository(BaseRepository[Study]):
             )
         )
         result = await self.session.execute(statement)
-        study = result.scalars().first()
+        study: Study | None = result.scalars().first()
 
         if not study:
             raise StudyNotFoundError(study_id)
@@ -175,7 +175,7 @@ class StudyRepository(BaseRepository[Study]):
         """
         statement = select(Study).where(Study.study_uid == study_uid)
         result = await self.session.execute(statement)
-        study = result.scalars().first()
+        study: Study | None = result.scalars().first()
         if not study:
             raise StudyNotFoundError(study_uid)
         return study

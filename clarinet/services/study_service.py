@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from clarinet.exceptions.domain import (
     AlreadyAnonymizedError,
@@ -24,6 +24,8 @@ from clarinet.services.providers import AnonymousNameProvider
 from clarinet.settings import settings
 
 if TYPE_CHECKING:
+    from clarinet.models.patient import PatientRead
+    from clarinet.models.study import StudyRead
     from clarinet.services.recordflow.engine import RecordFlowEngine
 
 _AUTO_ID_RE = re.compile(r"\d+")
@@ -137,7 +139,10 @@ class StudyService:
 
         loaded_patients = await self.patient_repo.find_with_studies_by_ids([p.id for p in patients])
         loaded_studies = await self.study_repo.find_with_relations_by_uids(study_uids)
-        return GlobalSearchResults(patients=loaded_patients, studies=loaded_studies)
+        return GlobalSearchResults(
+            patients=cast("list[PatientRead]", loaded_patients),
+            studies=cast("list[StudyRead]", loaded_studies),
+        )
 
     async def _resolve_uid_query(self, q: str) -> str | None:
         """Study UID for a UID-shaped query: anonymized lookups first (the

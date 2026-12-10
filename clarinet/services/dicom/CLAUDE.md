@@ -198,8 +198,13 @@ Env vars use `CLARINET_` prefix (e.g. `CLARINET_PACS_HOST`).
 
 ```python
 from clarinet.services.dicom import (
-    DicomClient, DicomNode, StudyQuery, SeriesQuery,
-    PacsImportRequest, PacsStudyWithSeries, RetrieveResult,
+    DicomClient,
+    DicomNode,
+    StudyQuery,
+    SeriesQuery,
+    PacsImportRequest,
+    PacsStudyWithSeries,
+    RetrieveResult,
 )
 from clarinet.settings import settings
 
@@ -207,7 +212,9 @@ client = DicomClient(calling_aet=settings.dicom_aet, max_pdu=settings.dicom_max_
 pacs = DicomNode(aet=settings.pacs_aet, host=settings.pacs_host, port=settings.pacs_port)
 
 studies = await client.find_studies(query=StudyQuery(patient_id="12345"), peer=pacs)
-result = await client.get_study(study_uid=studies[0].study_instance_uid, peer=pacs, output_dir=Path("./out"))
+result = await client.get_study(
+    study_uid=studies[0].study_instance_uid, peer=pacs, output_dir=Path("./out")
+)
 ```
 
 ## Series Filter

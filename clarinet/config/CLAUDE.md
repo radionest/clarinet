@@ -17,8 +17,8 @@ config_delete_orphans: bool = False
 config_record_types_file: str = "record_types.py"
 config_files_catalog_file: str = "files_catalog.py"
 config_context_hydrators_file: str = "slicer_hydrators.py"  # slicer context hydrators
-config_schema_hydrators_file: str = "schema_hydrators.py"   # schema hydrators
-config_validators_file: str = "validators.py"              # record-data validators
+config_schema_hydrators_file: str = "schema_hydrators.py"  # schema hydrators
+config_validators_file: str = "validators.py"  # record-data validators
 ```
 
 All paths are relative to `config_tasks_path` and are imported as

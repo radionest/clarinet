@@ -67,10 +67,10 @@ The name in the decorator (`"best_series_from_first_check"`) is what you put in 
 ### `SlicerHydrationContext`
 
 ```python
-ctx.study_repo.find_by_patient(patient_id)        # all of a patient's studies
-ctx.study_repo.get_with_series(study_uid)         # study + loaded series
-ctx.record_repo.get(record_id)                    # a single record
-ctx.record_repo.find_by_criteria(criteria)        # complex search
+ctx.study_repo.find_by_patient(patient_id)  # all of a patient's studies
+ctx.study_repo.get_with_series(study_uid)  # study + loaded series
+ctx.record_repo.get(record_id)  # a single record
+ctx.record_repo.find_by_criteria(criteria)  # complex search
 ```
 
 `RecordSearchCriteria` supports filters by `record_type_name`, `patient_id`, `study_uid`, `series_uid`, status, etc. Full list — `clarinet/repositories/record_repository.py`.
@@ -136,8 +136,8 @@ s.load_series_from_pacs(study_uid, series_uid, window=(-200, 300))
 # Segmentation
 seg = (
     s.create_segmentation("Segmentation")
-    .add_segment("defect", (1.0, 0.0, 0.0))       # red
-    .add_segment("cosmetic", (0.0, 1.0, 0.0))     # green
+    .add_segment("defect", (1.0, 0.0, 0.0))  # red
+    .add_segment("cosmetic", (0.0, 1.0, 0.0))  # green
 )
 seg = s.load_segmentation(output_file, "Segmentation")
 s.copy_segments(src_seg, dst_seg, empty=True)
@@ -231,6 +231,7 @@ if current != expected:
 **Immutability** — if the file already exists, verify that no existing segment has disappeared or been renamed (protects against accidentally destroying historical data):
 ```python
 import os, nrrd
+
 if os.path.isfile(output_file):
     _, header = nrrd.read(output_file)
     prev_names = {header[f"Segment{i}_Name"] for i in range(...)}

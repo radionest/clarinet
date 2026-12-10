@@ -117,13 +117,13 @@ Multiple records of the same type may appear in one list (e.g. PATIENT-trigger s
 
 ```python
 # Default — single record expected; >1 raises AmbiguousContextError
-record('first-check').d.is_good == True
+record("first-check").d.is_good == True
 
 # At least one record matches
-record('first-check').any().d.is_good == True
+record("first-check").any().d.is_good == True
 
 # Every record matches (empty list ⇒ False)
-record('measurement').all().d.value > 100
+record("measurement").all().d.value > 100
 ```
 
 Two multi-valued sides in one comparison (`record('a').any() == record('b').any()`)

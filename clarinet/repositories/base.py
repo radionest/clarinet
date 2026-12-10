@@ -156,7 +156,7 @@ class BaseRepository[ModelT: SQLModel]:
                 stmt = stmt.where(col == val)
 
             result = await self.session.execute(stmt)
-            refreshed = result.scalars().first()
+            refreshed: ModelT | None = result.scalars().first()
             if refreshed is None:
                 raise EntityNotFoundError(f"{self.model_class.__name__} not found after update")
             return refreshed

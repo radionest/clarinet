@@ -1241,8 +1241,14 @@ class TestPipelineTaskIntegration:
             match, _ = route.matches(scope)
             if match == Match.FULL:
                 matched = True
-                # Ensure it's the API router, not the SPA fallback
-                assert "auth" in str(route.path).lower() or hasattr(route, "routes")
+                # Ensure it's the API router, not the SPA fallback.
+                # fastapi >= 0.166 wraps routers included into the app in a
+                # dataclass _IncludedRouter (fastapi/routing.py) that exposes
+                # neither ``path`` nor ``routes`` — unwrap ``original_router``.
+                router = getattr(route, "original_router", route)
+                assert (
+                    hasattr(router, "routes") or "auth" in str(getattr(router, "path", "")).lower()
+                )
                 break
         assert matched, "POST /api/auth/login should match a route in the app"
 

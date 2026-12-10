@@ -26,6 +26,7 @@ paths:
 Use `InMemoryBroker` for unit tests:
 ```python
 from clarinet.services.pipeline import get_test_broker
+
 broker = get_test_broker()
 ```
 

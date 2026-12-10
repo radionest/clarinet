@@ -38,10 +38,7 @@ from clarinet.services.pipeline import Pipeline, PipelineMessage
 
 # Step queues come from the tasks themselves (set via @pipeline_task(queue=...))
 imaging_pipeline = (
-    Pipeline("ct_segmentation")
-    .step(fetch_dicom)
-    .step(run_segmentation)
-    .step(generate_report)
+    Pipeline("ct_segmentation").step(fetch_dicom).step(run_segmentation).step(generate_report)
 )
 ```
 
@@ -58,6 +55,7 @@ and TaskContext construction automatically:
 ```python
 from clarinet.services.pipeline import pipeline_task, PipelineMessage, TaskContext
 from clarinet.settings import settings
+
 
 @pipeline_task(queue=settings.dicom_queue_name)
 async def fetch_dicom(msg: PipelineMessage, ctx: TaskContext):
@@ -81,6 +79,7 @@ sync wrappers (`SyncRecordQuery`, `SyncPipelineClient`) instead of async origina
 
 ```python
 from clarinet.services.pipeline import pipeline_task, PipelineMessage, SyncTaskContext
+
 
 @pipeline_task()
 def my_cpu_bound_task(msg: PipelineMessage, ctx: SyncTaskContext) -> None:
@@ -108,6 +107,7 @@ which triggers RecordFlow file flows (e.g. `file(master_model).on_update().inval
 ```python
 broker = get_broker()
 
+
 @broker.task
 async def simple_task(msg: dict) -> dict:
     message = PipelineMessage.model_validate(msg)
@@ -121,7 +121,7 @@ explicitly so `PipelineChainMiddleware` can dispatch them by name.
 ### Execute from RecordFlow
 
 ```python
-record('ct_scan').on_status('finished').pipeline('ct_segmentation')
+record("ct_scan").on_status("finished").pipeline("ct_segmentation")
 ```
 
 ### Run a worker
