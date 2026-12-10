@@ -21,7 +21,7 @@ from clarinet.repositories.base import BaseRepository
 def _file_links_eager_load() -> list[Any]:
     """Return selectinload options for file_links → file_definition chain."""
     return [
-        selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition),  # type: ignore[arg-type]  # type: ignore[arg-type]
+        selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition),  # type: ignore[arg-type]
     ]
 
 
