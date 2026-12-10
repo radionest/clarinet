@@ -1194,15 +1194,15 @@ wheels = [
 
 [[package]]
 name = "dicom-anonymizer"
-version = "1.0.12"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydicom" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8c/65/4a5463d1efa2510dc58b4fba0c574e1d9b0d5819989ca0de7640e2beef8c/dicom_anonymizer-1.0.12.tar.gz", hash = "sha256:2318a8c06e7f655d6d7920471a60a0369a05f9079dfdff8875274b0cbd3756a5", size = 23138, upload-time = "2024-03-26T13:22:34.283Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/aa/fb2daf3ea034f562d85618d0cc4e9905cc06ebd81fadc7db04d152188814/dicom_anonymizer-2.1.0.tar.gz", hash = "sha256:ee8ff2013a960d27c41481a8768612ea6bea1802641b0d3baf8a356867213c47", size = 36479, upload-time = "2026-09-04T09:58:35.651Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/af/bf9bed1d1fb236082fd19aecee7bd4f84f11a8d22898b2529bc83b59ce71/dicom_anonymizer-1.0.12-py3-none-any.whl", hash = "sha256:3593555f11ba7cbe910b949bca67b30e21292632d1942f2e2b580942764de1c7", size = 25441, upload-time = "2024-03-26T13:22:32.516Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/08/4578cc6493e7326ebd7822c3d46feeb95156231afa8b7d9516d59038bfca/dicom_anonymizer-2.1.0-py3-none-any.whl", hash = "sha256:bf642a6b43afd362faa2c7d2b101a3d4765cf85cf0d7590795e3ee556e636b8b", size = 35105, upload-time = "2026-09-04T09:58:34.465Z" },
 ]
 
 [[package]]
