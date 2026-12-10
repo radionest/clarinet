@@ -843,8 +843,12 @@
   deploy, a downstream app's fresh venv — landed without greenlet and the
   `clarinet` CLI died at its first import of `sqlalchemy.ext.asyncio`:
   `db init`, `ohif install` and `quarto install` failed during the deploy,
-  and the API answered 502 behind nginx. Lock-based installs are unchanged
-  (#734).
+  and the API answered 502 behind nginx. Lock-based installs are unchanged.
+  A `dist/deps` wheel cache downloaded from a pre-fix wheel has no greenlet
+  wheel (SQLAlchemy 2.1 does not ask for it), and the cache is reused as long
+  as its `.extras` marker matches, so the next offline VM deploy fails at
+  `pip install --no-index`: delete the cache or re-run `make build-deps`
+  first (#734).
 - **JSON responses no longer raise a FastAPI deprecation warning.** The app set
   `ORJSONResponse` as its default response class, and FastAPI deprecates that
   class in every version Clarinet accepts (0.133 and later), so each response
