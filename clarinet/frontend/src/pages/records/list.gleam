@@ -239,6 +239,7 @@ fn list_config(shared: Shared) -> records_list.Config(Msg) {
     show_type_filter: True,
     show_patient_filter: True,
     show_user_filter: False,
+    additional_filters: [],
     show_patient_columns: True,
     show_study_series: True,
     show_modality: True,

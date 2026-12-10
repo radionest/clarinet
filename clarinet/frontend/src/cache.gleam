@@ -824,7 +824,10 @@ fn bucket_key_to_filter(key: BucketKey) -> List(#(String, json.Json)) {
       base
       |> append_optional("patient_id", q.patient_id)
       |> append_optional("study_uid", q.study_uid)
+      |> append_optional("series_uid", q.series_uid)
       |> append_optional("record_type_name", q.record_type_name)
+      |> append_optional("role_name", q.role_name)
+      |> append_optional("level", q.level)
       |> append_optional("record_status", q.record_status)
       |> append_user_filter(q.user_id, q.wo_user)
     }
