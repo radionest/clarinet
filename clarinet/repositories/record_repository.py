@@ -13,7 +13,7 @@ from itertools import batched
 from typing import Any, assert_never
 from uuid import UUID
 
-from sqlalchemy import and_, case, distinct, exists, func, literal, or_, tuple_
+from sqlalchemy import Result, and_, case, distinct, exists, func, literal, or_, tuple_
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1708,6 +1708,7 @@ class RecordRepository(BaseRepository[Record]):
             sort_key = sort_spec.extract_key(last)
             if mask_study_date and _study_date_is_masked(last):
                 sort_key = MASKED_STUDY_DATE
+            assert last.id is not None  # a DB-fetched record always carries its pk
             next_cursor = encode_cursor(sort, sort_key, last.id)
         else:
             next_cursor = None
@@ -1901,7 +1902,7 @@ class RecordRepository(BaseRepository[Record]):
         if user.is_superuser or not patient_ids:
             return sorted(patient_ids)
 
-        result = await self.session.execute(
+        result: Result[str, str | None, int | None] = await self.session.execute(
             select(Patient.id, Patient.anon_name, Patient.auto_id).where(
                 col(Patient.id).in_(patient_ids)
             )
@@ -1974,7 +1975,8 @@ class RecordRepository(BaseRepository[Record]):
                     )
                 ),
             ):
-                for patient_id, uid, anon in (await self.session.execute(query)).all():
+                result: Result[str, str, str | None] = await self.session.execute(query)
+                for patient_id, uid, anon in result.all():
                     if not anon:
                         continue
                     if anon in uid_set:

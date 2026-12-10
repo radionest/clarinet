@@ -193,7 +193,7 @@ line_length = 100
 python_version = "3.12"
 strict = true
 exclude = ["tests", "clarinet/frontend/build"]
-plugins = ["pydantic.mypy", "sqlalchemy.ext.mypy.plugin"]
+plugins = ["pydantic.mypy"]  # sqlalchemy's own plugin was removed in SQLAlchemy 2.1
 
 [[tool.mypy.overrides]]
 module = [

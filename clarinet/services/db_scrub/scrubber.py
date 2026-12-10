@@ -22,10 +22,11 @@ copy into a throwaway scratch database first) inside a single transaction.
 ``dry_run`` rolls the transaction back after reporting.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import delete, func, insert, text, update
+from sqlalchemy import Row, delete, func, insert, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -210,11 +211,13 @@ class DbScrubber:
     # ── JSON / text scrubbing ─────────────────────────────────────────
 
     async def _schema_map(self) -> dict[str, dict[str, Any]]:
-        rows = (await self.session.execute(select(RecordType.name, RecordType.data_schema))).all()
+        rows: Sequence[Row[str, Any]] = (
+            await self.session.execute(select(RecordType.name, RecordType.data_schema))
+        ).all()
         return {name: schema for name, schema in rows if isinstance(schema, dict)}
 
     async def _scrub_records(self, schema_map: dict[str, dict[str, Any]]) -> int:
-        rows = (
+        rows: Sequence[Row[int, dict[str, Any] | None, str]] = (
             await self.session.execute(select(Record.id, Record.data, Record.record_type_name))
         ).all()
         scrubbed = 0
@@ -231,7 +234,7 @@ class DbScrubber:
         self, schema_map: dict[str, dict[str, Any]], id_map: dict[str, str]
     ) -> int:
         """Scrub embedded record snapshots and free-text of remaining audit rows."""
-        rows = (
+        rows: Sequence[Row[int, dict[str, Any] | None, dict[str, Any] | None]] = (
             await self.session.execute(
                 select(RecordEvent.id, RecordEvent.old_value, RecordEvent.new_value)
             )
@@ -356,19 +359,27 @@ class DbScrubber:
                 logger.error(f"PHI audit: {sorted(found)} survived in {table}")
                 hits.update(found)
 
-        for pid, name, anon in (
+        patient_rows: Sequence[Row[str, str, str | None]] = (
             await self.session.execute(select(Patient.id, Patient.name, Patient.anon_name))
-        ).all():
+        ).all()
+        for pid, name, anon in patient_rows:
             record(
                 "patient", scan_text(pid, terms) | scan_text(name, terms) | scan_text(anon, terms)
             )
-        for (desc,) in (await self.session.execute(select(Study.study_description))).all():
+        study_rows: Sequence[Row[str | None]] = (
+            await self.session.execute(select(Study.study_description))
+        ).all()
+        for (desc,) in study_rows:
             record("study", scan_text(desc, terms))
-        for (desc,) in (await self.session.execute(select(Series.series_description))).all():
+        series_rows: Sequence[Row[str | None]] = (
+            await self.session.execute(select(Series.series_description))
+        ).all()
+        for (desc,) in series_rows:
             record("series", scan_text(desc, terms))
-        for ctx, path in (
+        record_rows: Sequence[Row[str | None, str | None]] = (
             await self.session.execute(select(Record.context_info, Record.clarinet_storage_path))
-        ).all():
+        ).all()
+        for ctx, path in record_rows:
             record("record", scan_text(ctx, terms) | scan_text(path, terms))
         # JSON columns scanned one-per-select: a 5-column union select overflows
         # mypy's overload resolution ("too many unions").
@@ -378,20 +389,22 @@ class DbScrubber:
             record("record", scan_json(vstudy, terms))
         for (vseries,) in (await self.session.execute(select(Record.viewer_series_uids))).all():
             record("record", scan_json(vseries, terms))
-        for old, new, reason in (
+        event_rows: Sequence[Row[dict[str, Any] | None, dict[str, Any] | None, str | None]] = (
             await self.session.execute(
                 select(RecordEvent.old_value, RecordEvent.new_value, RecordEvent.reason)
             )
-        ).all():
+        ).all()
+        for old, new, reason in event_rows:
             record(
                 "record_event",
                 scan_json(old, terms) | scan_json(new, terms) | scan_text(reason, terms),
             )
-        for msg, result in (
+        task_run_rows: Sequence[Row[str | None, dict[str, Any] | None]] = (
             await self.session.execute(
                 select(PipelineTaskRun.error_message, PipelineTaskRun.result)
             )
-        ).all():
+        ).all()
+        for msg, result in task_run_rows:
             record("pipeline_task_run", scan_text(msg, terms) | scan_json(result, terms))
         for (email,) in (await self.session.execute(select(User.email))).all():
             record("user", scan_text(email, terms))
