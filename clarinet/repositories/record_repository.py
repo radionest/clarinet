@@ -379,7 +379,7 @@ def _record_type_with_files() -> Any:
 def _record_file_links_eager_load() -> Any:
     """Return selectinload chain for record → file_links → file_definition."""
     return (
-        selectinload(Record.file_links).selectinload(RecordFileLink.file_definition)  # type: ignore[arg-type]  # type: ignore[arg-type]
+        selectinload(Record.file_links).selectinload(RecordFileLink.file_definition)  # type: ignore[arg-type]
     )
 
 
@@ -1173,7 +1173,7 @@ class RecordRepository(BaseRepository[Record]):
             select(RecordType)
             .where(RecordType.name == name)
             .options(
-                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]  # type: ignore[arg-type]
+                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]
             )
         )
         result = await self.session.execute(stmt)
@@ -2030,7 +2030,7 @@ class RecordRepository(BaseRepository[Record]):
             select(RecordType)
             .where(col(RecordType.name).in_(names))
             .options(
-                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]  # type: ignore[arg-type]
+                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]
             )
         )
         type_map = {rt.name: rt for rt in types_result.scalars().all()}
