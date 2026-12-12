@@ -177,7 +177,7 @@ fn notifications(model: Model) -> Element(Msg) {
   html.div(
     [
       attribute.class("notifications"),
-      attribute.attribute("aria-live", "polite"),
+      attribute.aria_live("polite"),
     ],
     [
       option.map(model.error, error_notification(close_label, _))
@@ -193,14 +193,14 @@ fn error_notification(close_label: String, message: String) -> Element(Msg) {
   html.div(
     [
       attribute.class("notification notification-error"),
-      attribute.attribute("role", "alert"),
+      attribute.role("alert"),
     ],
     [
       html.span([], [html.text(message)]),
       html.button(
         [
           attribute.class("notification-close"),
-          attribute.attribute("aria-label", close_label),
+          attribute.aria_label(close_label),
           event.on_click(store.ClearError),
         ],
         [html.text("×")],
@@ -216,7 +216,7 @@ fn success_notification(close_label: String, message: String) -> Element(Msg) {
     html.button(
       [
         attribute.class("notification-close"),
-        attribute.attribute("aria-label", close_label),
+        attribute.aria_label(close_label),
         event.on_click(store.ClearSuccessMessage),
       ],
       [html.text("×")],
