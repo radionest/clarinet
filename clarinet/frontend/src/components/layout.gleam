@@ -13,11 +13,24 @@ import utils/permissions
 // Main layout view
 pub fn view(model: Model, content: Element(Msg)) -> Element(Msg) {
   html.div([attribute.class("app-layout")], [
+    skip_link(model),
     navbar(model),
     notifications(model),
-    html.main([attribute.class("main-content")], [content]),
+    html.main(
+      [attribute.id("main-content"), attribute.class("main-content")],
+      [content],
+    ),
     footer(model),
   ])
+}
+
+// Skip link: first focusable element of the page, visually hidden until
+// focused (see .skip-link in public/css/base/layout.css).
+fn skip_link(model: Model) -> Element(Msg) {
+  html.a(
+    [attribute.class("skip-link"), attribute.href("#main-content")],
+    [html.text(i18n.translate(model.locale, i18n.SkipToContent))],
+  )
 }
 
 // Navigation bar
