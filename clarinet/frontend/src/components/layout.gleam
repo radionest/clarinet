@@ -169,37 +169,54 @@ fn user_menu(model: Model) -> Element(Msg) {
   }
 }
 
-// Notification area for errors and success messages
+// Notification area for errors and success messages. aria-live="polite"
+// announces new toasts to screen readers; errors escalate to role="alert".
 fn notifications(model: Model) -> Element(Msg) {
-  html.div([attribute.class("notifications")], [
-    option.map(model.error, error_notification)
-      |> option.unwrap(html.text("")),
-    option.map(model.success_message, success_notification)
-      |> option.unwrap(html.text("")),
-  ])
+  let t = i18n.translate(model.locale, _)
+  let close_label = t(i18n.BtnClose)
+  html.div(
+    [
+      attribute.class("notifications"),
+      attribute.attribute("aria-live", "polite"),
+    ],
+    [
+      option.map(model.error, error_notification(close_label, _))
+        |> option.unwrap(html.text("")),
+      option.map(model.success_message, success_notification(close_label, _))
+        |> option.unwrap(html.text("")),
+    ],
+  )
 }
 
 // Error notification
-fn error_notification(message: String) -> Element(Msg) {
-  html.div([attribute.class("notification notification-error")], [
-    html.span([], [html.text(message)]),
-    html.button(
-      [
-        attribute.class("notification-close"),
-        event.on_click(store.ClearError),
-      ],
-      [html.text("×")],
-    ),
-  ])
+fn error_notification(close_label: String, message: String) -> Element(Msg) {
+  html.div(
+    [
+      attribute.class("notification notification-error"),
+      attribute.attribute("role", "alert"),
+    ],
+    [
+      html.span([], [html.text(message)]),
+      html.button(
+        [
+          attribute.class("notification-close"),
+          attribute.attribute("aria-label", close_label),
+          event.on_click(store.ClearError),
+        ],
+        [html.text("×")],
+      ),
+    ],
+  )
 }
 
 // Success notification
-fn success_notification(message: String) -> Element(Msg) {
+fn success_notification(close_label: String, message: String) -> Element(Msg) {
   html.div([attribute.class("notification notification-success")], [
     html.span([], [html.text(message)]),
     html.button(
       [
         attribute.class("notification-close"),
+        attribute.attribute("aria-label", close_label),
         event.on_click(store.ClearSuccessMessage),
       ],
       [html.text("×")],
