@@ -2480,7 +2480,7 @@ fn status_override_dropdown(current: Option(String)) -> Element(Msg) {
     html.label([], [html.text("Status override")]),
     html.select(
       [
-        attribute.class("form-control"),
+        attribute.class("form-input"),
         event.on_change(fn(value) {
           case value {
             "" -> PickerStatusOverrideChanged(None)
