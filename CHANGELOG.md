@@ -498,6 +498,15 @@
 
 ### Changed
 
+- **Generated `alembic.ini` sets `path_separator = os`.** Alembic >= 1.16 emits
+  `DeprecationWarning: No path_separator found in configuration` on every command
+  when only the legacy `version_path_separator` is set — a single
+  `tests/migration` run produced ~97 of them, and every downstream project sees
+  the same noise. The generated template now writes both keys; older Alembic
+  versions (the floor is 1.11) ignore the new key and keep reading
+  `version_path_separator`. **Existing projects** keep their pre-generated
+  `alembic.ini`, so add the one line `path_separator = os` next to
+  `version_path_separator = os` to silence the warning there too.
 - **SQLAlchemy upgraded 2.0.59 → 2.1.10.** One observable change for
   downstream code: an illegal lazy-load in async SQLAlchemy can now surface as
   `sqlalchemy.exc.StatementError` wrapping `MissingGreenlet` (`.orig`) — on
