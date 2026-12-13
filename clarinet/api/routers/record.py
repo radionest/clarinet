@@ -1274,6 +1274,8 @@ _FILTER_OPTIONS_EXCLUDES = {
     "anon_study_uid",
     "user_id",
     "record_type_name",
+    "role_name",
+    "level",
     "record_status",
     "parent_record_id",
     "wo_user",

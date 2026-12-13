@@ -88,6 +88,9 @@ pub type Key {
   FilterAllTypes
   FilterAllPatients
   FilterAllUsers
+  FilterAllRoles
+  FilterAllLevels
+  FilterAllStudiesSeries
 
   // --- Layout ---
   FooterCopyright(project_name: String, project_description: String)
@@ -571,6 +574,12 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, FilterAllPatients -> "Все пациенты"
     En, FilterAllUsers -> "All Users"
     Ru, FilterAllUsers -> "Все пользователи"
+    En, FilterAllRoles -> "All Roles"
+    Ru, FilterAllRoles -> "Все роли"
+    En, FilterAllLevels -> "All Levels"
+    Ru, FilterAllLevels -> "Все уровни"
+    En, FilterAllStudiesSeries -> "All Studies / Series"
+    Ru, FilterAllStudiesSeries -> "Все исследования / серии"
 
     // --- Layout ---
     En, FooterCopyright(name, desc) -> "© 2024 " <> name <> " " <> desc

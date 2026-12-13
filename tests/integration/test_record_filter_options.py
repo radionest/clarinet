@@ -401,7 +401,14 @@ async def test_unassigned_sentinel_absent_when_all_assigned(
 @pytest.mark.asyncio
 async def test_body_filters_are_ignored(superuser_client: AsyncClient, diverse_scope):
     """Passing patient_id=PAT_FILT_A in body must NOT shrink the dropdown."""
-    resp = await superuser_client.post(RECORDS_FILTER_OPTIONS, json={"patient_id": "PAT_FILT_A"})
+    resp = await superuser_client.post(
+        RECORDS_FILTER_OPTIONS,
+        json={
+            "patient_id": "PAT_FILT_A",
+            "role_name": "role_not_in_scope",
+            "level": "PATIENT",
+        },
+    )
     assert resp.status_code == 200
     data = resp.json()
     assert set(data["patients"]) == {"PAT_FILT_A", "PAT_FILT_B", "PAT_FILT_C"}

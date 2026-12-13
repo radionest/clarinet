@@ -2,7 +2,7 @@
 import api/dicom
 import api/models.{
   type PacsSeriesResult, type PacsStudyWithSeries, type Patient, type Record,
-  type Study,
+  type Series, type Study,
 }
 import api/patients
 import api/types.{type ApiError, AuthError}
@@ -102,6 +102,7 @@ pub fn init(
     [
       shared.FetchBucket(bucket_key_for(model.active_filters, patient_id)),
       shared.ReloadFilterOptions,
+      shared.ReloadRecordTypes,
     ],
   )
 }
@@ -387,7 +388,7 @@ fn render_detail(model: Model, shared: Shared, patient: Patient) -> Element(Msg)
     ]),
     patient_info_card(patient),
     studies_section(model, patient.studies),
-    records_section(model, records, records_status, shared),
+    records_section(model, records, records_status, shared, patient.studies),
     html.div([attribute.class("page-actions")], [
       html.button(
         [
@@ -520,6 +521,7 @@ fn records_section(
   records: List(Record),
   status: bucket.BucketStatus,
   shared: Shared,
+  studies: Option(List(Study)),
 ) -> Element(Msg) {
   html.div([attribute.class("card")], [
     html.h3([], [html.text("Records")]),
@@ -528,7 +530,7 @@ fn records_section(
       status,
       model.active_filters,
       shared,
-      records_config(shared),
+      records_config(shared, studies),
     ),
   ])
 }
@@ -536,7 +538,10 @@ fn records_section(
 /// Shared-widget config for a patient's records. Scoped to one patient, so
 /// the patient columns and patient/user filters are hidden; rows drill into
 /// the record detail via the id link, so there is no actions column.
-fn records_config(shared: Shared) -> records_list.Config(Msg) {
+fn records_config(
+  shared: Shared,
+  studies: Option(List(Study)),
+) -> records_list.Config(Msg) {
   records_list.Config(
     // Type filter hidden: filter_options is RBAC-scoped *globally*, so it
     // would list record types this patient has none of. With server-side
@@ -544,6 +549,26 @@ fn records_config(shared: Shared) -> records_list.Config(Msg) {
     show_type_filter: False,
     show_patient_filter: False,
     show_user_filter: False,
+    additional_filters: [
+      records_list.FilterDefinition(
+        key: "role",
+        name: "filter-role",
+        options: record_filters.role_options(
+          role_values(shared),
+          shared.translate,
+        ),
+      ),
+      records_list.FilterDefinition(
+        key: "level",
+        name: "filter-level",
+        options: record_filters.level_options(shared.translate),
+      ),
+      records_list.FilterDefinition(
+        key: "study_series",
+        name: "filter-study-series",
+        options: study_series_options(studies, shared.translate),
+      ),
+    ],
     show_patient_columns: False,
     show_study_series: True,
     show_modality: False,
@@ -558,6 +583,50 @@ fn records_config(shared: Shared) -> records_list.Config(Msg) {
     user_cell: None,
     actions_cell: None,
   )
+}
+
+fn role_values(shared: Shared) -> List(String) {
+  dict.values(shared.cache.record_types)
+  |> list.filter_map(fn(record_type) {
+    option.to_result(record_type.role_name, Nil)
+  })
+}
+
+fn study_series_options(
+  studies: Option(List(Study)),
+  translate: fn(i18n.Key) -> String,
+) -> List(#(String, String)) {
+  let entries =
+    option.unwrap(studies, [])
+    |> list.flat_map(fn(study) {
+      let study_label = case study.study_description {
+        Some(description) -> study.date <> " " <> description
+        None -> study.date
+      }
+      let series_options =
+        option.unwrap(study.series, [])
+        |> list.map(fn(series) {
+          #(
+            "series:" <> series.series_uid,
+            study_label <> " / " <> series_label(series),
+          )
+        })
+      [#("study:" <> study.study_uid, study_label), ..series_options]
+    })
+  [#("", translate(i18n.FilterAllStudiesSeries)), ..entries]
+}
+
+fn series_label(series: Series) -> String {
+  let label = case series.modality, series.series_description {
+    Some(modality), Some(description) -> modality <> " - " <> description
+    Some(modality), None -> modality
+    None, Some(description) -> description
+    None, None -> "-"
+  }
+  case series.instance_count {
+    Some(count) -> label <> " (" <> int.to_string(count) <> " img)"
+    None -> label
+  }
 }
 
 fn pacs_buttons(model: Model) -> Element(Msg) {

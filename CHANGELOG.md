@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Patient records can be filtered by role, level, and study/series.** The
+  patient detail Records card adds server-side Role, Level, and Study / Series
+  dropdowns beside the status filter. Selections compose, stay within the
+  patient and caller's RBAC scope, and reset pagination; Clear filters removes
+  them while preserving the table sort.
 - **The data forms follow the interface language.** formosh 0.12.0 ships a
   locale switch with a Russian catalogue of every string it renders
   built-in, and both formosh hosts — the record execution form and the

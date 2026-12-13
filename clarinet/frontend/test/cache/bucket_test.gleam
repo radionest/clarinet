@@ -60,6 +60,9 @@ pub fn default_query_all_none_test() {
   let q = bucket.default_query()
   q.patient_id |> should.equal(None)
   q.study_uid |> should.equal(None)
+  q.series_uid |> should.equal(None)
+  q.role_name |> should.equal(None)
+  q.level |> should.equal(None)
   q.record_type_name |> should.equal(None)
   q.record_status |> should.equal(None)
   q.user_id |> should.equal(None)
@@ -97,6 +100,30 @@ pub fn key_to_topic_default_query_test() {
 pub fn key_to_topic_includes_patient_test() {
   let topic = bucket.key_to_topic(Records(bucket.query_with_patient("PAT42")))
   topic |> should.equal("records|sort=changed_at_desc|patient=PAT42")
+}
+
+pub fn key_to_topic_includes_role_level_and_series_test() {
+  let q =
+    bucket.RecordsQuery(
+      ..bucket.default_query(),
+      role_name: Some("radiologist"),
+      level: Some("SERIES"),
+      series_uid: Some("1.2.3.4"),
+    )
+  bucket.key_to_topic(Records(q))
+  |> should.equal(
+    "records|sort=changed_at_desc|series=1.2.3.4|role=radiologist|level=SERIES",
+  )
+}
+
+pub fn key_to_topic_distinguishes_study_and_series_test() {
+  let study =
+    bucket.RecordsQuery(..bucket.default_query(), study_uid: Some("1.2.3"))
+  let series =
+    bucket.RecordsQuery(..bucket.default_query(), series_uid: Some("1.2.3"))
+  let same =
+    bucket.key_to_topic(Records(study)) == bucket.key_to_topic(Records(series))
+  same |> should.be_false
 }
 
 pub fn key_to_topic_wo_user_flag_test() {
@@ -140,6 +167,9 @@ pub fn key_to_topic_deterministic_test() {
     bucket.RecordsQuery(
       patient_id: Some("p"),
       study_uid: None,
+      series_uid: None,
+      role_name: None,
+      level: None,
       record_type_name: Some("rt"),
       record_status: Some("pending"),
       user_id: None,
