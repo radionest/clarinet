@@ -24,6 +24,7 @@ from clarinet.models.user import User, UserRole, UserRolesLink
 from clarinet.settings import settings
 from clarinet.utils.auth import get_password_hash
 from tests.utils.cookies import patch_cookie_forwarding
+from tests.utils.test_helpers import UserFactory
 from tests.utils.urls import (
     AUTH_LOGIN,
     AUTH_ME,
@@ -207,6 +208,48 @@ class TestSessionManagement:
             assert response.status_code == 200
 
         assert (await client.get(AUTH_ME)).status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_password_update_rejects_out_of_bounds_password(
+        self, client: AsyncClient, test_session: AsyncSession
+    ):
+        """#663: PUT with a password outside the 8-18 bounds → 422, nothing written."""
+        from clarinet.api.app import app
+
+        # The e2e `client` (unauthenticated) registers the app's
+        # get_async_session → test_session override that this fresh ASGI
+        # client's real login + requests rely on.
+
+        target = await UserFactory.create_user(test_session, email="pw_bounds@example.com")
+        old_hash = target.hashed_password
+
+        admin = User(
+            id=uuid4(),
+            email="pw_bounds_admin@example.com",
+            hashed_password=get_password_hash("SecurePassword123!"),
+            is_active=True,
+            is_superuser=True,
+        )
+        test_session.add(admin)
+        await test_session.commit()
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport, base_url="http://test", cookies={}
+        ) as admin_client:
+            patch_cookie_forwarding(admin_client)
+            await admin_client.post(
+                AUTH_LOGIN,
+                data={"username": admin.email, "password": "SecurePassword123!"},
+            )
+            for bad_password in ("", "a" * 7, "a" * 19):
+                response = await admin_client.put(
+                    f"{USERS_BASE}/{target.id}", json={"password": bad_password}
+                )
+                assert response.status_code == 422, response.text
+
+        await test_session.refresh(target)
+        assert target.hashed_password == old_hash
 
 
 class TestCompleteRegistrationFlow:

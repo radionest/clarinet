@@ -105,16 +105,23 @@ class UserRead(schemas.BaseUser[UUID]):
             return v
 
 
+# Shared by UserCreate/UserUpdate and the CLI reset-password gate (#663).
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 18
+
+
 class UserCreate(schemas.BaseUserCreate, extra="forbid"):
     """Pydantic model for creating a new user with password validation."""
 
-    password: str = Field(min_length=8, max_length=18)
+    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 
 class UserUpdate(schemas.BaseUserUpdate):
     """Pydantic model for updating user data."""
 
-    pass
+    password: str | None = Field(
+        default=None, min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH
+    )
 
 
 class UserRoleCreate(SQLModel):

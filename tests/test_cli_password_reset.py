@@ -1,15 +1,18 @@
-"""Tests for ``clarinet admin reset-password`` (helper: ``reset_user_password``)."""
+"""Tests for ``clarinet admin reset-password``: the ``reset_user_password``
+helper and the CLI branch's password length gate (#663)."""
 
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from clarinet.cli.main import main
 from clarinet.models.auth import AccessToken
 from clarinet.models.user import User
 from clarinet.utils.admin import reset_user_password
@@ -123,3 +126,37 @@ async def test_reset_revokes_sessions(test_session: AsyncSession) -> None:
         .all()
     )
     assert remaining == []
+
+
+def _run_cli_reset(new_password: str, mock_reset: AsyncMock) -> None:
+    """Invoke the ``admin reset-password`` CLI branch with patched prompts + helper."""
+    argv = ["clarinet", "admin", "reset-password", "--username", "op@example.com"]
+    with (
+        patch.object(sys, "argv", argv),
+        patch("getpass.getpass", side_effect=[new_password, new_password]),
+        patch("clarinet.utils.admin.reset_user_password", mock_reset),
+    ):
+        main()
+
+
+class TestCliPasswordLengthGate:
+    """The CLI branch enforces the model bounds before touching the DB (#663)."""
+
+    @pytest.mark.parametrize("bad_password", ["a" * 7, "a" * 19])
+    def test_reset_rejects_out_of_bounds_password(self, bad_password: str) -> None:
+        """Out-of-bounds password: error + exit code 1, reset helper never runs."""
+        mock_reset = AsyncMock(return_value=True)
+
+        with pytest.raises(SystemExit) as exc_info:
+            _run_cli_reset(bad_password, mock_reset)
+
+        assert exc_info.value.code == 1
+        mock_reset.assert_not_awaited()
+
+    def test_reset_accepts_in_bounds_password(self) -> None:
+        """An in-bounds password goes through to ``reset_user_password``."""
+        mock_reset = AsyncMock(return_value=True)
+
+        _run_cli_reset("a" * 12, mock_reset)
+
+        mock_reset.assert_awaited_once_with("op@example.com", "a" * 12)
