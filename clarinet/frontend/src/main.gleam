@@ -514,6 +514,7 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         store.Model(
           ..model,
           project_name: project_info.project_name,
+          project_title: project_info.project_title,
           project_description: project_info.project_description,
           viewers: project_info.viewers,
           sse_enabled: project_info.sse_enabled,
@@ -1087,6 +1088,7 @@ fn build_shared(model: Model) -> shared.Shared {
     route: model.route,
     previous_route: model.previous_route,
     project_name: model.project_name,
+    project_title: model.project_title,
     project_description: model.project_description,
     cache: model.cache,
     viewers: model.viewers,
