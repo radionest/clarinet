@@ -2028,12 +2028,19 @@ def main() -> None:
         elif args.admin_command == "reset-password":
             import getpass
 
+            from clarinet.models.user import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
             from clarinet.utils.admin import reset_user_password
 
             password = getpass.getpass("Enter new password: ")
             confirm = getpass.getpass("Confirm password: ")
             if password != confirm:
                 logger.error("Passwords do not match")
+                sys.exit(1)
+            if not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH:
+                logger.error(
+                    f"Password must be between {PASSWORD_MIN_LENGTH} "
+                    f"and {PASSWORD_MAX_LENGTH} characters"
+                )
                 sys.exit(1)
 
             asyncio.run(reset_user_password(args.username, password))
