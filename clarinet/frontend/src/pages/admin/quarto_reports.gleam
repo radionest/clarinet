@@ -483,15 +483,10 @@ fn download_link(
   format: String,
   label: String,
 ) -> Element(Msg) {
-  // target="_blank" — modem's global click handler treats this anchor as
-  // external and skips preventDefault, letting the browser perform the native
-  // download. Without it, modem routes the API URL through the SPA router,
-  // which renders 404. The `download` attribute keeps the file saving.
   html.a(
     [
       attribute.class("btn btn-sm btn-outline"),
       attribute.href(quarto_api.download_url(name, render_id, format)),
-      attribute.target("_blank"),
       attribute.attribute("download", ""),
     ],
     [html.text(label)],
