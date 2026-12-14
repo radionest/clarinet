@@ -1599,7 +1599,7 @@ def main() -> None:
     # admin reset-password subcommand
     admin_reset = admin_subparsers.add_parser("reset-password", help="Reset user password")
     admin_reset.add_argument(
-        "--username", type=str, default="admin", help="Username (email) to reset"
+        "--username", type=str, default=settings.admin_email, help="Username (email) to reset"
     )
 
     # init-migrations command
@@ -2036,7 +2036,8 @@ def main() -> None:
                 logger.error("Passwords do not match")
                 sys.exit(1)
 
-            asyncio.run(reset_user_password(args.username, password))
+            if not asyncio.run(reset_user_password(args.username, password)):
+                sys.exit(1)
         else:
             admin_parser.print_help()
     elif args.command == "worker":
