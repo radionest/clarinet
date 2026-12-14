@@ -246,7 +246,8 @@ class RecordService:
         """Create a record with file validation, blocking, and RecordFlow trigger.
 
         When ``parent_record_id`` is set, the parent is validated to exist
-        (raises ``RecordNotFoundError`` otherwise). ``user_id`` is inherited
+        (raises ``RecordNotFoundError`` otherwise) and to belong to the same
+        patient as the new record (422 otherwise). ``user_id`` is inherited
         from the parent only when the record's type has
         ``inherit_user_from_parent`` enabled and no explicit ``user_id`` was
         provided.
@@ -257,11 +258,19 @@ class RecordService:
         Returns:
             Created record with relations loaded.
         """
-        # Fetch parent up front: validates existence, drives opt-in user_id
-        # inheritance, and feeds fallback file-pattern resolution below.
+        # Fetch parent up front: validates existence and same-patient
+        # membership, drives opt-in user_id inheritance, and feeds fallback
+        # file-pattern resolution below.
         parent_read = None
         if record.parent_record_id is not None:
             parent = await self.repo.get_with_relations(record.parent_record_id)
+            if parent.patient_id != record.patient_id:
+                # Endpoint-neutral wording on purpose: echoing the parent's
+                # patient_id would disclose it — api/masking.py withholds
+                # patient_id from non-superusers once the patient is anonymized.
+                raise UNPROCESSABLE_ENTITY.with_context(
+                    f"Parent record {record.parent_record_id} belongs to a different patient"
+                )
             parent_read = RecordRead.model_validate(parent)
             if record.user_id is None:
                 record_type = await self.repo.get_record_type(
