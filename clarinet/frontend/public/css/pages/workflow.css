@@ -301,7 +301,8 @@
 /* Panel titles kept the h5 look after the no-skip heading outline (#765)
    renumbered them to h4: reset.css sizes h4 one step larger than h5. */
 .workflow-picker-panel > h4,
-.workflow-dispatch-panel > h4 {
+.workflow-dispatch-panel > h4,
+.workflow-trigger-picker > h4 {
     font-size: 0.95rem;
 }
 
