@@ -240,7 +240,7 @@
 
 /* --- Dry-run / fire panel --- */
 
-.workflow-plan-panel h5 {
+.workflow-plan-panel h4 {
     margin: 0 0 var(--spacing-sm);
     font-size: 0.95rem;
     font-weight: 600;
@@ -294,8 +294,15 @@
 
 /* --- Trigger picker (record_type node → choose trigger_kind) --- */
 
-.workflow-trigger-picker > h5 {
+.workflow-trigger-picker > h4 {
     margin: 0 0 var(--spacing-sm);
+}
+
+/* Panel titles kept the h5 look after the no-skip heading outline (#765)
+   renumbered them to h4: reset.css sizes h4 one step larger than h5. */
+.workflow-picker-panel > h4,
+.workflow-dispatch-panel > h4 {
+    font-size: 0.95rem;
 }
 
 .workflow-picker-kinds {
