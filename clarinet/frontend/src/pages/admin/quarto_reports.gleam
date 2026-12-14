@@ -417,7 +417,6 @@ fn report_row(model: Model, report: QuartoReportTemplate) -> Element(Msg) {
     ]),
     html.td([attribute.class("report-actions")], [
       format_action(model, report.name, "docx", "DOCX"),
-      html.text(" "),
       format_action(model, report.name, "pdf", "PDF"),
     ]),
   ])
@@ -452,9 +451,13 @@ fn render_button(name: String, format: String, label: String) -> Element(Msg) {
 }
 
 fn rendering_indicator(label: String) -> Element(Msg) {
-  html.span([attribute.class("text-muted")], [
-    html.text("Rendering " <> label <> "…"),
-  ])
+  // Disabled button, not a text span — the in-flight state keeps the exact
+  // footprint of the Render/Retry/Download states, so .report-actions never
+  // reflows when a render transitions (the cell layout is set in buttons.css).
+  html.button(
+    [attribute.class("btn btn-sm btn-outline"), attribute.disabled(True)],
+    [html.text("Rendering " <> label <> "…")],
+  )
 }
 
 fn render_failed(
