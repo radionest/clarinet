@@ -175,6 +175,21 @@
     }
 }
 
+/* The Quarto download link is created fresh when a render finishes (Lustre
+   swaps the rendering indicator for a new <a>), so this one-shot scale-in
+   plays once per appearance and never loops. The green look itself comes
+   from .btn-success (components layer); this rule only adds the animation. */
+.download-ready {
+    animation: scale-in 0.3s ease-out;
+}
+
+/* Respect reduced-motion: keep the green highlight, drop the pop */
+@media (prefers-reduced-motion: reduce) {
+    .download-ready {
+        animation: none;
+    }
+}
+
 /* Admin assignment dropdown */
 .assign-cell {
     display: flex;

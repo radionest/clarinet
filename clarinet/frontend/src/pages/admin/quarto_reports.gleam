@@ -489,7 +489,7 @@ fn download_link(
   // which renders 404. The `download` attribute keeps the file saving.
   html.a(
     [
-      attribute.class("btn btn-sm btn-outline"),
+      attribute.class("btn btn-sm btn-success download-ready"),
       attribute.href(quarto_api.download_url(name, render_id, format)),
       attribute.target("_blank"),
       attribute.attribute("download", ""),
