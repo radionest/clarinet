@@ -592,6 +592,34 @@ async def test_prefill_rejects_inwork_record(client, test_session, _pending_reco
 
 
 @pytest.mark.asyncio
+async def test_prefill_put_rejects_finished_record(client, test_session, _pending_record):
+    """PUT prefill returns 409 for a finished record."""
+    _pending_record.status = RecordStatus.finished
+    test_session.add(_pending_record)
+    await test_session.commit()
+
+    response = await client.put(
+        f"{RECORDS_BASE}/{_pending_record.id}/data/prefill",
+        json={"lesions": []},
+    )
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_prefill_patch_rejects_finished_record(client, test_session, _pending_record):
+    """PATCH prefill returns 409 for a finished record."""
+    _pending_record.status = RecordStatus.finished
+    test_session.add(_pending_record)
+    await test_session.commit()
+
+    response = await client.patch(
+        f"{RECORDS_BASE}/{_pending_record.id}/data/prefill",
+        json={"lesions": []},
+    )
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_prefill_allows_blocked_record(client, test_session, _pending_record):
     """Prefill works on blocked records."""
     _pending_record.status = RecordStatus.blocked
