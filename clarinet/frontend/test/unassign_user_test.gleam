@@ -163,6 +163,16 @@ pub fn execute_request_unassign_opens_confirm_test() {
   out |> should.equal([shared.OpenDeleteConfirm("record-user", "42")])
 }
 
+pub fn execute_request_restart_opens_confirm_test() {
+  let #(_model, _eff, out) =
+    execute.update(
+      make_execute_model("42"),
+      execute.RequestRestart,
+      make_shared(),
+    )
+  out |> should.equal([shared.OpenDeleteConfirm("record-restart", "42")])
+}
+
 pub fn execute_unassign_sets_loading_test() {
   let #(_model, _eff, out) =
     execute.update(
