@@ -24,6 +24,7 @@ fn make_shared() -> shared.Shared {
     route: router.Home,
     previous_route: None,
     project_name: "",
+    project_title: "",
     project_description: "",
     cache: cache.init(),
     viewers: [],

@@ -214,7 +214,7 @@ fn footer(model: Model) -> Element(Msg) {
       html.p([], [
         html.text(i18n.translate(
           model.locale,
-          i18n.FooterCopyright(model.project_name, model.project_description),
+          i18n.FooterCopyright(model.project_title, model.project_description),
         )),
       ]),
     ]),
