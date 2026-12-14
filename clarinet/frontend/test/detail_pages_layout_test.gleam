@@ -38,9 +38,9 @@ pub fn record_page_collapses_activity_and_workflow_after_actions_test() {
   tags |> list.length |> should.equal(2)
   tags |> list.any(string.contains(_, "open")) |> should.be_false
   let assert Ok(#(_, after_activity)) =
-    string.split_once(tail, "<summary><h3>Activity</h3></summary>")
+    string.split_once(tail, "<summary><h2>Activity</h2></summary>")
   after_activity
-  |> string.contains("<summary><h3>Workflow</h3></summary>")
+  |> string.contains("<summary><h2>Workflow</h2></summary>")
   |> should.be_true
 }
 
@@ -52,7 +52,7 @@ pub fn record_page_hides_activity_from_non_admin_test() {
   content |> string.contains("<details") |> should.be_false
   details_tags(tail) |> list.length |> should.equal(0)
   html
-  |> string.contains("<summary><h3>Activity</h3></summary>")
+  |> string.contains("<summary><h2>Activity</h2></summary>")
   |> should.be_false
 }
 
@@ -60,7 +60,7 @@ pub fn record_page_shows_activity_to_admin_role_test() {
   let admin =
     models.User(..make_user(is_superuser: False), role_names: ["admin"])
   render_record_as(make_record(42), admin)
-  |> string.contains("<summary><h3>Activity</h3></summary>")
+  |> string.contains("<summary><h2>Activity</h2></summary>")
   |> should.be_true
 }
 

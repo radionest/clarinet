@@ -10,6 +10,15 @@
     margin-bottom: var(--spacing-xl);
 }
 
+/* Section titles kept the h3 look after the no-skip heading outline (#765)
+   renumbered them to h2: undo the display-serif h1/h2 styles from reset.css. */
+.dashboard-section > h2 {
+    font-family: inherit;
+    font-size: 1.2rem;
+    letter-spacing: normal;
+    line-height: inherit;
+}
+
 .section-header {
     display: flex;
     justify-content: space-between;
