@@ -4,12 +4,15 @@
 // type. Storage effects are performed against an in-memory localStorage
 // (storage_mock); HTTP effects are never run.
 import api/models
+import api/types
 import cache
+import cache/bucket
 import clarinet_frontend/i18n
 import gleam/dict
 import gleam/dynamic
+import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import gleeunit/should
 import lustre/effect.{type Effect}
@@ -48,6 +51,77 @@ fn make_shared() -> shared.Shared {
   )
 }
 
+fn make_admin_shared() -> shared.Shared {
+  let user = models.User(..make_user(), is_superuser: True)
+  shared.Shared(..make_shared(), user: Some(user))
+}
+
+fn make_record(id: Int) -> models.Record {
+  models.Record(
+    id: Some(id),
+    context_info: None,
+    context_info_html: None,
+    status: types.Pending,
+    study_uid: None,
+    series_uid: None,
+    record_type_name: "test_type",
+    user_id: None,
+    patient_id: "P001",
+    parent_record_id: None,
+    study_anon_uid: None,
+    series_anon_uid: None,
+    viewer_study_uids: None,
+    viewer_series_uids: None,
+    clarinet_storage_path: None,
+    files: None,
+    file_checksums: None,
+    file_links: None,
+    patient: None,
+    study: None,
+    series: None,
+    record_type: None,
+    data: None,
+    created_at: None,
+    changed_at: None,
+    started_at: None,
+    finished_at: None,
+    radiant: None,
+    display_anon_id: None,
+    is_editable: True,
+    shared_editing: False,
+  )
+}
+
+fn with_total(
+  shared: shared.Shared,
+  key: bucket.BucketKey,
+  rows: Int,
+  total: Option(Int),
+) -> shared.Shared {
+  let items = {
+    use acc, id <- int.range(from: 0, to: rows, with: [])
+    [make_record(id), ..acc]
+  }
+  let b =
+    bucket.Bucket(
+      key: key,
+      status: bucket.Live(0),
+      items: items,
+      next_cursor: Some("c"),
+      total: total,
+    )
+  let updated_cache =
+    cache.Model(
+      ..shared.cache,
+      record_buckets: dict.insert(
+        shared.cache.record_buckets,
+        bucket.key_to_topic(key),
+        b,
+      ),
+    )
+  shared.Shared(..shared, cache: updated_cache)
+}
+
 /// A fresh mount of the home page, as after claim → answer → back.
 fn mount() -> home.Model {
   let #(model, _eff, _out) = home.init(make_shared())
@@ -73,8 +147,12 @@ fn pool_loaded(model: home.Model, counts: List(#(String, Int))) -> home.Model {
   model
 }
 
+fn render_with(model: home.Model, shared: shared.Shared) -> String {
+  element.to_string(home.view(model, shared))
+}
+
 fn render(model: home.Model) -> String {
-  element.to_string(home.view(model, make_shared()))
+  render_with(model, make_shared())
 }
 
 /// Whether the `<option>` that renders `label` carries `selected`. Attribute
@@ -181,4 +259,45 @@ pub fn drained_type_leaves_the_button_disabled_test() {
   let _ = pick(mount(), "ct_seg")
   let html = mount() |> pool_loaded([#("ct_seg", 0), #("mr_seg", 1)]) |> render
   html |> string.contains(disabled_take_task_button) |> should.be_true
+}
+
+// --- Server-backed counters ---
+
+pub fn admin_records_stat_shows_the_server_total_test() {
+  let key = bucket.Records(bucket.default_query())
+  let shared = make_admin_shared() |> with_total(key, 100, Some(250))
+  let #(model, _eff, _out) = home.init(shared)
+
+  render_with(model, shared)
+  |> string.contains("<div class=\"stat-value\">250</div>")
+  |> should.be_true
+}
+
+pub fn worklist_badge_shows_the_server_total_test() {
+  storage_mock.install()
+  let key =
+    bucket.Records(
+      bucket.RecordsQuery(
+        ..bucket.default_query(),
+        user_id: Some("u1"),
+        record_status: Some("pending"),
+        wo_user: Some(False),
+      ),
+    )
+  let shared = make_shared() |> with_total(key, 100, Some(180))
+  let #(model, _eff, _out) = home.init(shared)
+
+  render_with(model, shared)
+  |> string.contains("<span class=\"worklist-group-count\">180</span>")
+  |> should.be_true
+}
+
+pub fn counter_falls_back_to_loaded_rows_without_a_total_test() {
+  let key = bucket.Records(bucket.default_query())
+  let shared = make_admin_shared() |> with_total(key, 3, None)
+  let #(model, _eff, _out) = home.init(shared)
+
+  render_with(model, shared)
+  |> string.contains("<div class=\"stat-value\">3</div>")
+  |> should.be_true
 }

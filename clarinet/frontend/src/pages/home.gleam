@@ -340,7 +340,8 @@ fn admin_sections(shared: Shared) -> Element(Msg) {
 fn stats_section(shared: Shared) -> Element(Msg) {
   let t = shared.translate
   let records_count =
-    list.length(cache.bucket_items(shared.cache, admin_records_key()))
+    cache.bucket_total(shared.cache, admin_records_key())
+    |> option.unwrap(list.length(cache.bucket_items(shared.cache, admin_records_key())))
   html.div([attribute.class("dashboard-section")], [
     html.h3([], [html.text(t(i18n.HomeOverview))]),
     html.div([attribute.class("stats-grid")], [
@@ -516,7 +517,9 @@ fn worklist_group(
   let key = worklist_key(user.id, status_str)
   let items = cache.bucket_items(shared.cache, key)
   let status = cache.bucket_status(shared.cache, key)
-  let count = list.length(items)
+  let count =
+    cache.bucket_total(shared.cache, key)
+    |> option.unwrap(list.length(items))
   // Loading and Failed both carry feedback (a spinner / an error message) that
   // must not hide behind a collapsed header, so treat them as "transient" and
   // open the group even with zero items.
