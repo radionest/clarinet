@@ -68,6 +68,7 @@ pub type Msg {
   RemoveFilter(key: String)
   ClearFilters
   ColumnHeaderClicked(column: String)
+  LoadMore(key: bucket.BucketKey)
   // Navigation
   RequestDelete
   OpenAddRecord
@@ -313,6 +314,8 @@ pub fn update(
       ])
     }
 
+    LoadMore(key) -> #(model, effect.none(), [shared.FetchMoreBucket(key)])
+
     RequestDelete -> #(model, effect.none(), [
       shared.OpenDeleteConfirm("patient", model.patient_id),
     ])
@@ -528,7 +531,7 @@ fn records_section(
       status,
       model.active_filters,
       shared,
-      records_config(shared),
+      records_config(model, shared),
     ),
   ])
 }
@@ -536,7 +539,8 @@ fn records_section(
 /// Shared-widget config for a patient's records. Scoped to one patient, so
 /// the patient columns and patient/user filters are hidden; rows drill into
 /// the record detail via the id link, so there is no actions column.
-fn records_config(shared: Shared) -> records_list.Config(Msg) {
+fn records_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
+  let key = bucket_key_for(model.active_filters, model.patient_id)
   records_list.Config(
     // Type filter hidden: filter_options is RBAC-scoped *globally*, so it
     // would list record types this patient has none of. With server-side
@@ -548,10 +552,12 @@ fn records_config(shared: Shared) -> records_list.Config(Msg) {
     show_study_series: True,
     show_modality: False,
     empty_message: "No records found for this patient.",
+    has_more: cache.bucket_has_more(shared.cache, key),
     on_add_filter: AddFilter,
     on_remove_filter: RemoveFilter,
     on_clear_filters: ClearFilters,
     on_column_click: ColumnHeaderClicked,
+    on_load_more: LoadMore(key),
     status_cell: fn(record) {
       status_badge.render(record.status, shared.translate)
     },

@@ -4,6 +4,7 @@ import cache
 import cache/bucket
 import clarinet_frontend/i18n.{type Key}
 import components/entity_link
+import components/load_more
 import components/status_badge
 import gleam/dict
 import gleam/int
@@ -26,6 +27,7 @@ pub type Model {
 
 pub type Msg {
   NoOp
+  LoadMore
 }
 
 // --- Init ---
@@ -44,10 +46,15 @@ pub fn init(
 
 pub fn update(
   model: Model,
-  _msg: Msg,
+  msg: Msg,
   _shared: Shared,
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
-  #(model, effect.none(), [])
+  case msg {
+    NoOp -> #(model, effect.none(), [])
+    LoadMore -> #(model, effect.none(), [
+      shared.FetchMoreBucket(bucket.Records(bucket.query_with_record_type(model.name))),
+    ])
+  }
 }
 
 // --- View ---
@@ -68,14 +75,14 @@ fn find_stats(shared: Shared, name: String) -> option.Option(RecordTypeStats) {
 }
 
 fn render_detail(shared: Shared, stat: RecordTypeStats) -> Element(Msg) {
+  let records_key = bucket.Records(bucket.query_with_record_type(stat.name))
   let type_records =
-    cache.bucket_items(
-      shared.cache,
-      bucket.Records(bucket.query_with_record_type(stat.name)),
-    )
+    cache.bucket_items(shared.cache, records_key)
     |> list.sort(fn(a, b) {
       int.compare(option.unwrap(a.id, 0), option.unwrap(b.id, 0))
     })
+  let records_status = cache.bucket_status(shared.cache, records_key)
+  let records_has_more = cache.bucket_has_more(shared.cache, records_key)
 
   html.div([attribute.class("container")], [
     html.div([attribute.class("page-header")], [
@@ -103,7 +110,12 @@ fn render_detail(shared: Shared, stat: RecordTypeStats) -> Element(Msg) {
     ]),
     info_card(stat),
     stats_cards(stat),
-    records_section(type_records, shared.translate),
+    records_section(
+      type_records,
+      records_status,
+      records_has_more,
+      shared.translate,
+    ),
   ])
 }
 
@@ -161,7 +173,12 @@ fn stat_card(label: String, value: String) -> Element(Msg) {
   ])
 }
 
-fn records_section(records: List(Record), translate: fn(Key) -> String) -> Element(Msg) {
+fn records_section(
+  records: List(Record),
+  status: bucket.BucketStatus,
+  has_more: Bool,
+  translate: fn(Key) -> String,
+) -> Element(Msg) {
   html.div([attribute.class("card")], [
     html.h3([], [html.text("Records")]),
     case records {
@@ -169,21 +186,35 @@ fn records_section(records: List(Record), translate: fn(Key) -> String) -> Eleme
         html.p([attribute.class("text-muted")], [
           html.text("No records found for this type."),
         ])
-      _ ->
-        html.div([attribute.class("table-responsive")], [
-          html.table([attribute.class("table")], [
-            html.thead([], [
-              html.tr([], [
-                html.th([], [html.text("ID")]),
-                html.th([], [html.text("Patient")]),
-                html.th([], [html.text("Status")]),
-                html.th([], [html.text("User")]),
-                html.th([], [html.text("Actions")]),
+      _ -> {
+        let loading = case status {
+          bucket.LoadingMore(_) -> True
+          _ -> False
+        }
+        element.fragment([
+          html.div([attribute.class("table-responsive")], [
+            html.table([attribute.class("table")], [
+              html.thead([], [
+                html.tr([], [
+                  html.th([], [html.text("ID")]),
+                  html.th([], [html.text("Patient")]),
+                  html.th([], [html.text("Status")]),
+                  html.th([], [html.text("User")]),
+                  html.th([], [html.text("Actions")]),
+                ]),
               ]),
+              html.tbody([], list.map(records, record_row(_, translate))),
             ]),
-            html.tbody([], list.map(records, record_row(_, translate))),
           ]),
+          load_more.control(
+            loading,
+            has_more,
+            list.length(records),
+            LoadMore,
+            translate,
+          ),
         ])
+      }
     },
   ])
 }

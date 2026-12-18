@@ -11,6 +11,7 @@ import cache
 import cache/bucket.{type BucketKey, type BucketStatus}
 import clarinet_frontend/i18n
 import components/forms/base
+import components/load_more
 import gleam/dict
 import gleam/int
 import gleam/javascript/promise
@@ -601,44 +602,25 @@ fn worklist_group_body(
           html.div([attribute.class("worklist-empty")], [
             html.text(shared.translate(i18n.HomeWorklistEmpty)),
           ])
-        _ ->
+        _ -> {
+          let loading = case status {
+            bucket.LoadingMore(_) -> True
+            _ -> False
+          }
           element.fragment([
             html.div(
               [attribute.class("worklist-items")],
               list.map(items, worklist_item),
             ),
-            load_more_control(status, key, shared),
+            load_more.control(
+              loading,
+              cache.bucket_has_more(shared.cache, key),
+              list.length(items),
+              LoadMoreClicked(key),
+              shared.translate,
+            ),
           ])
-      }
-  }
-}
-
-/// "Load more" affordance under a non-empty worklist group: a spinner while
-/// the next page is in flight, a button while more records remain, nothing
-/// once the bucket is fully loaded. Replaces the old "Show all" link to the
-/// now admin-only Records list.
-fn load_more_control(
-  status: BucketStatus,
-  key: BucketKey,
-  shared: Shared,
-) -> Element(Msg) {
-  case status {
-    bucket.LoadingMore(_) ->
-      html.p([attribute.class("loading-indicator")], [
-        html.text(shared.translate(i18n.LblLoading)),
-      ])
-    _ ->
-      case cache.bucket_has_more(shared.cache, key) {
-        True ->
-          html.button(
-            [
-              attribute.type_("button"),
-              attribute.class("btn worklist-load-more"),
-              event.on_click(LoadMoreClicked(key)),
-            ],
-            [html.text(shared.translate(i18n.HomeLoadMore))],
-          )
-        False -> element.none()
+        }
       }
   }
 }
