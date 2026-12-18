@@ -247,6 +247,10 @@ case status {
 
 The same pattern is used by `pages/admin.gleam` and `pages/records/list.gleam`.
 
+- Render `components/load_more.control` under every bucket-backed list — sentinel + button → `shared.FetchMoreBucket(key)`; never hand-roll a button → D35.
+- On a first-page refetch, keep the loaded depth and carry `include_total` → D36.
+- Read counters through `cache.bucket_total` → D34.
+
 ## 6. Error Handling Idiom
 
 Canonical helper — copy-paste into each page that hits the API:
