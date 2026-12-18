@@ -52,6 +52,7 @@ import shared.{type OutMsg}
 import sse
 import store.{type Model, type Msg}
 import utils/client_settings
+import utils/load_more_sentinel
 import utils/logger
 import utils/permissions
 import utils/storage as app_storage
@@ -83,10 +84,11 @@ fn init(_flags) -> #(Model, Effect(Msg)) {
 
   let model_with_route = store.set_route(model, initial_route)
 
-  // Register formosh web component
+  // Register web components
   let register_formosh_effect =
     effect.from(fn(_dispatch) {
       let _ = formosh_component.register()
+      let _ = load_more_sentinel.register()
       Nil
     })
 
