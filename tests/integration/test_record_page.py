@@ -21,7 +21,7 @@ from tests.utils.factories import (
     make_user,
     seed_record,
 )
-from tests.utils.urls import RECORDS_FIND_RANDOM
+from tests.utils.urls import RECORDS_FIND, RECORDS_FIND_RANDOM
 
 
 @pytest_asyncio.fixture
@@ -121,6 +121,117 @@ class TestFindPageBasic:
             cursor = result.next_cursor
         assert len(all_ids) == 8
         assert len(set(all_ids)) == 8
+
+
+class TestFindPageTotal:
+    @pytest.mark.asyncio
+    async def test_total_counts_the_full_set_on_the_first_page(self, page_env):
+        result = await page_env["repo"].find_page(
+            page_env["criteria"], cursor=None, limit=3, include_total=True
+        )
+        assert len(result.records) == 3
+        assert result.next_cursor is not None
+        assert result.total == 8
+
+    @pytest.mark.asyncio
+    async def test_total_is_independent_of_the_cursor(self, page_env):
+        first = await page_env["repo"].find_page(
+            page_env["criteria"], cursor=None, limit=3, include_total=True
+        )
+        assert first.next_cursor is not None
+        second = await page_env["repo"].find_page(
+            page_env["criteria"], cursor=first.next_cursor, limit=3, include_total=True
+        )
+        assert second.total == 8
+
+    @pytest.mark.asyncio
+    async def test_total_is_none_unless_requested(self, page_env):
+        result = await page_env["repo"].find_page(page_env["criteria"], cursor=None, limit=3)
+        assert result.total is None
+
+    @pytest.mark.asyncio
+    async def test_total_follows_the_callers_scope(
+        self, test_session, test_user, test_patient, test_study
+    ):
+        rt = RecordType(
+            name="upu-study-rt-total",
+            unique_by=frozenset({"user"}),
+            level=DicomQueryLevel.STUDY,
+        )
+        test_session.add(rt)
+        await test_session.commit()
+
+        finished = await seed_record(
+            test_session,
+            patient_id=test_patient.id,
+            study_uid=test_study.study_uid,
+            series_uid=None,
+            rt_name=rt.name,
+            user_id=test_user.id,
+            status=RecordStatus.finished,
+        )
+        unassigned_dup = await seed_record(
+            test_session,
+            patient_id=test_patient.id,
+            study_uid=test_study.study_uid,
+            series_uid=None,
+            rt_name=rt.name,
+            user_id=None,
+            status=RecordStatus.pending,
+        )
+
+        repo = RecordRepository(test_session)
+        criteria = RecordSearchCriteria(
+            user_id=test_user.id,
+            include_unassigned=True,
+            exclude_unique_violations=True,
+        )
+        paged_ids: list[int] = []
+        cursor = None
+        total = None
+        for _ in range(10):
+            result = await repo.find_page(criteria, cursor=cursor, limit=1, include_total=True)
+            total = result.total
+            paged_ids.extend(record.id for record in result.records)
+            if result.next_cursor is None:
+                break
+            cursor = result.next_cursor
+
+        assert total == len(paged_ids)
+        assert finished.id in paged_ids
+        assert unassigned_dup.id not in paged_ids
+
+    @pytest.mark.asyncio
+    async def test_endpoint_returns_total_when_requested(self, client, page_env):
+        resp = await client.post(
+            RECORDS_FIND,
+            json={"patient_id": "PAGE_PAT", "limit": 3, "include_total": True},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["items"]) == 3
+        assert data["total"] == 8
+
+    @pytest.mark.asyncio
+    async def test_endpoint_omits_total_by_default(self, client, page_env):
+        resp = await client.post(
+            RECORDS_FIND,
+            json={"patient_id": "PAGE_PAT", "limit": 3},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] is None
+
+    @pytest.mark.asyncio
+    async def test_endpoint_total_is_scoped_by_the_filters(self, client, page_env):
+        resp = await client.post(
+            RECORDS_FIND,
+            json={"patient_id": "NONEXISTENT", "include_total": True},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["items"] == []
+        assert data["total"] == 0
 
 
 class TestFindPageSortOrders:

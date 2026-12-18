@@ -87,6 +87,7 @@ class RecordPageResult:
 
     records: Sequence[Record]
     next_cursor: str | None
+    total: int | None = None
 
 
 @dataclass
@@ -1606,12 +1607,18 @@ class RecordRepository(BaseRepository[Record]):
         cursor: str | None,
         limit: int,
         sort: SortOrder = "changed_at_desc",
+        include_total: bool = False,
     ) -> RecordPageResult:
         """Find records with keyset cursor pagination."""
         if criteria.random_one:
             raise ValidationError("random_one is incompatible with cursor pagination")
 
         statement = await self._build_criteria_query(criteria)
+        total: int | None = None
+        if include_total:
+            count_statement = select(func.count()).select_from(statement.order_by(None).subquery())
+            total = await self.session.scalar(count_statement) or 0
+
         sort_spec = _SORT_SPECS[sort]
 
         # Optional joins for alias sorts (Series/Study may not be filtered elsewhere)
@@ -1713,7 +1720,7 @@ class RecordRepository(BaseRepository[Record]):
         else:
             next_cursor = None
 
-        return RecordPageResult(records=records, next_cursor=next_cursor)
+        return RecordPageResult(records=records, next_cursor=next_cursor, total=total)
 
     async def get_status_counts(self) -> dict[str, int]:
         """Get record counts grouped by status.

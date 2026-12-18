@@ -480,6 +480,7 @@ class RecordSearchQuery(RecordSearchFilter):
     cursor: str | None = None
     limit: int = Field(default=100, ge=1, le=1000)
     sort: SortOrder = "changed_at_desc"
+    include_total: bool = False
 
 
 class RecordPage(SQLModel):
@@ -491,6 +492,7 @@ class RecordPage(SQLModel):
     next_cursor: str | None = None
     limit: int
     sort: SortOrder = "changed_at_desc"
+    total: int | None = None
 
 
 class RecordFilterOptions(SQLModel):

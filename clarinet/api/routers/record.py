@@ -1332,19 +1332,21 @@ async def find_records(
 ) -> RecordPage:
     """Search records with cursor-based pagination."""
     criteria = _build_record_search_criteria(
-        query, user, extra_excludes={"cursor", "limit", "sort"}
+        query, user, extra_excludes={"cursor", "limit", "sort", "include_total"}
     )
     result = await repo.find_page(
         criteria,
         cursor=query.cursor,
         limit=query.limit,
         sort=query.sort,
+        include_total=query.include_total,
     )
     return RecordPage(
         items=await mask_records(result.records, user, repo),
         next_cursor=result.next_cursor,
         limit=query.limit,
         sort=query.sort,
+        total=result.total,
     )
 
 
