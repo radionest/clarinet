@@ -1,9 +1,11 @@
 import api/models
+import api/record_page
 import api/sse_events
 import api/types
 import cache
 import cache/bucket
 import gleam/dict
+import gleam/list
 import gleam/option.{None, Some}
 import gleeunit/should
 
@@ -48,9 +50,16 @@ fn with_bucket(
   key: bucket.BucketKey,
   status: bucket.BucketStatus,
   items: List(models.Record),
+  total: option.Option(Int),
 ) -> cache.Model {
   let b =
-    bucket.Bucket(key: key, status: status, items: items, next_cursor: None)
+    bucket.Bucket(
+      key: key,
+      status: status,
+      items: items,
+      next_cursor: None,
+      total: total,
+    )
   cache.Model(
     ..model,
     record_buckets: dict.insert(
@@ -77,7 +86,7 @@ pub fn record_deleted_removes_from_cache_and_buckets_test() {
   let model =
     cache.init()
     |> cache.put_record(rec)
-    |> with_bucket(key, bucket.Live(0), [rec])
+    |> with_bucket(key, bucket.Live(0), [rec], None)
 
   let #(new_model, _eff, _out) =
     cache.update(model, entity("record", sse_events.Deleted, "42"))
@@ -91,8 +100,8 @@ pub fn record_update_marks_only_live_buckets_stale_test() {
   let failed_key = bucket.Records(bucket.query_with_patient("PF"))
   let model =
     cache.init()
-    |> with_bucket(live_key, bucket.Live(0), [])
-    |> with_bucket(failed_key, bucket.Failed("boom"), [])
+    |> with_bucket(live_key, bucket.Live(0), [], None)
+    |> with_bucket(failed_key, bucket.Failed("boom"), [], None)
 
   let #(new_model, _eff, _out) =
     cache.update(model, entity("record", sse_events.Updated, "999"))
@@ -111,4 +120,67 @@ pub fn record_refetched_error_drops_record_test() {
       cache.SseRecordRefetched("7", Error(types.AuthError("gone"))),
     )
   dict.has_key(new_model.records, "7") |> should.equal(False)
+}
+
+pub fn fetch_more_is_ignored_while_a_page_is_in_flight_test() {
+  let key = bucket.Records(bucket.default_query())
+  let items = [make_record(1), make_record(2)]
+  let b =
+    bucket.Bucket(
+      key: key,
+      status: bucket.LoadingMore(7),
+      items: items,
+      next_cursor: Some("c"),
+      total: None,
+    )
+  let model = cache.init()
+  let model =
+    cache.Model(
+      ..model,
+      record_buckets: dict.insert(
+        model.record_buckets,
+        bucket.key_to_topic(key),
+        b,
+      ),
+    )
+
+  let #(new_model, _eff, _out) = cache.update(model, cache.FetchMoreMsg(key))
+
+  cache.bucket_status(new_model, key) |> should.equal(bucket.LoadingMore(7))
+  cache.bucket_items(new_model, key) |> should.equal(items)
+}
+
+pub fn bucket_total_follows_the_first_page_test() {
+  let key = bucket.Records(bucket.default_query())
+  let first_items = [make_record(1), make_record(2), make_record(3)]
+  let #(loaded_model, _eff, _out) =
+    cache.update(
+      cache.init(),
+      cache.BucketLoaded(
+        key,
+        Ok(record_page.RecordPage(
+          items: first_items,
+          next_cursor: Some("c"),
+          total: Some(250),
+        )),
+      ),
+    )
+
+  cache.bucket_total(loaded_model, key) |> should.equal(Some(250))
+
+  let #(more_model, _eff, _out) =
+    cache.update(
+      loaded_model,
+      cache.BucketMoreLoaded(
+        key,
+        Ok(record_page.RecordPage(
+          items: [make_record(4), make_record(5), make_record(6)],
+          next_cursor: None,
+          total: None,
+        )),
+      ),
+    )
+
+  cache.bucket_items(more_model, key) |> list.length() |> should.equal(6)
+  cache.bucket_total(more_model, key) |> should.equal(Some(250))
 }

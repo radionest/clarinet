@@ -22,6 +22,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import lustre/effect.{type Effect}
 import plinth/javascript/global
+import utils/list_paging
 import utils/time
 
 // --- Model ---
@@ -318,20 +319,26 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
         True -> #(model, effect.none(), [])
         False -> {
           // Preserve existing items for stale-while-revalidate
-          let b = case dict.get(model.record_buckets, topic) {
-            Ok(existing) -> bucket.Bucket(..existing, status: bucket.Loading)
-            Error(_) ->
+          let #(b, limit) = case dict.get(model.record_buckets, topic) {
+            Ok(existing) -> #(
+              bucket.Bucket(..existing, status: bucket.Loading),
+              list_paging.refresh_limit(list.length(existing.items)),
+            )
+            Error(_) -> #(
               bucket.Bucket(
                 key: key,
                 status: bucket.Loading,
                 items: [],
                 next_cursor: None,
-              )
+                total: None,
+              ),
+              list_paging.page_size,
+            )
           }
           let new_buckets = bucket_lru.insert_bounded(model.record_buckets, topic, b)
           #(
             Model(..model, record_buckets: new_buckets),
-            fetch_bucket_effect(key, None),
+            fetch_bucket_effect(key, None, limit),
             [],
           )
         }
@@ -342,8 +349,9 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
       let topic = bucket.key_to_topic(key)
       case dict.get(model.record_buckets, topic) {
         Ok(b) ->
-          case b.next_cursor {
-            Some(_cursor) -> {
+          case bucket.can_request_more(b) {
+            False -> #(model, effect.none(), [])
+            True -> {
               let updated =
                 bucket.Bucket(..b, status: bucket.LoadingMore(now_ms()))
               // Key already exists (FetchMoreMsg fires from an Ok bucket),
@@ -356,7 +364,6 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                 [],
               )
             }
-            None -> #(model, effect.none(), [])
           }
         Error(_) -> #(model, effect.none(), [])
       }
@@ -370,6 +377,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
           status: bucket.Live(now_ms()),
           items: page.items,
           next_cursor: page.next_cursor,
+          total: page.total,
         )
       let new_buckets = bucket_lru.insert_bounded(model.record_buckets, topic, b)
       // Also upsert items into secondary records dict
@@ -393,6 +401,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
             status: bucket.Failed(api_error_msg(err)),
             items: [],
             next_cursor: None,
+            total: None,
           )
       }
       let new_buckets = bucket_lru.insert_bounded(model.record_buckets, topic, b)
@@ -413,6 +422,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
               status: bucket.Live(now_ms()),
               items: list.flatten([b.items, page.items]),
               next_cursor: page.next_cursor,
+              total: b.total,
             )
           // Existing key — plain insert keeps the dict size unchanged.
           let new_buckets =
@@ -534,7 +544,11 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                 True -> #(buckets_acc, effs_acc)
                 // Silent refetch (no Loading status) — stale-while-revalidate.
                 False -> #(dict.insert(buckets_acc, topic, b), [
-                  fetch_bucket_effect(b.key, None),
+                  fetch_bucket_effect(
+                    b.key,
+                    None,
+                    list_paging.refresh_limit(list.length(b.items)),
+                  ),
                   ..effs_acc
                 ])
               }
@@ -602,6 +616,14 @@ pub fn bucket_has_more(model: Model, key: BucketKey) -> Bool {
   case dict.get(model.record_buckets, topic) {
     Ok(b) -> option.is_some(b.next_cursor)
     Error(_) -> False
+  }
+}
+
+pub fn bucket_total(model: Model, key: BucketKey) -> Option(Int) {
+  let topic = bucket.key_to_topic(key)
+  case dict.get(model.record_buckets, topic) {
+    Ok(b) -> b.total
+    Error(_) -> None
   }
 }
 
@@ -859,10 +881,18 @@ fn append_user_filter(
   }
 }
 
-fn fetch_bucket_effect(key: BucketKey, cursor: Option(String)) -> Effect(Msg) {
+fn fetch_bucket_effect(
+  key: BucketKey,
+  cursor: Option(String),
+  limit: Int,
+) -> Effect(Msg) {
   let filter = bucket_key_to_filter(key)
+  let filter = case cursor {
+    None -> list.append(filter, [#("include_total", json.bool(True))])
+    Some(_) -> filter
+  }
   use dispatch <- effect.from
-  records.find_records(filter, cursor, 100)
+  records.find_records(filter, cursor, limit)
   |> promise.tap(fn(result) { dispatch(BucketLoaded(key, result)) })
   Nil
 }
@@ -873,7 +903,7 @@ fn fetch_bucket_more_effect(
 ) -> Effect(Msg) {
   let filter = bucket_key_to_filter(key)
   use dispatch <- effect.from
-  records.find_records(filter, cursor, 100)
+  records.find_records(filter, cursor, list_paging.page_size)
   |> promise.tap(fn(result) { dispatch(BucketMoreLoaded(key, result)) })
   Nil
 }

@@ -374,6 +374,7 @@ fn with_bucket(
       status: bucket.Live(0),
       items: items,
       next_cursor: None,
+      total: None,
     )
   cache.Model(
     ..c,
