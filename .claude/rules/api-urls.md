@@ -50,7 +50,7 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | URL | Method | Status | Description |
 |---|---|---|---|
 | `/api/records` | POST | 201 | Create record. Auth: admin, or a holder of the record type's role (`role_name = NULL` → admin-only); response masked per record masking policy. **403**: caller lacks the type's role, or a non-admin caller set `clarinet_storage_path` (admin-only per-record storage-root override). **409**: `RECORD_LIMIT_REACHED`, `UNIQUE_PER_USER`, `PARENT_REQUIRED` (record_type with `parent_required=True` and no `parent_record_id` in payload). `user_id` is inherited from the parent only when RecordType has `inherit_user_from_parent=True` |
-| `/api/records/find` | POST | 200 | Search records (cursor pagination, returns RecordPage) |
+| `/api/records/find` | POST | 200 | Search records (cursor pagination, returns RecordPage); opt-in `include_total` → exact `total` |
 | `/api/records/find/random` | POST | 200 | Find random record matching filters (RecordRead or null) |
 | `/api/records/available_types` | GET | 200 | Available record types for user |
 | `/api/records/claim-next?record_type_name=` | POST | 200 | Claim a random unassigned `pending` record of the given type from the pool (role-scoped, `unique_by`-aware): assigns it to the caller + sets `inwork`. **404** when no claimable record of that type. **409**: `unique_by` violated. Powers the dashboard "take a task" button |
@@ -150,7 +150,7 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | `/api/pipelines/{name}/definition` | GET | 200 | Pipeline definition |
 | `/api/pipelines/sync` | POST | 200 | Sync definitions (AdminUserDep — writes to the DB; **401** unauthenticated) |
 | `/api/pipelines/runs` | POST | 201 | Create task run audit row (AdminUserDep; AuditMiddleware service token resolves to admin). Idempotent on duplicate id; `''` patient/study/series ids normalized to NULL |
-| `/api/pipelines/runs` | GET | 200 | List runs, filters: `status`, `task_name`, `record_id`, `patient_id`, `since` (started_at lower bound) + pagination (AdminUserDep); `''` patient_id filter treated as absent |
+| `/api/pipelines/runs` | GET | 200 | List runs, filters: `status`, `task_name`, `record_id`, `patient_id`, `since` (started_at lower bound) + pagination (AdminUserDep); ordered `started_at DESC, id DESC`; `''` patient_id filter treated as absent |
 | `/api/pipelines/runs/{task_id}` | GET | 200 | Get single run (AdminUserDep) |
 | `/api/pipelines/runs/{task_id}` | PATCH | 200 | Record terminal status (AdminUserDep); late `retrying` after a terminal status is ignored |
 | `/api/pipelines/fingerprint` | GET | 200 | Version fingerprint (clarinet version + plan/ hash); no auth, worker-facing — workers compare against their own to detect stale code |
