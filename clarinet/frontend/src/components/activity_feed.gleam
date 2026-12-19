@@ -10,12 +10,14 @@ import api/models.{type PipelineRun, type RecordEvent}
 import api/types.{type ApiError, AuthError}
 import clarinet_frontend/i18n.{type Key}
 import components/forms/base
+import components/load_more
 import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/javascript/promise.{type Promise}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 import lustre/attribute
 import lustre/effect.{type Effect}
@@ -26,6 +28,7 @@ import lustre/event
 import plinth/javascript/global
 import router
 import utils/datetime
+import utils/list_paging
 import utils/load_status.{type LoadStatus}
 
 // Throttle window for SSE-driven silent refetches of the active tab: a burst of
@@ -85,8 +88,12 @@ pub type Model {
     filters: Filters,
     events: List(RecordEvent),
     events_status: LoadStatus,
+    events_has_more: Bool,
+    events_loading_more: Bool,
     runs: List(PipelineRun),
     runs_status: LoadStatus,
+    runs_has_more: Bool,
+    runs_loading_more: Bool,
     // Monotonic load tokens — a fetch result is applied only when its token
     // still matches, so a slow stale response can't clobber a fresher one
     // (rapid filter changes / typing fire overlapping requests).
@@ -108,8 +115,16 @@ pub type Model {
 
 pub type Msg {
   TabSelected(ActivityTab)
-  EventsLoaded(gen: Int, result: Result(List(RecordEvent), ApiError))
-  RunsLoaded(gen: Int, result: Result(List(PipelineRun), ApiError))
+  EventsLoaded(gen: Int, result: Result(#(List(RecordEvent), Bool), ApiError))
+  RunsLoaded(gen: Int, result: Result(#(List(PipelineRun), Bool), ApiError))
+  LoadMore(ActivityTab)
+  MoreLoaded(
+    ActivityTab,
+    gen: Int,
+    result: Result(List(RecordEvent), ApiError),
+  )
+  // A separate constructor keeps run rows statically distinct from events.
+  MoreRunsLoaded(gen: Int, result: Result(List(PipelineRun), ApiError))
   Retry(ActivityTab)
   // Global-feed filters
   EventKindSelected(String)
@@ -148,8 +163,12 @@ pub fn init(source: Source) -> #(Model, Effect(Msg), List(OutMsg)) {
       filters: filters,
       events: [],
       events_status: load_status.Loading,
+      events_has_more: False,
+      events_loading_more: False,
       runs: [],
       runs_status: load_status.Loading,
+      runs_has_more: False,
+      runs_loading_more: False,
       events_gen: 1,
       runs_gen: 1,
       refresh_timer: None,
@@ -160,8 +179,8 @@ pub fn init(source: Source) -> #(Model, Effect(Msg), List(OutMsg)) {
   #(
     model,
     effect.batch([
-      load_events(source, filters, 1),
-      load_runs(source, filters, 1),
+      load_events(source, filters, 1, 0),
+      load_runs(source, filters, 1, 0),
     ]),
     [],
   )
@@ -220,19 +239,63 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
         True -> apply_runs(model, result)
       }
 
+    LoadMore(EventsTab) ->
+      case model.events_loading_more {
+        True -> #(model, effect.none(), [])
+        False -> #(
+          Model(..model, events_loading_more: True),
+          load_more_events(model, model.events_gen),
+          [],
+        )
+      }
+
+    LoadMore(RunsTab) ->
+      case model.runs_loading_more {
+        True -> #(model, effect.none(), [])
+        False -> #(
+          Model(..model, runs_loading_more: True),
+          load_more_runs(model, model.runs_gen),
+          [],
+        )
+      }
+
+    MoreLoaded(EventsTab, gen, result) ->
+      case gen == model.events_gen {
+        False -> #(model, effect.none(), [])
+        True -> apply_more_events(model, result)
+      }
+
+    MoreLoaded(RunsTab, _, _) -> #(model, effect.none(), [])
+
+    MoreRunsLoaded(gen, result) ->
+      case gen == model.runs_gen {
+        False -> #(model, effect.none(), [])
+        True -> apply_more_runs(model, result)
+      }
+
     Retry(EventsTab) -> {
       let gen = model.events_gen + 1
       #(
-        Model(..model, events_status: load_status.Loading, events_gen: gen),
-        load_events(model.source, model.filters, gen),
+        Model(
+          ..model,
+          events_status: load_status.Loading,
+          events_gen: gen,
+          events_loading_more: False,
+        ),
+        load_events(model.source, model.filters, gen, list.length(model.events)),
         [],
       )
     }
     Retry(RunsTab) -> {
       let gen = model.runs_gen + 1
       #(
-        Model(..model, runs_status: load_status.Loading, runs_gen: gen),
-        load_runs(model.source, model.filters, gen),
+        Model(
+          ..model,
+          runs_status: load_status.Loading,
+          runs_gen: gen,
+          runs_loading_more: False,
+        ),
+        load_runs(model.source, model.filters, gen, list.length(model.runs)),
         [],
       )
     }
@@ -294,9 +357,10 @@ fn reload_events(
       filters: filters,
       events_status: load_status.Loading,
       events_gen: gen,
+      events_loading_more: False,
       new_event_ids: set.new(),
     )
-  #(model, load_events(model.source, filters, gen), [])
+  #(model, load_events(model.source, filters, gen, list.length(model.events)), [])
 }
 
 /// Apply new filters and refetch the runs tab; the events tab is untouched.
@@ -311,9 +375,10 @@ fn reload_runs(
       filters: filters,
       runs_status: load_status.Loading,
       runs_gen: gen,
+      runs_loading_more: False,
       new_run_ids: set.new(),
     )
-  #(model, load_runs(model.source, filters, gen), [])
+  #(model, load_runs(model.source, filters, gen, list.length(model.runs)), [])
 }
 
 /// Only a session-killing 401 escalates to the host; everything else is shown
@@ -333,23 +398,37 @@ fn auth_out(err: ApiError) -> List(OutMsg) {
 /// leaves the current rows untouched — only a 401 ever escalates.
 fn apply_events(
   model: Model,
-  result: Result(List(RecordEvent), ApiError),
+  result: Result(#(List(RecordEvent), Bool), ApiError),
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   let silent = model.events_status == load_status.Loaded
   case result, silent {
-    Ok(events), True -> {
+    Ok(#(events, has_more)), True -> {
       let added = added_ids(model.events, events, fn(e) { e.id })
       case set.is_empty(added) {
-        True -> #(Model(..model, events: events), effect.none(), [])
+        True -> #(
+          Model(..model, events: events, events_has_more: has_more),
+          effect.none(),
+          [],
+        )
         False -> #(
-          Model(..model, events: events, new_event_ids: added),
+          Model(
+            ..model,
+            events: events,
+            events_has_more: has_more,
+            new_event_ids: added,
+          ),
           arm_highlight(model.highlight_timer),
           [],
         )
       }
     }
-    Ok(events), False -> #(
-      Model(..model, events: events, events_status: load_status.Loaded),
+    Ok(#(events, has_more)), False -> #(
+      Model(
+        ..model,
+        events: events,
+        events_status: load_status.Loaded,
+        events_has_more: has_more,
+      ),
       effect.none(),
       [],
     )
@@ -365,23 +444,37 @@ fn apply_events(
 /// Runs counterpart of `apply_events`.
 fn apply_runs(
   model: Model,
-  result: Result(List(PipelineRun), ApiError),
+  result: Result(#(List(PipelineRun), Bool), ApiError),
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   let silent = model.runs_status == load_status.Loaded
   case result, silent {
-    Ok(runs), True -> {
+    Ok(#(runs, has_more)), True -> {
       let added = added_ids(model.runs, runs, fn(r) { r.id })
       case set.is_empty(added) {
-        True -> #(Model(..model, runs: runs), effect.none(), [])
+        True -> #(
+          Model(..model, runs: runs, runs_has_more: has_more),
+          effect.none(),
+          [],
+        )
         False -> #(
-          Model(..model, runs: runs, new_run_ids: added),
+          Model(
+            ..model,
+            runs: runs,
+            runs_has_more: has_more,
+            new_run_ids: added,
+          ),
           arm_highlight(model.highlight_timer),
           [],
         )
       }
     }
-    Ok(runs), False -> #(
-      Model(..model, runs: runs, runs_status: load_status.Loaded),
+    Ok(#(runs, has_more)), False -> #(
+      Model(
+        ..model,
+        runs: runs,
+        runs_status: load_status.Loaded,
+        runs_has_more: has_more,
+      ),
       effect.none(),
       [],
     )
@@ -391,6 +484,58 @@ fn apply_runs(
         ..model,
         runs_status: load_status.Failed("Failed to load pipeline runs"),
       ),
+      effect.none(),
+      auth_out(err),
+    )
+  }
+}
+
+fn apply_more_events(
+  model: Model,
+  result: Result(List(RecordEvent), ApiError),
+) -> #(Model, Effect(Msg), List(OutMsg)) {
+  case result {
+    Ok(events) -> {
+      let #(page, has_more) = list_paging.split_probe(events, list_paging.page_size)
+      #(
+        Model(
+          ..model,
+          events: list_paging.append_new(model.events, page, fn(event) { event.id }),
+          events_loading_more: False,
+          events_has_more: has_more,
+        ),
+        effect.none(),
+        [],
+      )
+    }
+    Error(err) -> #(
+      Model(..model, events_loading_more: False),
+      effect.none(),
+      auth_out(err),
+    )
+  }
+}
+
+fn apply_more_runs(
+  model: Model,
+  result: Result(List(PipelineRun), ApiError),
+) -> #(Model, Effect(Msg), List(OutMsg)) {
+  case result {
+    Ok(runs) -> {
+      let #(page, has_more) = list_paging.split_probe(runs, list_paging.page_size)
+      #(
+        Model(
+          ..model,
+          runs: list_paging.append_new(model.runs, page, fn(run) { run.id }),
+          runs_loading_more: False,
+          runs_has_more: has_more,
+        ),
+        effect.none(),
+        [],
+      )
+    }
+    Error(err) -> #(
+      Model(..model, runs_loading_more: False),
       effect.none(),
       auth_out(err),
     )
@@ -420,16 +565,16 @@ fn silent_refresh(
     EventsTab -> {
       let gen = model.events_gen + 1
       #(
-        Model(..model, events_gen: gen),
-        load_events(model.source, model.filters, gen),
+        Model(..model, events_gen: gen, events_loading_more: False),
+        load_events(model.source, model.filters, gen, list.length(model.events)),
         [],
       )
     }
     RunsTab -> {
       let gen = model.runs_gen + 1
       #(
-        Model(..model, runs_gen: gen),
-        load_runs(model.source, model.filters, gen),
+        Model(..model, runs_gen: gen, runs_loading_more: False),
+        load_runs(model.source, model.filters, gen, list.length(model.runs)),
         [],
       )
     }
@@ -481,20 +626,43 @@ fn cancel_timer(timer: Option(global.TimerID)) -> Effect(Msg) {
   }
 }
 
-fn load_events(source: Source, filters: Filters, gen: Int) -> Effect(Msg) {
+fn load_events(
+  source: Source,
+  filters: Filters,
+  gen: Int,
+  loaded: Int,
+) -> Effect(Msg) {
+  let limit = list_paging.refresh_limit(loaded)
   use dispatch <- effect.from
-  events_promise(source, filters)
+  events_promise(source, filters, 0, limit + 1)
+  |> promise.map(fn(load_result) {
+    result.map(load_result, list_paging.split_probe(_, limit))
+  })
   |> promise.tap(fn(result) { dispatch(EventsLoaded(gen, result)) })
+  Nil
+}
+
+fn load_more_events(model: Model, gen: Int) -> Effect(Msg) {
+  use dispatch <- effect.from
+  events_promise(
+    model.source,
+    model.filters,
+    list.length(model.events),
+    list_paging.page_size + 1,
+  )
+  |> promise.tap(fn(result) { dispatch(MoreLoaded(EventsTab, gen, result)) })
   Nil
 }
 
 fn events_promise(
   source: Source,
   filters: Filters,
+  skip: Int,
+  limit: Int,
 ) -> Promise(Result(List(RecordEvent), ApiError)) {
   case source {
-    RecordSource(id) -> audit.get_record_events(id)
-    PatientSource(id) -> audit.list_events(Some(id), None, None, None, None)
+    RecordSource(id) -> audit.get_record_events(id, skip, limit)
+    PatientSource(id) -> audit.list_events(Some(id), None, None, None, None, skip, limit)
     GlobalSource ->
       audit.list_events(
         None,
@@ -502,30 +670,57 @@ fn events_promise(
         none_if_empty(filters.event_actor),
         none_if_empty(filters.event_record_type),
         none_if_empty(filters.event_since),
+        skip,
+        limit,
       )
   }
 }
 
-fn load_runs(source: Source, filters: Filters, gen: Int) -> Effect(Msg) {
+fn load_runs(
+  source: Source,
+  filters: Filters,
+  gen: Int,
+  loaded: Int,
+) -> Effect(Msg) {
+  let limit = list_paging.refresh_limit(loaded)
   use dispatch <- effect.from
-  runs_promise(source, filters)
+  runs_promise(source, filters, 0, limit + 1)
+  |> promise.map(fn(load_result) {
+    result.map(load_result, list_paging.split_probe(_, limit))
+  })
   |> promise.tap(fn(result) { dispatch(RunsLoaded(gen, result)) })
+  Nil
+}
+
+fn load_more_runs(model: Model, gen: Int) -> Effect(Msg) {
+  use dispatch <- effect.from
+  runs_promise(
+    model.source,
+    model.filters,
+    list.length(model.runs),
+    list_paging.page_size + 1,
+  )
+  |> promise.tap(fn(result) { dispatch(MoreRunsLoaded(gen, result)) })
   Nil
 }
 
 fn runs_promise(
   source: Source,
   filters: Filters,
+  skip: Int,
+  limit: Int,
 ) -> Promise(Result(List(PipelineRun), ApiError)) {
   case source {
-    RecordSource(id) -> audit.get_record_runs(id)
-    PatientSource(id) -> audit.list_runs(Some(id), None, None, None)
+    RecordSource(id) -> audit.get_record_runs(id, skip, limit)
+    PatientSource(id) -> audit.list_runs(Some(id), None, None, None, skip, limit)
     GlobalSource ->
       audit.list_runs(
         None,
         none_if_empty(filters.run_status),
         none_if_empty(filters.run_task_name),
         none_if_empty(filters.run_since),
+        skip,
+        limit,
       )
   }
 }
@@ -556,14 +751,36 @@ pub fn view(
         load_status.render(
           model.events_status,
           fn() { loading_view(t) },
-          fn() { events_table(model.events, model.source, model.new_event_ids, t) },
+          fn() {
+            element.fragment([
+              events_table(model.events, model.source, model.new_event_ids, t),
+              load_more.control(
+                model.events_loading_more,
+                model.events_has_more,
+                list.length(model.events),
+                LoadMore(EventsTab),
+                t,
+              ),
+            ])
+          },
           fn(m) { error_view(m, Retry(EventsTab), t) },
         )
       RunsTab ->
         load_status.render(
           model.runs_status,
           fn() { loading_view(t) },
-          fn() { runs_table(model.runs, model.source, model.new_run_ids, t) },
+          fn() {
+            element.fragment([
+              runs_table(model.runs, model.source, model.new_run_ids, t),
+              load_more.control(
+                model.runs_loading_more,
+                model.runs_has_more,
+                list.length(model.runs),
+                LoadMore(RunsTab),
+                t,
+              ),
+            ])
+          },
           fn(m) { error_view(m, Retry(RunsTab), t) },
         )
     },
