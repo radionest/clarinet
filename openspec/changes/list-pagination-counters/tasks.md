@@ -43,9 +43,9 @@ D34–D37 register entries are uncommitted: commit them first as
 
 ## 6. Backend — total order for pipeline runs (D37)
 
-- [ ] 6.1 Write the failing test in `tests/integration/test_pipeline_audit_endpoints.py`: `TestPipelineRunEndpoints.test_list_orders_ties_by_id_and_pages_without_repeats` — through `POST tests.utils.urls.PIPELINE_RUNS` create three runs with the same `started_at` and ids `"b-run"`, `"c-run"`, `"a-run"` in that order (reuse the class's existing create helper); `GET PIPELINE_RUNS` with `limit=1` and `skip=0`, `1`, `2` → ids `["c-run", "b-run", "a-run"]`. Verify: `timeout 300 uv run pytest tests/integration/test_pipeline_audit_endpoints.py -q > /tmp/test-records-list-pagination-p6.txt 2>&1` — the new test FAILS (rows come back in insertion order), 17 pass
-- [ ] 6.2 Implement: `clarinet/repositories/pipeline_task_run_repository.py:84` and `:98` — `.order_by(col(PipelineTaskRun.started_at).desc(), col(PipelineTaskRun.id).desc())`
-- [ ] 6.3 Verify: the 6.1 command — 18 passed; `timeout 300 make check > /tmp/check-records-list-pagination-p6.txt 2>&1`. Commit `fix(pipeline): total order for run lists`
+- [x] 6.1 Write the failing test in `tests/integration/test_pipeline_audit_endpoints.py`: `TestPipelineRunEndpoints.test_list_orders_ties_by_id_and_pages_without_repeats` — through `POST tests.utils.urls.PIPELINE_RUNS` create three runs with the same `started_at` and ids `"b-run"`, `"c-run"`, `"a-run"` in that order (reuse the class's existing create helper); `GET PIPELINE_RUNS` with `limit=1` and `skip=0`, `1`, `2` → ids `["c-run", "b-run", "a-run"]`. Verify: `timeout 300 uv run pytest tests/integration/test_pipeline_audit_endpoints.py -q > /tmp/test-records-list-pagination-p6.txt 2>&1` — the new test FAILS (rows come back in insertion order), 17 pass
+- [x] 6.2 Implement: `clarinet/repositories/pipeline_task_run_repository.py:84` and `:98` — `.order_by(col(PipelineTaskRun.started_at).desc(), col(PipelineTaskRun.id).desc())`
+- [x] 6.3 Verify: the 6.1 command — 18 passed; `timeout 300 make check > /tmp/check-records-list-pagination-p6.txt 2>&1`. Commit `fix(pipeline): total order for run lists`
 
 ## 7. Activity feed paging and users cap (D37)
 

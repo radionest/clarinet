@@ -81,7 +81,7 @@ class PipelineTaskRunRepository(BaseRepository[PipelineTaskRun]):
         if criteria.since is not None:
             stmt = stmt.where(col(PipelineTaskRun.started_at) >= criteria.since)
         stmt = (
-            stmt.order_by(col(PipelineTaskRun.started_at).desc())
+            stmt.order_by(col(PipelineTaskRun.started_at).desc(), col(PipelineTaskRun.id).desc())
             .offset(criteria.skip)
             .limit(criteria.limit)
         )
@@ -95,7 +95,7 @@ class PipelineTaskRunRepository(BaseRepository[PipelineTaskRun]):
         stmt = (
             select(PipelineTaskRun)
             .where(PipelineTaskRun.record_id == record_id)
-            .order_by(col(PipelineTaskRun.started_at).desc())
+            .order_by(col(PipelineTaskRun.started_at).desc(), col(PipelineTaskRun.id).desc())
             .offset(skip)
             .limit(limit)
         )

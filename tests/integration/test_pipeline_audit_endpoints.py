@@ -17,13 +17,14 @@ async def _seed_run(
     task_id: str | None = None,
     task_name: str = "test_task",
     record_id: int | None = None,
+    started_at: str | None = None,
 ) -> str:
     tid = task_id or str(uuid.uuid4())
     payload: dict = {
         "id": tid,
         "task_name": task_name,
         "queue": "clarinet.default",
-        "started_at": datetime.now(UTC).isoformat(),
+        "started_at": started_at or datetime.now(UTC).isoformat(),
     }
     if record_id is not None:
         payload["record_id"] = record_id
@@ -167,6 +168,20 @@ class TestPipelineRunEndpoints:
         ids = {r["id"] for r in resp.json()}
         assert running in ids
         assert done not in ids
+
+    @pytest.mark.asyncio
+    async def test_list_orders_ties_by_id_and_pages_without_repeats(self, client: AsyncClient):
+        started_at = datetime.now(UTC).isoformat()
+        for task_id in ["b-run", "c-run", "a-run"]:
+            await _seed_run(client, task_id=task_id, started_at=started_at)
+
+        ids: list[str] = []
+        for skip in range(3):
+            resp = await client.get(PIPELINE_RUNS, params={"limit": 1, "skip": skip})
+            assert resp.status_code == 200, resp.text
+            ids.extend(run["id"] for run in resp.json())
+
+        assert ids == ["c-run", "b-run", "a-run"]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("record_id", [0, -1, 2147483648])
