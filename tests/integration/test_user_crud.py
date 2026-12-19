@@ -151,6 +151,16 @@ async def test_list_all_users(test_session, test_user, admin_user):
 
 
 @pytest.mark.asyncio
+async def test_list_all_users_accepts_the_cap_limit(client: AsyncClient):
+    baseline = await client.get("/api/user/")
+    assert baseline.status_code == 200, baseline.text
+
+    capped = await client.get("/api/user/?limit=1000")
+    assert capped.status_code == 200, capped.text
+    assert len(capped.json()) == len(baseline.json())
+
+
+@pytest.mark.asyncio
 async def test_filter_active_users(test_session):
     """Test filtering active users."""
     # Create active and inactive users
