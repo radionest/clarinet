@@ -134,7 +134,6 @@ fn report_row(report: ReportTemplate) -> Element(Msg) {
     html.td([attribute.class("text-muted")], [html.text(report.description)]),
     html.td([attribute.class("report-actions")], [
       download_link(report.name, "csv", "CSV"),
-      html.text(" "),
       download_link(report.name, "xlsx", "XLSX"),
     ]),
   ])
