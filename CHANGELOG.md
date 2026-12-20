@@ -4,6 +4,15 @@
 
 ### Added
 
+- **Records lists and the activity feed scroll past the first hundred
+  rows.** Every bucket-backed records list (Records page, admin, patient /
+  study / record-type pages, dashboard worklist) and the Activity tab load
+  the next page as a sentinel element nears the viewport, with a Load more
+  button as the fallback; a first-page refresh keeps the loaded depth.
+- **Dashboard counters show true totals.** `/api/records/find` accepts an
+  opt-in `include_total` flag and returns the exact `total` for the
+  filtered set; the dashboard stat and worklist badges read it instead of
+  counting the loaded rows.
 - **The data forms follow the interface language.** formosh 0.12.0 ships a
   locale switch with a Russian catalogue of every string it renders
   built-in, and both formosh hosts — the record execution form and the
@@ -851,6 +860,11 @@
 
 ### Fixed
 
+- **Pipeline runs lists have a total order.** Run lists order by
+  `started_at DESC, id DESC`, so offset paging no longer repeats or skips
+  runs that share a start time.
+- **The users list is no longer truncated at 100.** The admin users request
+  asks for the API's 1000-row cap.
 - **Fresh installs no longer crash at startup on SQLAlchemy 2.1.** Clarinet
   now depends on `sqlalchemy[asyncio]`. SQLAlchemy 2.1 ships greenlet only
   under that extra and sqlmodel asks for plain SQLAlchemy, so every install

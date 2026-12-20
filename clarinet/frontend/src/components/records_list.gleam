@@ -9,6 +9,7 @@ import cache/bucket.{type BucketStatus}
 import clarinet_frontend/i18n.{type Key}
 import components/entity_link
 import components/forms/base
+import components/load_more
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -43,11 +44,14 @@ pub type Config(msg) {
     show_modality: Bool,
     // Shown when the (loaded) list is empty
     empty_message: String,
+    // Pagination
+    has_more: Bool,
     // Filter-bar callbacks
     on_add_filter: fn(String, String) -> msg,
     on_remove_filter: fn(String) -> msg,
     on_clear_filters: msg,
     on_column_click: fn(String) -> msg,
+    on_load_more: msg,
     // Diverging cells. `user_cell` / `actions_cell` are None when the page has
     // no such column at all (patient detail: rows already link via the id);
     // Some renders both the column and cell.
@@ -81,7 +85,22 @@ pub fn view(
           html.p([attribute.class("text-muted")], [
             html.text(config.empty_message),
           ])
-        _ -> records_table(records, active_filters, shared, config)
+        _ -> {
+          let loading = case status {
+            bucket.LoadingMore(_) -> True
+            _ -> False
+          }
+          element.fragment([
+            records_table(records, active_filters, shared, config),
+            load_more.control(
+              loading,
+              config.has_more,
+              list.length(records),
+              config.on_load_more,
+              shared.translate,
+            ),
+          ])
+        }
       }
   }
   element.fragment([filter_bar(active_filters, shared, config), body])

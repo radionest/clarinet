@@ -8,7 +8,7 @@ import gleam/result
 
 // Get all users
 pub fn get_users() -> Promise(Result(List(User), ApiError)) {
-  http_client.get("/user/")
+  http_client.get("/user/?limit=1000")
   |> promise.map(fn(res) {
     result.try(res, http_client.decode_response(
       _,

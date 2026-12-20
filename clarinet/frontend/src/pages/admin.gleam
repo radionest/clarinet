@@ -73,6 +73,7 @@ pub type Msg {
   RemoveFilter(key: String)
   ClearFilters
   ColumnHeaderClicked(column: String)
+  LoadMore(key: bucket.BucketKey)
 }
 
 const storage_key = "admin.records.filters"
@@ -366,6 +367,8 @@ pub fn update(
         [shared.FetchBucket(bucket_key_for(new_filters))],
       )
     }
+
+    LoadMore(key) -> #(model, effect.none(), [shared.FetchMoreBucket(key)])
   }
 }
 
@@ -711,6 +714,7 @@ fn records_section(model: Model, shared: Shared) -> Element(Msg) {
 /// the Actions column adds drill-in to the record detail. Patient is shown
 /// as three columns (name / id / anon id) via `show_patient_columns`.
 fn records_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
+  let key = bucket_key_for(model.active_filters)
   records_list.Config(
     show_type_filter: True,
     show_patient_filter: True,
@@ -719,10 +723,12 @@ fn records_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
     show_study_series: False,
     show_modality: False,
     empty_message: shared.translate(i18n.AdminNoRecords),
+    has_more: cache.bucket_has_more(shared.cache, key),
     on_add_filter: AddFilter,
     on_remove_filter: RemoveFilter,
     on_clear_filters: ClearFilters,
     on_column_click: ColumnHeaderClicked,
+    on_load_more: LoadMore(key),
     status_cell: fn(record) {
       status_cell(
         model: model,

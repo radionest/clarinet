@@ -120,19 +120,31 @@ pub fn patient_page_records_cell_leads_with_study_date_test() {
       study: Some(make_study(Some("CT Chest"))),
       series: Some(models.Series(..make_series(Some("T2 AX")), records: None)),
     )
-  render_patient_with([record])
+  render_patient_with([record], False)
   |> string.contains("2024-03-01 CT Chest / MR - T2 AX")
   |> should.be_true
 }
 
 /// Regression guard: records without a study (patient-level) keep rendering "-".
 pub fn patient_page_records_cell_without_study_stays_dash_test() {
-  let html = render_patient_with([make_record(7)])
+  let html = render_patient_with([make_record(7)], False)
   // The Study / Series header is sortable: the label is wrapped in a button.
   html |> string.contains(">Study / Series</button></th>") |> should.be_true
   // The study/series cell (the only class="cell-desc" cell in the table)
   // of a study-less record renders just the dash, not a joined summary.
   html |> string.contains("<td class=\"cell-desc\">-</td>") |> should.be_true
+}
+
+pub fn patient_page_renders_load_more_while_pages_remain_test() {
+  render_patient_with([make_record(7)], True)
+  |> string.contains("clarinet-sentinel")
+  |> should.be_true
+}
+
+pub fn patient_page_renders_no_load_more_on_the_last_page_test() {
+  render_patient_with([make_record(7)], False)
+  |> string.contains("clarinet-sentinel")
+  |> should.be_false
 }
 
 // --- Study page ---
@@ -231,19 +243,23 @@ fn render_record_as(record: models.Record, user: models.User) -> String {
 }
 
 fn render_patient() -> String {
-  render_patient_with([make_record(7), make_record(8)])
+  render_patient_with([make_record(7), make_record(8)], False)
 }
 
-fn render_patient_with(items: List(models.Record)) -> String {
+fn render_patient_with(items: List(models.Record), has_more: Bool) -> String {
   let key =
     bucket.Records(records_query.with_patient_scope(
       records_query.from_filters(dict.new()),
       "P001",
     ))
+  let next_cursor = case has_more {
+    True -> Some("c")
+    False -> None
+  }
   let ctx =
     cache.init()
     |> cache.put_patient(make_patient())
-    |> with_bucket(key, items)
+    |> with_bucket(key, items, next_cursor)
     |> make_shared
   let #(model, _eff, _out) = patient_detail.init("P001", ctx)
   patient_detail.view(
@@ -258,7 +274,7 @@ fn render_study(description: Option(String)) -> String {
   let ctx =
     cache.init()
     |> cache.put_study(make_study(description))
-    |> with_bucket(key, [make_record(7), make_record(8)])
+    |> with_bucket(key, [make_record(7), make_record(8)], None)
     |> make_shared
   study_detail.view(
     study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
@@ -367,13 +383,15 @@ fn with_bucket(
   c: cache.Model,
   key: bucket.BucketKey,
   items: List(models.Record),
+  next_cursor: Option(String),
 ) -> cache.Model {
   let b =
     bucket.Bucket(
       key: key,
       status: bucket.Live(0),
       items: items,
-      next_cursor: None,
+      next_cursor: next_cursor,
+      total: None,
     )
   cache.Model(
     ..c,

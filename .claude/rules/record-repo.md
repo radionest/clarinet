@@ -23,7 +23,7 @@ Beyond `BaseRepository`, `RecordRepository` has:
 | `find_by_user(user_id, ...)` | Records for specific user |
 | `find_pending_by_user(user_id)` | Pending/inwork records |
 | `find_by_criteria(criteria)` | Complex search via `RecordSearchCriteria` (legacy, offset pagination) |
-| `find_page(criteria, *, cursor, limit, sort)` | Cursor-based keyset pagination via `RecordSearchCriteria` |
+| `find_page(criteria, *, cursor, limit, sort, include_total=False)` | Cursor-based keyset pagination via `RecordSearchCriteria`; `include_total=True` adds an exact `total` to the result (default off, extra count query) |
 | `find_random(criteria, *, for_update=False)` | Single random record (`ORDER BY random() LIMIT 1`) matching criteria. `for_update=True` adds `FOR UPDATE OF record SKIP LOCKED` (PG) so concurrent claim-from-pool callers can't select the same row (no-op on SQLite) |
 | `get_viewer_anon_uids(uids, patient_ids)` | `{patient_id: {uid: anon_uid}}` for masking the viewer lists. A raw UID resolves only for its own patient (else writing a foreign raw UID leaks its anon UID); a known anon UID maps to itself for every patient (else keep/drop reveals which studies share a patient). UIDs with no anon counterpart are absent. Queries in `_VIEWER_UID_CHUNK` batches (asyncpg bind-param cap) |
 | `get_record_type(name, *, with_files=True)` | RecordType by name with `file_links` eagerly loaded (raises `RecordTypeNotFoundError`). `with_files=False` → `session.get` by PK (identity-map hit, no eager `file_links` — scalars only) |

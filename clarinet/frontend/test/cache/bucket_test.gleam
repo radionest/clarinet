@@ -188,3 +188,24 @@ pub fn key_to_topic_wo_user_keeps_user_id_test() {
   bucket.key_to_topic(Records(with_uid))
   |> should.equal("records|sort=changed_at_desc|user=uid-1|wo_user=1")
 }
+
+pub fn can_request_more_test() {
+  let b =
+    bucket.Bucket(
+      key: Records(bucket.default_query()),
+      status: bucket.LoadingMore(5),
+      items: [],
+      next_cursor: Some("c"),
+      total: None,
+    )
+
+  bucket.can_request_more(b) |> should.equal(False)
+  bucket.can_request_more(bucket.Bucket(..b, status: bucket.Live(5)))
+  |> should.equal(True)
+  bucket.can_request_more(bucket.Bucket(..b, status: bucket.Stale(5)))
+  |> should.equal(True)
+  bucket.can_request_more(
+    bucket.Bucket(..b, status: bucket.Live(5), next_cursor: None),
+  )
+  |> should.equal(False)
+}

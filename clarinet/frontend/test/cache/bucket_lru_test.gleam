@@ -14,6 +14,7 @@ fn make_bucket(status: bucket.BucketStatus) -> Bucket {
     status: status,
     items: [],
     next_cursor: None,
+    total: None,
   )
 }
 
