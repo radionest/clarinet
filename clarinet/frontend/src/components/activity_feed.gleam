@@ -626,6 +626,19 @@ fn cancel_timer(timer: Option(global.TimerID)) -> Effect(Msg) {
   }
 }
 
+/// At `max_page` no probe row fits in the request, so a full page is assumed
+/// to have more rows; the next load-more confirms or ends the feed.
+fn at_cap_more(
+  page: Result(#(List(a), Bool), e),
+  limit: Int,
+) -> Result(#(List(a), Bool), e) {
+  let is_cap = limit >= list_paging.max_page
+  result.map(page, fn(inner) {
+    let #(rows, has_more) = inner
+    #(rows, has_more || { is_cap && list.length(rows) >= limit })
+  })
+}
+
 fn load_events(
   source: Source,
   filters: Filters,
@@ -634,9 +647,10 @@ fn load_events(
 ) -> Effect(Msg) {
   let limit = list_paging.refresh_limit(loaded)
   use dispatch <- effect.from
-  events_promise(source, filters, 0, limit + 1)
+  events_promise(source, filters, 0, list_paging.probe_limit(limit))
   |> promise.map(fn(load_result) {
     result.map(load_result, list_paging.split_probe(_, limit))
+    |> fn(page) { at_cap_more(page, limit) }
   })
   |> promise.tap(fn(result) { dispatch(EventsLoaded(gen, result)) })
   Nil
@@ -684,9 +698,10 @@ fn load_runs(
 ) -> Effect(Msg) {
   let limit = list_paging.refresh_limit(loaded)
   use dispatch <- effect.from
-  runs_promise(source, filters, 0, limit + 1)
+  runs_promise(source, filters, 0, list_paging.probe_limit(limit))
   |> promise.map(fn(load_result) {
     result.map(load_result, list_paging.split_probe(_, limit))
+    |> fn(page) { at_cap_more(page, limit) }
   })
   |> promise.tap(fn(result) { dispatch(RunsLoaded(gen, result)) })
   Nil

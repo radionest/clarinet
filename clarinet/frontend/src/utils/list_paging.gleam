@@ -10,6 +10,14 @@ pub fn refresh_limit(loaded: Int) -> Int {
   int.clamp(loaded, page_size, max_page)
 }
 
+/// Request size for a refresh of `limit` rows: one probe row more, except at
+/// `max_page`, where the server-side `limit <= max_page` validation would
+/// reject the request. At the cap `split_probe` sees no probe row, so callers
+/// treat a full page as having more.
+pub fn probe_limit(limit: Int) -> Int {
+  int.min(limit + 1, max_page)
+}
+
 pub fn split_probe(rows: List(a), limit: Int) -> #(List(a), Bool) {
   let #(page, rest) = list.split(rows, limit)
   case rest {

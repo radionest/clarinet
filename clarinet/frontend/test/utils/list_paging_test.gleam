@@ -7,6 +7,11 @@ pub fn refresh_limit_test() {
   list_paging.refresh_limit(2500) |> should.equal(1000)
 }
 
+pub fn probe_limit_test() {
+  list_paging.probe_limit(100) |> should.equal(101)
+  list_paging.probe_limit(list_paging.max_page) |> should.equal(1000)
+}
+
 pub fn split_probe_test() {
   list_paging.split_probe([1, 2, 3], 2)
   |> should.equal(#([1, 2], True))

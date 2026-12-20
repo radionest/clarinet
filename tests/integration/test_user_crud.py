@@ -8,6 +8,7 @@ from sqlmodel import select
 
 from clarinet.models.user import User, UserRole
 from clarinet.utils.auth import get_password_hash, verify_password
+from tests.utils.urls import USERS_BASE
 
 
 @pytest.mark.asyncio
@@ -152,10 +153,10 @@ async def test_list_all_users(test_session, test_user, admin_user):
 
 @pytest.mark.asyncio
 async def test_list_all_users_accepts_the_cap_limit(client: AsyncClient):
-    baseline = await client.get("/api/user/")
+    baseline = await client.get(f"{USERS_BASE}/")
     assert baseline.status_code == 200, baseline.text
 
-    capped = await client.get("/api/user/?limit=1000")
+    capped = await client.get(f"{USERS_BASE}/?limit=1000")
     assert capped.status_code == 200, capped.text
     assert len(capped.json()) == len(baseline.json())
 
