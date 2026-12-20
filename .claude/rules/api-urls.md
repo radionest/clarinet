@@ -10,6 +10,8 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 
 **Rule:** All test files must use constants from `tests/utils/urls.py` — no hardcoded URL strings. New endpoints must have a matching constant added.
 
+**Rule:** Every `skip`/`limit` endpoint (`PaginationParams`, `clarinet/api/dependencies.py`) defaults to `limit=100` and rejects `limit > 1000` with 422 — a client sends an explicit `limit`, and a probe row does not fit at the cap.
+
 **Rule:** Endpoints that return 409 (business conflict) must declare `responses={409: {"description": "..."}}` in the decorator.
 
 ### Auth (`/api/auth`)

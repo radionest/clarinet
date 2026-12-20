@@ -6,7 +6,10 @@ The events and runs tabs of the activity feed — record, patient and global
 sources — SHALL load their first page with explicit `skip` and `limit` and
 SHALL render the shared load-more control (sentinel and "Load more" button)
 while more rows remain. Whether more rows remain MUST be derived from a probe
-row: the client requests one row more than it shows and drops the extra.
+row: the client requests one row more than it shows and drops the extra —
+except at the 1000-row server cap, where the request carries no probe row and
+a full page is treated as having more rows; the next load-more ends the feed
+if none remain.
 
 #### Scenario: Second page of events
 

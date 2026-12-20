@@ -141,7 +141,10 @@ Registered in `openspec/decisions.md` as D34–D37 (coined 2026-12-08).
 - **Choice**: `api/audit.gleam` gains `skip` / `limit` on the four feed
   loaders; the feed requests one probe row past what it shows
   (`list_paging.split_probe`), appends only rows whose id is not shown yet
-  (`list_paging.append_new`), and keeps one request in flight per tab.
+  (`list_paging.append_new`), and keeps one request in flight per tab. The
+  refresh request is capped at `list_paging.probe_limit` (`min(limit + 1,
+  1000)`) because the server rejects `limit > 1000`; at the cap a full page
+  is assumed to have more (`at_cap_more`).
   `PipelineTaskRunRepository.find` and `find_by_record` order by
   `started_at DESC, id DESC`.
 - **Rationale**: the endpoints already page by `skip` / `limit` and the feed

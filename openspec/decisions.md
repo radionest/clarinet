@@ -194,7 +194,7 @@ trimmed to their 1000 leading rows.
 
 Settled 2026-12-08 (change: `list-pagination-counters`). Audit events and
 pipeline runs keep `skip` / `limit` paging: the feed requests one probe row
-past the page size to learn whether more remain, drops rows whose id is already
+past the page size to learn whether more remain (none at the 1000-row cap, where a full page is assumed to have more), drops rows whose id is already
 shown, and pipeline runs gain an `id` tie-break so pages are stable. The
 endpoints already take `skip` / `limit`; keyset cursors would add a second
 paging style for lists that are read occasionally. A row inserted at the top
