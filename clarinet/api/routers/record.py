@@ -818,7 +818,17 @@ async def _do_prefill(
     return await mask_record(updated, user, service.repo)
 
 
-@router.post("/{record_id}/data/prefill", response_model=RecordRead)
+@router.post(
+    "/{record_id}/data/prefill",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "Record already has data (use PUT to replace or PATCH "
+            "to merge), or its status does not allow prefill "
+            "(pending/blocked/preparing only)"
+        }
+    },
+)
 async def prefill_record_data_post(
     record_id: int,
     authorized_record: MutableRecordDep,
@@ -835,7 +845,15 @@ async def prefill_record_data_post(
     return await _do_prefill(record_id, authorized_record, data, user, service, rt_service)
 
 
-@router.put("/{record_id}/data/prefill", response_model=RecordRead)
+@router.put(
+    "/{record_id}/data/prefill",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "Record status does not allow prefill (pending/blocked/preparing only)"
+        }
+    },
+)
 async def prefill_record_data_put(
     record_id: int,
     authorized_record: MutableRecordDep,
@@ -848,7 +866,15 @@ async def prefill_record_data_put(
     return await _do_prefill(record_id, authorized_record, data, user, service, rt_service)
 
 
-@router.patch("/{record_id}/data/prefill", response_model=RecordRead)
+@router.patch(
+    "/{record_id}/data/prefill",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "Record status does not allow prefill (pending/blocked/preparing only)"
+        }
+    },
+)
 async def prefill_record_data_patch(
     record_id: int,
     authorized_record: MutableRecordDep,
