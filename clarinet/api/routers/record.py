@@ -428,6 +428,13 @@ async def check_record_type_role(
     "/",
     response_model=RecordRead,
     status_code=status.HTTP_201_CREATED,
+    responses={
+        409: {
+            "description": "Record constraint violated: PARENT_REQUIRED, RECORD_LIMIT_REACHED, "
+            "UNIQUE_PER_USER, or a level/UID mismatch — the type's level needs a "
+            "study_uid / series_uid the payload lacks"
+        }
+    },
     # Role check first: a caller who may not create this type learns nothing
     # about its max_records / unique_by state.
     dependencies=[
@@ -460,6 +467,12 @@ async def add_record(
     "/bulk/status",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,  # Required: PEP 563 makes -> None a truthy ForwardRef, triggering FastAPI 204 body assertion
+    responses={
+        409: {
+            "description": "A target record is finished and its type locks submitted records "
+            "(non-superusers), or is still preparing and the new status is inwork/finished"
+        }
+    },
 )
 async def bulk_update_record_status(
     record_ids: list[Annotated[int, Body(ge=1, le=2147483647)]],
@@ -487,7 +500,16 @@ async def bulk_update_record_status(
     await service.bulk_update_status(record_ids, new_status, acting_user=user, actor_id=actor)
 
 
-@router.patch("/{record_id}/status", response_model=RecordRead)
+@router.patch(
+    "/{record_id}/status",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "The record is finished and its type locks submitted records "
+            "(non-superusers), or is still preparing and the new status is inwork/finished"
+        }
+    },
+)
 async def update_record_status(
     record_id: int,
     record_status: RecordStatus,
@@ -508,7 +530,16 @@ async def update_record_status(
     return await mask_record(record, user, service.repo)
 
 
-@router.patch("/{record_id}/user", response_model=RecordRead)
+@router.patch(
+    "/{record_id}/user",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "The record's type has unique_by and the user already holds "
+            "a matching record (code=UNIQUE_PER_USER)"
+        }
+    },
+)
 async def assign_record_to_user(
     record_id: int,
     user_id: UUID,
@@ -705,7 +736,13 @@ _SUBMIT_STATUSES = (RecordStatus.finished, RecordStatus.failed)
 @router.post(
     "/{record_id}/data",
     response_model=RecordRead,
-    responses={409: {"description": "Output file grid does not match its declared reference"}},
+    responses={
+        409: {
+            "description": "Invalid ?status=, the record is blocked, preparing or already "
+            "finished, or an OUTPUT file's grid does not match its declared "
+            "reference (code=GRID_MISMATCH)"
+        }
+    },
 )
 async def submit_record_data(
     record_id: int,
@@ -759,7 +796,13 @@ async def submit_record_data(
 @router.patch(
     "/{record_id}/data",
     response_model=RecordRead,
-    responses={409: {"description": "Output file grid does not match its declared reference"}},
+    responses={
+        409: {
+            "description": "The record is not finished, its type locks submitted records "
+            "(non-superusers), or an OUTPUT file's grid does not match its declared "
+            "reference (code=GRID_MISMATCH)"
+        }
+    },
 )
 async def update_record_data(
     record_id: int,
@@ -891,7 +934,12 @@ async def prefill_record_data_patch(
 @router.post(
     "/{record_id}/submit",
     response_model=RecordRead,
-    responses={409: {"description": "Output file grid does not match its declared reference"}},
+    responses={
+        409: {
+            "description": "The record is blocked, preparing or already finished, or an "
+            "OUTPUT file's grid does not match its declared reference (code=GRID_MISMATCH)"
+        }
+    },
 )
 async def submit_record_with_validation(
     record_id: int,
@@ -957,7 +1005,13 @@ async def submit_record_with_validation(
 @router.patch(
     "/{record_id}/submit",
     response_model=RecordRead,
-    responses={409: {"description": "Output file grid does not match its declared reference"}},
+    responses={
+        409: {
+            "description": "The record is not finished, its type locks submitted records "
+            "(non-superusers), or an OUTPUT file's grid does not match its declared "
+            "reference (code=GRID_MISMATCH)"
+        }
+    },
 )
 async def resubmit_record_with_validation(
     record_id: int,
@@ -1189,7 +1243,15 @@ async def download_output_file(
 _MANUALLY_FAILABLE_STATUSES = (RecordStatus.pending, RecordStatus.inwork)
 
 
-@router.post("/{record_id}/fail", response_model=RecordRead)
+@router.post(
+    "/{record_id}/fail",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "Reason is whitespace-only, or the record status is not pending/inwork"
+        }
+    },
+)
 async def fail_record(
     record_id: int,
     authorized_record: MutableRecordDep,
@@ -1216,7 +1278,16 @@ async def fail_record(
     return await mask_record(updated, user, service.repo)
 
 
-@router.post("/{record_id}/invalidate", response_model=RecordRead)
+@router.post(
+    "/{record_id}/invalidate",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "Hard mode on a finished record whose type locks submitted "
+            "records (non-superusers)"
+        }
+    },
+)
 async def invalidate_record(
     record_id: int,
     _authorized_record: MutableRecordDep,

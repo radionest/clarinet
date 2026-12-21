@@ -69,7 +69,12 @@ async def get_role_details(
     return await service.get_role(role_name)
 
 
-@router.post("/roles", response_model=UserRole, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/roles",
+    response_model=UserRole,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "A role with this name already exists"}},
+)
 async def create_role(
     new_role: UserRoleCreate,
     service: UserServiceDep,
@@ -100,7 +105,12 @@ async def get_user(
     return await service.get_user(user_id)
 
 
-@router.post("/", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "A user with this email already exists"}},
+)
 async def create_user(
     user: UserCreate,
     service: UserServiceDep,
@@ -141,7 +151,11 @@ async def get_user_roles(
     return await service.get_user_roles(user_id)
 
 
-@router.post("/{user_id}/roles/{role_name}", response_model=UserRead)
+@router.post(
+    "/{user_id}/roles/{role_name}",
+    response_model=UserRead,
+    responses={409: {"description": "The user already has this role"}},
+)
 async def add_user_role(
     user_id: UUID,
     role_name: str,
