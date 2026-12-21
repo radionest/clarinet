@@ -11,30 +11,45 @@ from typing import Any
 import pytest
 
 from clarinet.api.app import app
+from tests.utils.urls import (
+    ADMIN_RECORD_OUTPUT_FILES,
+    ADMIN_RECORD_STATUS,
+    ADMIN_RECORDS,
+    DICOM_BASE,
+    DICOM_IMPORT_STUDY,
+    RECORDS_BASE,
+    RECORDS_BULK_STATUS,
+    USERS_BASE,
+    USERS_ROLES,
+)
 
+# OpenAPI operations are keyed by path *template*, so a dynamic segment keeps
+# its placeholder name instead of a concrete id.
 _DECLARED_409: list[tuple[str, str]] = [
-    ("post", "/api/records/"),
-    ("patch", "/api/records/bulk/status"),
-    ("patch", "/api/records/{record_id}/status"),
-    ("patch", "/api/records/{record_id}/user"),
-    ("post", "/api/records/{record_id}/data"),
-    ("patch", "/api/records/{record_id}/data"),
-    ("post", "/api/records/{record_id}/data/prefill"),
-    ("put", "/api/records/{record_id}/data/prefill"),
-    ("patch", "/api/records/{record_id}/data/prefill"),
-    ("post", "/api/records/{record_id}/submit"),
-    ("patch", "/api/records/{record_id}/submit"),
-    ("post", "/api/records/{record_id}/fail"),
-    ("post", "/api/records/{record_id}/invalidate"),
-    ("patch", "/api/admin/records/{record_id}/assign"),
-    ("patch", "/api/admin/records/{record_id}/status"),
-    ("delete", "/api/admin/records/{record_id}/output-files"),
-    ("get", "/api/dicom/patient/{patient_id}/studies"),
-    ("post", "/api/dicom/import-study"),
-    ("post", "/api/user/"),
-    ("post", "/api/user/roles"),
-    ("post", "/api/user/{user_id}/roles/{role_name}"),
+    ("post", f"{RECORDS_BASE}/"),
+    ("patch", RECORDS_BULK_STATUS),
+    ("patch", f"{RECORDS_BASE}/{{record_id}}/status"),
+    ("patch", f"{RECORDS_BASE}/{{record_id}}/user"),
+    ("post", f"{RECORDS_BASE}/{{record_id}}/data"),
+    ("patch", f"{RECORDS_BASE}/{{record_id}}/data"),
+    ("post", f"{RECORDS_BASE}/{{record_id}}/data/prefill"),
+    ("put", f"{RECORDS_BASE}/{{record_id}}/data/prefill"),
+    ("patch", f"{RECORDS_BASE}/{{record_id}}/data/prefill"),
+    ("post", f"{RECORDS_BASE}/{{record_id}}/submit"),
+    ("patch", f"{RECORDS_BASE}/{{record_id}}/submit"),
+    ("post", f"{RECORDS_BASE}/{{record_id}}/fail"),
+    ("post", f"{RECORDS_BASE}/{{record_id}}/invalidate"),
+    ("patch", f"{ADMIN_RECORDS}/{{record_id}}/assign"),
+    ("patch", f"{ADMIN_RECORD_STATUS}/{{record_id}}/status"),
+    ("delete", f"{ADMIN_RECORD_OUTPUT_FILES}/{{record_id}}/output-files"),
+    ("get", f"{DICOM_BASE}/patient/{{patient_id}}/studies"),
+    ("post", DICOM_IMPORT_STUDY),
+    ("post", f"{USERS_BASE}/"),
+    ("post", USERS_ROLES),
+    ("post", f"{USERS_BASE}/{{user_id}}/roles/{{role_name}}"),
 ]
+
+_ANONYMIZE_STUDY = f"{DICOM_BASE}/studies/{{study_uid}}/anonymize"
 
 
 def _responses(method: str, path: str) -> dict[str, Any]:
@@ -57,4 +72,4 @@ def test_anonymize_study_does_not_promise_409():
     The C-GET retry loop catches it (``anonymization_service._retrieve_series``),
     so a router-level 409 on the DICOM router would wrongly land here.
     """
-    assert "409" not in _responses("post", "/api/dicom/studies/{study_uid}/anonymize")
+    assert "409" not in _responses("post", _ANONYMIZE_STUDY)
