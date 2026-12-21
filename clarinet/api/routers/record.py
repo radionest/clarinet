@@ -487,7 +487,8 @@ async def bulk_update_record_status(
     Non-superusers need the type's role and ``MutableRecordDep`` rights on
     every target record. 409 when any target record is finished and its type
     locks submitted records (``editable`` / ``edit_window_days``) —
-    non-superusers only.
+    non-superusers only — or when any target is ``preparing`` and the new
+    status is ``inwork``/``finished``.
     """
     if not user.is_superuser:
         user_roles = get_user_role_names(user)
@@ -522,7 +523,9 @@ async def update_record_status(
 
     409 for non-superusers on any status change of a finished record whose
     type locks submitted records (``editable`` / ``edit_window_days``) —
-    re-opening would let the user change the answer via a fresh POST.
+    re-opening would let the user change the answer via a fresh POST — and
+    on ``preparing`` → ``inwork``/``finished``: a preparing record must exit
+    via ``pending``.
     """
     record, _ = await service.update_status(
         record_id, record_status, acting_user=user, actor_id=actor
@@ -816,8 +819,10 @@ async def update_record_data(
 ) -> RecordRead:
     """Update a record's data.
 
-    409 when the record type forbids post-submit edits (``editable=False``)
-    or the ``edit_window_days`` window has passed (non-superusers only).
+    409 when the record is not ``finished`` yet, when the record type forbids
+    post-submit edits (``editable=False``) or the ``edit_window_days`` window
+    has passed (non-superusers only), or when a declared OUTPUT file's grid
+    does not match its declared reference (``code=GRID_MISMATCH``).
     """
     record = authorized_record
 
