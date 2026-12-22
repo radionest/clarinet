@@ -48,6 +48,13 @@ them onto HTTP responses, so routers need no error handling of their own. The
 API layer may also raise the ready-made shortcuts in `clarinet.exceptions.http`
 (`NOT_FOUND`, `CONFLICT`, …) — **repositories must never import them**.
 
+Business conflicts are part of the API contract: an endpoint that can answer
+409 names its cause in the decorator — `responses={409: {"description":
+"<cause>"}}` — and `tests/test_api_409_declarations.py` rejects a cause-less
+declaration. The record and user routers put a cause-less `409: "Conflict"`
+on every operation, so that default does not count as naming the cause.
+Per-endpoint causes are tabulated in `.claude/rules/api-urls.md`.
+
 ## AsyncSession is not concurrency-safe
 
 Every repository in one request shares a single `AsyncSession`, and therefore a

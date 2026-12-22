@@ -57,7 +57,16 @@ async def get_admin_stats(
     return await service.get_stats()
 
 
-@router.patch("/records/{record_id}/assign", response_model=RecordRead)
+@router.patch(
+    "/records/{record_id}/assign",
+    response_model=RecordRead,
+    responses={
+        409: {
+            "description": "The record's type has unique_by and the user already holds "
+            "a matching record (code=UNIQUE_PER_USER)"
+        }
+    },
+)
 async def admin_assign_record_user(
     record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
     user_id: UUID,
@@ -80,7 +89,13 @@ async def admin_assign_record_user(
     return record
 
 
-@router.patch("/records/{record_id}/status", response_model=RecordRead)
+@router.patch(
+    "/records/{record_id}/status",
+    response_model=RecordRead,
+    responses={
+        409: {"description": "The record is still preparing and the new status is inwork/finished"}
+    },
+)
 async def admin_update_record_status(
     record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
     record_status: RecordStatus,
@@ -145,7 +160,11 @@ async def delete_record_cascade(
     return DeleteRecordResult(deleted_ids=deleted_ids, files_removed=files_removed)
 
 
-@router.delete("/records/{record_id}/output-files", response_model=ClearOutputFilesResult)
+@router.delete(
+    "/records/{record_id}/output-files",
+    response_model=ClearOutputFilesResult,
+    responses={409: {"description": "The record is finished"}},
+)
 async def clear_record_output_files(
     record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
     _current_user: AdminUserDep,

@@ -24,23 +24,23 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | `/api/auth/session/validate` | GET | 200 | Validate session |
 | `/api/auth/session/refresh` | POST | 200 | Refresh session |
 | `/api/auth/sessions/active` | GET | 200 | List active sessions |
-| `/api/auth/sessions/{token_preview}` | DELETE | 200 | Revoke session |
+| `/api/auth/sessions/{token_preview}` | DELETE | 200 | Revoke session. **404** session not found. **409**: multiple sessions match this preview |
 
 ### Users (`/api/user`)
 
 | URL | Method | Status | Description |
 |---|---|---|---|
 | `/api/user` | GET | 200 | List users |
-| `/api/user` | POST | 201 | Create user |
+| `/api/user` | POST | 201 | Create user. **409**: a user with this email already exists |
 | `/api/user/me` | GET | 200 | Current user detail |
 | `/api/user/me/roles` | GET | 200 | Current user roles |
-| `/api/user/roles` | POST | 201 | Create role |
+| `/api/user/roles` | POST | 201 | Create role. **409**: name taken |
 | `/api/user/roles/{role_name}` | GET | 200 | Role details |
 | `/api/user/{user_id}` | GET | 200 | Get user |
 | `/api/user/{user_id}` | PUT | 200 | Update user. A `password` in the body revokes all of that user's sessions — including the caller's own when admins change their own password (next request → **401**) |
 | `/api/user/{user_id}` | DELETE | 204 | Delete user |
 | `/api/user/{user_id}/roles` | GET | 200 | User roles |
-| `/api/user/{user_id}/roles/{role_name}` | POST | 200 | Add role |
+| `/api/user/{user_id}/roles/{role_name}` | POST | 200 | Add role. **409**: the user already has it |
 | `/api/user/{user_id}/roles/{role_name}` | DELETE | 200 | Remove role |
 | `/api/user/{user_id}/activate` | POST | 200 | Activate user |
 | `/api/user/{user_id}/deactivate` | POST | 200 | Deactivate user |
@@ -49,7 +49,7 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 
 | URL | Method | Status | Description |
 |---|---|---|---|
-| `/api/records` | POST | 201 | Create record. Auth: admin, or a holder of the record type's role (`role_name = NULL` → admin-only); response masked per record masking policy. **403**: caller lacks the type's role, or a non-admin caller set `clarinet_storage_path` (admin-only per-record storage-root override). **409**: `RECORD_LIMIT_REACHED`, `UNIQUE_PER_USER`, `PARENT_REQUIRED` (record_type with `parent_required=True` and no `parent_record_id` in payload). `user_id` is inherited from the parent only when RecordType has `inherit_user_from_parent=True` |
+| `/api/records` | POST | 201 | Create record. Auth: admin, or a holder of the record type's role (`role_name = NULL` → admin-only); response masked per record masking policy. **403**: caller lacks the type's role, or a non-admin caller set `clarinet_storage_path` (admin-only per-record storage-root override). **409**: `RECORD_LIMIT_REACHED`, `UNIQUE_PER_USER`, `PARENT_REQUIRED` (record_type with `parent_required=True` and no `parent_record_id` in payload), or a level/UID mismatch — a `STUDY`/`SERIES`-level type without `study_uid`, a `SERIES`-level one without `series_uid` (`detail` only, no `code`). `user_id` is inherited from the parent only when RecordType has `inherit_user_from_parent=True` |
 | `/api/records/find` | POST | 200 | Search records (cursor pagination, returns RecordPage) |
 | `/api/records/find/random` | POST | 200 | Find random record matching filters (RecordRead or null) |
 | `/api/records/available_types` | GET | 200 | Available record types for user |
@@ -60,10 +60,10 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | `/api/records/{id}` | PATCH | 200 | Partial update (`viewer_study_uids`, `viewer_series_uids`, ≤1000 entries each); empty body is a no-op read. Auth: `MutableRecordDep` (admin/owner/unassigned/`shared_editing`); a non-empty body additionally needs an admin (**403** otherwise — pipelines write the lists with the service token); response masked per record masking policy |
 | `/api/records/{id}/schema` | GET | 200 | Hydrated JSON Schema (x-options → oneOf) |
 | `/api/records/{id}/status` | PATCH | 200 | Update status. **409** for non-superusers when the record is finished and its type locks submitted records; **409** on `preparing` → `inwork`/`finished` (must exit via `pending`). Preparing → pending re-validates files (may land in `blocked`) |
-| `/api/records/{id}/user` | PATCH | 200 | Assign user. Auth: `AuthorizedRecordDep` (a non-superuser admin still needs the type's role), then admins assign anyone; a non-admin may only assign **themselves** to an unassigned `pending`/`inwork` record (frontend auto-assign on open), else **403** |
+| `/api/records/{id}/user` | PATCH | 200 | Assign user. Auth: `AuthorizedRecordDep` (a non-superuser admin still needs the type's role), then admins assign anyone; a non-admin may only assign **themselves** to an unassigned `pending`/`inwork` record (frontend auto-assign on open), else **403**. **409**: `UNIQUE_PER_USER` — the type has `unique_by` and the user already holds a matching record |
 | `/api/records/{id}/context-info` | PATCH | 200 | Replace context_info (markdown). Body: `{"context_info": str \| null}`. Auth: `MutableRecordDep` (admin/owner/unassigned/`shared_editing`) |
-| `/api/records/{id}/data` | POST | 200 | Submit data. **409** when the record is `blocked`, `preparing`, or already `finished`, or when a declared OUTPUT file's grid does not conform to its reference (`on_grid_mismatch`; see `clarinet/services/grid_policy.py`; body carries `code=GRID_MISMATCH`) — this endpoint defaults to `status=finished`, so it is a submission and is guarded the same as `/submit`. **422** when a declared INPUT file's grid no longer matches its reference (re-validated at submit time, not just at creation/check-files; body carries `code=GRID_MISMATCH`, which a plain missing-input 422 does not; skipped along with the OUTPUT check for `?status=failed`), or (finished submissions only) when an OUTPUT `FileDefinition.pattern` cannot be safely rendered for this record — the pre-check runs before the submission is persisted, and a backstop in the post-submit checksum scan can also reject after the data commits; detail names the file definition |
-| `/api/records/{id}/data` | PATCH | 200 | Update data. **409** for non-superusers when the type locks submitted records (`editable=False` or expired `edit_window_days`), or on the same OUTPUT grid-conformance check (`code=GRID_MISMATCH`) — including its `delete` action, which is armed on this metadata-only edit by design (accepted hazard, not a bug); a successful `conform` repair re-syncs stored output checksums and fires file-change triggers |
+| `/api/records/{id}/data` | POST | 200 | Submit data. **409** on an invalid `?status=`, when the record is `blocked`, `preparing`, or already `finished`, or when a declared OUTPUT file's grid does not conform to its reference (`on_grid_mismatch`; see `clarinet/services/grid_policy.py`; body carries `code=GRID_MISMATCH`) — this endpoint defaults to `status=finished`, so it is a submission and is guarded the same as `/submit`. **422** when a declared INPUT file's grid no longer matches its reference (re-validated at submit time, not just at creation/check-files; body carries `code=GRID_MISMATCH`, which a plain missing-input 422 does not; skipped along with the OUTPUT check for `?status=failed`), or (finished submissions only) when an OUTPUT `FileDefinition.pattern` cannot be safely rendered for this record — the pre-check runs before the submission is persisted, and a backstop in the post-submit checksum scan can also reject after the data commits; detail names the file definition |
+| `/api/records/{id}/data` | PATCH | 200 | Update data. **409** when the record is not `finished` (use POST to submit), for non-superusers when the type locks submitted records (`editable=False` or expired `edit_window_days`), or on the same OUTPUT grid-conformance check (`code=GRID_MISMATCH`) — including its `delete` action, which is armed on this metadata-only edit by design (accepted hazard, not a bug); a successful `conform` repair re-syncs stored output checksums and fires file-change triggers |
 | `/api/records/{id}/data/prefill` | POST | 200 | Prefill data. **409** when data already exists (use PUT/PATCH), or the record status does not allow prefill. Allowed statuses: `pending`/`blocked`/`preparing` |
 | `/api/records/{id}/data/prefill` | PUT | 200 | Replace prefill data. **409** when the record status does not allow prefill. Allowed statuses: `pending`/`blocked`/`preparing` |
 | `/api/records/{id}/data/prefill` | PATCH | 200 | Merge into prefill data. **409** when the record status does not allow prefill. Allowed statuses: `pending`/`blocked`/`preparing` |
@@ -72,7 +72,7 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | `/api/records/{id}/validate-files` | POST | 200 | Validate files. Read-only: INPUT verdicts as at creation/check-files, plus a dry run of the OUTPUT guard — every declared OUTPUT grid pair present on disk that a submission would reject or delete is reported as `grid_mismatch` naming the action and reason; a pair `conform` would repair passes; nothing is repaired or deleted. **500** when an OUTPUT `FileDefinition.pattern` cannot be safely resolved, as on check-files |
 | `/api/records/{id}/check-files` | POST | 200 | Check files. Auth: `MutableRecordDep` — it writes (auto-unblock, checksums, output links, file-change triggers). **500** when an OUTPUT `FileDefinition.pattern` cannot be safely resolved — the checksum scan raises first, and on this endpoint nothing was submitted, so it is a server-side config fault. A **422** is also declared for the same condition detected later, while registering output links, but that branch is unreachable in practice (anything present in `checksums` already rendered safely) and is kept only as a backstop; its detail names the file definition and never echoes the offending value |
 | `/api/records/{id}/output-files/{name}` | GET | 200 | Download a single OUTPUT file by `FileDefinition.name` (404 if not defined or not on disk). Auth: `AuthorizedRecordDep` |
-| `/api/records/{id}/fail` | POST | 200 | Manually fail record. Auth: `MutableRecordDep` |
+| `/api/records/{id}/fail` | POST | 200 | Manually fail record. Auth: `MutableRecordDep`. **409**: whitespace-only reason, or status not `pending`/`inwork` |
 | `/api/records/{id}/invalidate` | POST | 200 | Invalidate record. Auth: `MutableRecordDep`. Hard mode: **409** for non-superusers when the record is finished and its type locks submitted records |
 | `/api/records/{id}/events` | GET | 200 | Audit trail (RecordEvent), oldest first; `actor_id=null` = system action. Auth: `AuthorizedRecordDep` |
 | `/api/records/{id}/runs` | GET | 200 | Pipeline task runs for this record, newest first. Auth: `AuthorizedRecordDep`; patient/study/series ids masked per record masking policy |
@@ -121,10 +121,10 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | `/api/admin/stats` | GET | 200 | Admin stats |
 | `/api/admin/online-users` | GET | 200 | Ids of users online now (≥1 session valid within `session_idle_timeout_minutes`); feeds role-matrix presence dots. SSE `presence` events deliver live deltas |
 | `/api/admin/records/{id}` | DELETE | 200 | Cascade-delete record + descendants + output files (admin; 409 if any inwork) |
-| `/api/admin/records/{id}/assign` | PATCH | 200 | Admin assign record |
-| `/api/admin/records/{id}/status` | PATCH | 200 | Admin set record status |
+| `/api/admin/records/{id}/assign` | PATCH | 200 | Admin assign record. **409**: `UNIQUE_PER_USER`, as on `PATCH /api/records/{id}/user` |
+| `/api/admin/records/{id}/status` | PATCH | 200 | Admin set record status. **409** on `preparing` → `inwork`/`finished`; the admin path bypasses the edit lock |
 | `/api/admin/records/{id}/user` | DELETE | 200 | Admin unassign record user |
-| `/api/admin/records/{id}/output-files` | DELETE | 200 | Clear output files (admin) |
+| `/api/admin/records/{id}/output-files` | DELETE | 200 | Clear output files (admin). **409** on a `finished` record |
 | `/api/admin/records/events` | GET | 200 | Global record audit feed, newest first (admin). Filters: `kind`, `actor_id`, `patient_id` (events of the patient's current records), `record_type_name` (events of records of that type), `since` + pagination. `actor_name` (email) resolved server-side |
 | `/api/admin/records/events/deleted` | GET | 200 | Audit events of deleted records (snapshot in `old_value`), newest first |
 | `/api/admin/record-types/stats` | GET | 200 | Record type stats |
@@ -139,8 +139,8 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 
 | URL | Method | Status | Description |
 |---|---|---|---|
-| `/api/dicom/patient/{id}/studies` | GET | 200 | PACS patient studies |
-| `/api/dicom/import-study` | POST | 200 | Import study from PACS |
+| `/api/dicom/patient/{id}/studies` | GET | 200 | PACS patient studies. **409**: PACS unreachable or refused the association |
+| `/api/dicom/import-study` | POST | 200 | Import study from PACS. **409**: the same association failure, or the study or one of its series already exists locally |
 | `/api/dicom/studies/{uid}/anonymize` | POST | 200 | Anonymize study (sync). 202 in `?background=true` mode (requires `anonymize-study` Record). 404 in background mode without that Record |
 
 ### Pipelines (`/api/pipelines`)
