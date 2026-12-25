@@ -175,7 +175,7 @@ The DICOM suite brings its own data. The tests query a `SHIPILOV*` patient; `req
 
 The gate also registers the module's calling AET as an Orthanc modality: stock Orthanc answers C-FIND/C-GET from an unknown AET with **zero matches, not an error**, so an unregistered AET looks like an empty PACS. A module with its own AET passes it — `require_test_pacs(reason, calling_aet=CALLING_AET)`. C-MOVE tests skip unless the PACS can connect back; the probe ssh-es to `CLARINET_TEST_PACS_SSH` (default `klara`), and `make test-all-stages` uses `""` (assume reachable) wherever its PACS is the pipeline's own NAT VM: always in stage 5 and the PostgreSQL pass, which force the VM as PACS host, and by default in the slicer stage 5b. Only 5b honours an explicit `CLARINET_TEST_PACS_HOST`; point it at another PACS and set `CLARINET_TEST_PACS_SSH` to that host's alias yourself.
 
-**Do NOT run multiple `make test-*` targets in parallel.** Different test suites may conflict on DB schema creation, service ports, or shared fixtures. Always run them sequentially (one at a time).
+**Do NOT run multiple `make test-*` targets in parallel.** Different test suites may conflict on DB schema creation, service ports, or shared fixtures. Always run them sequentially (one at a time). `make test-all-stages` also treats `.venv` as immutable once running: it syncs `uv sync --frozen --group e2e` once before Stage 1 and exports `UV_NO_SYNC=1` to every recipe, sub-make, and test script (#826), so do not run `uv sync` or `uv pip install` in that checkout while the pipeline is running.
 
 ## Verbosity
 
