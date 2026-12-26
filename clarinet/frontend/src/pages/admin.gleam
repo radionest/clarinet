@@ -708,8 +708,8 @@ fn records_section(model: Model, shared: Shared) -> Element(Msg) {
 
 /// Shared-widget config for the admin records list. The status and
 /// assigned-user cells keep the inline-edit affordances unique to admins;
-/// the Actions column adds drill-in to the record detail. Patient is shown
-/// as three columns (name / id / anon id) via `show_patient_columns`.
+/// drill-in to the record detail goes through the record id link. Patient
+/// is shown as three columns (name / id / anon id) via `show_patient_columns`.
 fn records_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
   records_list.Config(
     show_type_filter: True,
@@ -740,16 +740,9 @@ fn records_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
         is_editing: model.editing_record_id == Some(rid),
       )
     }),
-    // Drill-in: open the record detail. Kept alongside the inline
-    // status/user controls rather than replacing them.
-    actions_cell: Some(fn(record) {
-      records_list.detail_link(
-        record,
-        "btn btn-sm btn-outline",
-        i18n.BtnView,
-        shared.translate,
-      )
-    }),
+    // No Actions column: the record id link already navigates to the
+    // record detail; status/user cells keep the inline admin controls.
+    actions_cell: None,
   )
 }
 
