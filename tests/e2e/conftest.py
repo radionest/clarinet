@@ -8,11 +8,7 @@ import pytest
 import pytest_asyncio
 from httpx import AsyncClient
 
-from tests.config import (
-    RABBITMQ_MANAGEMENT_AUTH,
-    RABBITMQ_MANAGEMENT_URL,
-    RABBITMQ_URL,
-)
+from tests.config import RABBITMQ_URL
 from tests.utils.rabbitmq import skip_unless_rabbitmq_reachable
 
 
@@ -23,38 +19,19 @@ async def client(unauthenticated_client) -> AsyncGenerator[AsyncClient]:
 
 
 # ─── Pipeline / RabbitMQ fixtures (shared with integration tests) ─────────────
+#
+# Leftovers of crashed runs are swept once per invocation by the xdist
+# controller (``sweep_orphaned_test_resources`` in ``tests/conftest.py``).
+# Nothing here may delete broker-wide: under xdist a session fixture runs in
+# every worker, and a late worker's sweep deletes the exchanges its siblings
+# are publishing to (#828). Workers delete only their own ``<run_id>``
+# resources, by exact name.
 
 
 @pytest.fixture(scope="session")
 def rabbitmq_url() -> str:
     """AMQP connection URL for RabbitMQ."""
     return RABBITMQ_URL
-
-
-@pytest_asyncio.fixture(scope="session", autouse=True)
-async def _cleanup_orphaned_e2e_resources() -> AsyncGenerator[None]:
-    """Delete orphaned test queues/exchanges from previous e2e runs.
-
-    Runs before all tests. Uses Management HTTP API.
-    Silent on failure (RabbitMQ may be unreachable).
-    """
-    try:
-        from clarinet.services.pipeline.rabbitmq_cleanup import cleanup_test_resources
-
-        result = await cleanup_test_resources(
-            base_url=RABBITMQ_MANAGEMENT_URL,
-            auth=RABBITMQ_MANAGEMENT_AUTH,
-        )
-        if result["queues_deleted"] or result["exchanges_deleted"]:
-            from clarinet.utils.logger import logger
-
-            logger.info(
-                f"Cleaned orphaned RabbitMQ resources: "
-                f"{result['queues_deleted']} queues, {result['exchanges_deleted']} exchanges"
-            )
-    except Exception:
-        pass  # RabbitMQ unreachable — skip cleanup
-    yield
 
 
 @pytest.fixture(scope="session")

@@ -5,6 +5,7 @@ left behind by crashed or interrupted test runs, and to purge messages
 from production queues during task-name migrations.
 """
 
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -21,20 +22,21 @@ TEST_EXCHANGE_PREFIXES = ("clarinet_test_", "clarinet_e2e_", "clarinet_startup_t
 _PROD_QUEUE_PREFIX = "clarinet."
 
 
-async def list_test_queues(base_url: str, auth: tuple[str, str]) -> list[str]:
-    """List all test queue names via Management API.
+async def list_test_queues(base_url: str, auth: tuple[str, str]) -> list[dict[str, Any]]:
+    """List test queues with their consumer counts via Management API.
 
     Args:
         base_url: RabbitMQ Management API base URL (e.g. http://host:15672).
         auth: Tuple of (login, password).
 
     Returns:
-        List of test queue names matching known prefixes.
+        One ``{"name": ..., "consumers": ...}`` entry per test queue matching
+        known prefixes.
     """
     async with httpx.AsyncClient(auth=auth, timeout=10) as client:
-        resp = await client.get(f"{base_url}/api/queues/%2F?columns=name")
+        resp = await client.get(f"{base_url}/api/queues/%2F?columns=name,consumers")
         resp.raise_for_status()
-        return [q["name"] for q in resp.json() if q["name"].startswith(TEST_QUEUE_PREFIXES)]
+        return [q for q in resp.json() if q["name"].startswith(TEST_QUEUE_PREFIXES)]
 
 
 async def list_test_exchanges(base_url: str, auth: tuple[str, str]) -> list[str]:
@@ -91,7 +93,11 @@ async def cleanup_test_resources(
     *,
     dry_run: bool = False,
 ) -> dict[str, int]:
-    """Delete all test queues and exchanges from RabbitMQ.
+    """Delete orphaned test queues and exchanges from RabbitMQ.
+
+    Queues with live consumers are left alone: a consumer belongs to a running
+    process, not to a crashed run, and deleting its queue tears down that
+    process's channel.
 
     Args:
         base_url: RabbitMQ Management API base URL.
@@ -99,26 +105,30 @@ async def cleanup_test_resources(
         dry_run: If True, only report what would be deleted.
 
     Returns:
-        Dict with queues_deleted, exchanges_deleted (and *_found for dry_run).
+        Dict with queues_deleted, exchanges_deleted, queues_in_use (and
+        queues_found/exchanges_found for dry_run).
     """
     queues = await list_test_queues(base_url, auth)
     exchanges = await list_test_exchanges(base_url, auth)
+    in_use = sum(1 for q in queues if q.get("consumers"))
+    queue_names = [q["name"] for q in queues if not q.get("consumers")]
 
     if dry_run:
-        for q in queues:
+        for q in queue_names:
             logger.info(f"[dry-run] Would delete queue: {q}")
         for e in exchanges:
             logger.info(f"[dry-run] Would delete exchange: {e}")
         return {
             "queues_deleted": 0,
             "exchanges_deleted": 0,
-            "queues_found": len(queues),
+            "queues_found": len(queue_names),
             "exchanges_found": len(exchanges),
+            "queues_in_use": in_use,
         }
 
     deleted_q = deleted_e = 0
     async with httpx.AsyncClient(auth=auth, timeout=10) as client:
-        for name in queues:
+        for name in queue_names:
             encoded = quote(name, safe="")
             try:
                 resp = await client.delete(f"{base_url}/api/queues/%2F/{encoded}")
@@ -136,7 +146,11 @@ async def cleanup_test_resources(
             except Exception:
                 logger.warning(f"Failed to delete exchange: {name}")
 
-    return {"queues_deleted": deleted_q, "exchanges_deleted": deleted_e}
+    return {
+        "queues_deleted": deleted_q,
+        "exchanges_deleted": deleted_e,
+        "queues_in_use": in_use,
+    }
 
 
 async def purge_queue_messages(

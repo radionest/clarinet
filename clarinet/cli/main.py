@@ -1378,6 +1378,8 @@ async def _rabbitmq_clean(dry_run: bool = False) -> None:
         print("Run without --dry-run to delete them.")
     else:
         print(f"Deleted {result['queues_deleted']} queues, {result['exchanges_deleted']} exchanges")
+    if result["queues_in_use"]:
+        print(f"Skipped {result['queues_in_use']} test queue(s) with live consumers")
 
 
 async def _rabbitmq_status() -> None:
