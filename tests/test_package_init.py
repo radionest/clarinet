@@ -17,6 +17,7 @@ def _run(code: str) -> None:
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
+@pytest.mark.timeout(120)
 def test_root_import_pulls_no_heavy_graph():
     _run(
         "import clarinet, sys;"
