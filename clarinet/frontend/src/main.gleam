@@ -1662,7 +1662,7 @@ fn render_fail_modal(model: Model, record_id: String) -> Element(Msg) {
         html.label([], [html.text("Reason:")]),
         html.textarea(
           [
-            attribute.class("form-control"),
+            attribute.class("form-input"),
             attribute.attribute("rows", "3"),
             attribute.value(model.fail_reason),
             event.on_input(store.UpdateFailReason),
