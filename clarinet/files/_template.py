@@ -6,9 +6,11 @@ package graph. The path-safety guards ended that: ``UnsafePathError`` must be
 a real ``ConfigurationError`` sibling for the "never degrade into a fallback"
 contract to hold, so this module now imports ``clarinet.exceptions.domain``,
 which pulls in fastapi via the exceptions package's ``__init__``. No import
-cycle results, and ``clarinet/__init__.py`` already imports fastapi, so
-nothing is paid twice — but this module is no longer a cheap leaf, and adding
-a *further* dependency here should be a deliberate decision, not a reflex.
+cycle results, and the package root itself imports nothing heavy (its exports
+are lazy, see ``clarinet/__init__.py``), so this is the import that puts
+fastapi on the ``clarinet.settings`` path — but this module is no longer a
+cheap leaf, and adding a *further* dependency here should be a deliberate
+decision, not a reflex.
 The richer rendering helpers — including DB-aware context building — live in
 ``clarinet.files._storage``.
 
