@@ -45,7 +45,10 @@ RABBITMQ_MANAGEMENT_AUTH: tuple[str, str] = (
     os.environ.get("CLARINET_TEST_RABBITMQ_MANAGEMENT_USER", RABBITMQ_USER),
     os.environ.get("CLARINET_TEST_RABBITMQ_MANAGEMENT_PASS", RABBITMQ_PASS),
 )
-RABBITMQ_URL = f"amqp://{RABBITMQ_USER}:{RABBITMQ_PASS}@{RABBITMQ_HOST}:{RABBITMQ_PORT}/"
+RABBITMQ_URL = (
+    f"amqp://{quote(RABBITMQ_USER, safe='')}:{quote(RABBITMQ_PASS, safe='')}"
+    f"@{RABBITMQ_HOST}:{RABBITMQ_PORT}/"
+)
 RABBITMQ_MANAGEMENT_URL = f"http://{RABBITMQ_HOST}:{RABBITMQ_MANAGEMENT_PORT}"
 
 # ─── Orthanc PACS ────────────────────────────────────────────────────────────
