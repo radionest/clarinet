@@ -1,0 +1,27 @@
+# Store text as LF in the repo and check out LF in every working tree, overriding
+# core.autocrlf. Windows git (autocrlf=true) and WSL git (autocrlf=false) share
+# /mnt/c checkouts; CRLF breaks bash (`pipefail\r`), Lustre TOML (`"system"\r`
+# misses `bun = "system"` and downloads Bun), Makefiles, systemd units and the
+# templates copied byte-for-byte by `clarinet init`. Covering every text file
+# (not an extension allowlist) also covers extensionless `Makefile` and
+# extensionless templates. `text=auto` keeps binary files unconverted.
+#
+# This takes effect in fresh checkouts and in files git rewrites. A checkout
+# made before this file existed keeps its CRLF copies (they are stat-clean, so
+# `git pull` and `git restore` leave them alone): after committing or stashing
+# local changes, re-smudge it with `git rm --cached -r -q . && git reset --hard`.
+* text=auto eol=lf
+
+# Windows batch scripts need CRLF for reliable label/goto parsing in cmd.exe.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Explicit binary guards for imaging fixtures and frontend assets — a binary
+# payload without a NUL byte in git's first-8KB probe must never be EOL-smudged.
+*.dcm binary
+*.nrrd binary
+*.nii binary
+*.gz binary
+*.zip binary
+*.whl binary
+*.woff2 binary
