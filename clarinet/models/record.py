@@ -27,7 +27,7 @@ from clarinet.types import DbInt64, DbPositiveInt32, PortableJSON, RecordData
 from clarinet.utils.pagination import SortOrder
 
 from ..exceptions import ValidationError
-from .base import BaseModel, DicomUID, RecordStatus
+from .base import BaseModel, DicomQueryLevel, DicomUID, RecordStatus
 from .file_schema import RecordFileLink, RecordFileLinkRead
 from .patient import Patient, PatientInfo
 from .record_type import (
@@ -468,6 +468,8 @@ class RecordSearchFilter(SQLModel):
     anon_study_uid: str | None = Field(default=None, min_length=1)
     user_id: UUID | None = None
     record_type_name: str | None = Field(default=None, min_length=1)
+    role_name: str | None = Field(default=None, min_length=1)
+    level: DicomQueryLevel | None = None
     record_status: RecordStatus | None = None
     parent_record_id: DbPositiveInt32 | None = Field(default=None)
     wo_user: bool | None = None

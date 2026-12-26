@@ -715,6 +715,7 @@ fn records_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
     show_type_filter: True,
     show_patient_filter: True,
     show_user_filter: True,
+    additional_filters: [],
     show_patient_columns: True,
     show_study_series: False,
     show_modality: False,

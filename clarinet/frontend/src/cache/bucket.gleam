@@ -32,7 +32,10 @@ pub type RecordsQuery {
   RecordsQuery(
     patient_id: Option(String),
     study_uid: Option(String),
+    series_uid: Option(String),
     record_type_name: Option(String),
+    role_name: Option(String),
+    level: Option(String),
     record_status: Option(String),
     user_id: Option(String),
     // Tri-state assigned-user constraint, mirrors backend `wo_user`:
@@ -94,7 +97,10 @@ pub fn default_query() -> RecordsQuery {
   RecordsQuery(
     patient_id: None,
     study_uid: None,
+    series_uid: None,
     record_type_name: None,
+    role_name: None,
+    level: None,
     record_status: None,
     user_id: None,
     wo_user: None,
@@ -147,7 +153,10 @@ pub fn key_to_topic(key: BucketKey) -> String {
     "sort=" <> sort_to_backend_string(q.sort),
     optional_part("patient", q.patient_id),
     optional_part("study", q.study_uid),
+    optional_part("series", q.series_uid),
     optional_part("type", q.record_type_name),
+    optional_part("role", q.role_name),
+    optional_part("level", q.level),
     optional_part("status", q.record_status),
     optional_part("user", q.user_id),
     case q.wo_user {
