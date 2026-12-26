@@ -137,7 +137,7 @@ class TestUserService:
 
     @pytest.mark.asyncio
     async def test_update_user_rejected_password_writes_nothing(self, env):
-        """A password bcrypt rejects (>72 bytes) must not commit the other fields."""
+        """A password the UserUpdate bounds reject (>18 chars) commits nothing (#663)."""
         user = await env["service"].create_user(
             UserCreate(email="longpw@test.com", password="oldpassw")
         )
@@ -147,6 +147,17 @@ class TestUserService:
             )
         await env["session"].refresh(user)
         assert user.is_verified is False
+
+    def test_update_user_password_bounds_match_create(self):
+        """#663: UserUpdate.password enforces the same 8-18 bounds as UserCreate."""
+        with pytest.raises(ValueError, match="at least 8 character"):
+            UserUpdate(password="a" * 7)
+        with pytest.raises(ValueError, match="at most 18 character"):
+            UserUpdate(password="a" * 19)
+        # Boundary values and the no-change sentinel stay accepted.
+        UserUpdate(password="a" * 8)
+        UserUpdate(password="a" * 18)
+        UserUpdate(password=None)
 
     @pytest.mark.asyncio
     async def test_update_user_failed_revoke_writes_nothing(self, env, monkeypatch):
