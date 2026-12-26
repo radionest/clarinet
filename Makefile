@@ -189,8 +189,10 @@ PYTEST_UNIT_MARKERS := $(PYTEST_NO_EXT_MARKERS) and not packaging
 PYTEST_WORKERS ?= 10
 
 # PostgreSQL backend for migration tests / test-all-stages stage 2b/6
-# Precedence: shell env > .env.test > default — same as tests/config.py.
-env_test_or = $(or $(shell sed -n 's/^$(1)=//p' .env.test 2>/dev/null | tail -n1),$(2))
+# Precedence: shell env > .env.test > default — same as tests/config.py,
+# including inline-comment stripping: " # ..." after the value is dropped,
+# while a # inside quotes ("a # b") or without preceding whitespace survives.
+env_test_or = $(or $(shell sed -n -E '/^$(1)=/ { s/^$(1)="([^"]*)".*$$/\1/p; s/^$(1)=\x27([^\x27]*)\x27.*$$/\1/p; t; /^$(1)=["\x27]/! { s/[[:space:]][[:space:]]*\#.*$$//; s/^$(1)=//; p } }' .env.test 2>/dev/null | tail -n1),$(2))
 CLARINET_TEST_PG_HOST ?= $(call env_test_or,CLARINET_TEST_PG_HOST,localhost)
 CLARINET_TEST_PG_PORT ?= $(call env_test_or,CLARINET_TEST_PG_PORT,5432)
 CLARINET_TEST_PG_USER ?= $(call env_test_or,CLARINET_TEST_PG_USER,clarinet_test)

@@ -19,9 +19,33 @@ from pathlib import Path
 from urllib.parse import quote
 
 
-def _load_env_test() -> None:
-    """Load .env.test into os.environ without overriding existing values."""
-    env_file = Path(__file__).resolve().parent.parent / ".env.test"
+def _strip_inline_comment(value: str) -> str:
+    """Cut a trailing `` # comment`` from an env value, quote-aware.
+
+    Only whitespace followed by ``#`` outside quotes starts a comment, so a
+    ``#`` inside quotes (``"a # b"``) or without preceding whitespace
+    (``ab#cd``) is kept.
+    """
+    quote = ""
+    for i, ch in enumerate(value):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and i > 0 and value[i - 1].isspace():
+            return value[:i]
+    return value
+
+
+def _load_env_test(env_file: Path | None = None) -> None:
+    """Load .env.test into os.environ without overriding existing values.
+
+    Inline comments (whitespace followed by ``#``) are stripped from values;
+    a ``#`` inside quotes or without preceding whitespace is kept.
+    """
+    if env_file is None:
+        env_file = Path(__file__).resolve().parent.parent / ".env.test"
     if not env_file.exists():
         return
     for line in env_file.read_text().splitlines():
@@ -29,7 +53,7 @@ def _load_env_test() -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+        os.environ.setdefault(key.strip(), _strip_inline_comment(value).strip().strip("'\""))
 
 
 _load_env_test()
