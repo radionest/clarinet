@@ -85,6 +85,11 @@ def generate_alembic_ini(project_path: Path | None = None) -> str:
     # version_path_separator = ;
     # version_path_separator = space
     version_path_separator = os  # Use os.pathsep.
+    # path_separator (Alembic >= 1.16) supersedes version_path_separator; both are
+    # set so newer Alembic does not warn and older versions keep the legacy key.
+    # No inline comment on the value: Alembic validates it strictly and ini
+    # inline comments are not stripped.
+    path_separator = os
     # Default and recommended is 'os', which uses os.pathsep.
     # If this key is omitted entirely, it falls back to the legacy behavior of
     # splitting on ':' on Windows and ';' on all other platforms.
