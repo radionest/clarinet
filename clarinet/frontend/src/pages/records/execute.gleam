@@ -1566,7 +1566,7 @@ fn activity_section(model: Model, shared: Shared) -> Element(Msg) {
   use <- bool.guard(!is_admin_user(shared), element.none())
   html.details([attribute.class("card")], [
     html.summary([], [
-      html.h3([], [html.text(shared.translate(i18n.NavActivity))]),
+      html.h2([], [html.text(shared.translate(i18n.NavActivity))]),
     ]),
     element.map(
       activity_feed.view(model.activity, shared.translate, [], []),
@@ -1614,7 +1614,7 @@ fn render_slicer_toolbar(
 
   html.div([attribute.class("slicer-toolbar card")], [
     html.div([attribute.class("slicer-toolbar-header")], [
-      html.h4([], [html.text("3D Slicer")]),
+      html.h2([], [html.text("3D Slicer")]),
       slicer_badge,
     ]),
     html.div([attribute.class("slicer-toolbar-actions")], [
@@ -1662,7 +1662,7 @@ fn render_output_files(record: Record) -> Element(Msg) {
     [] -> element.none()
     defs ->
       html.div([attribute.class("output-files card")], [
-        html.h4([], [html.text("Output Files")]),
+        html.h2([], [html.text("Output Files")]),
         html.ul(
           [attribute.class("output-files-list")],
           list.map(defs, fn(file_def) {
@@ -2057,7 +2057,7 @@ fn render_record_metadata(record: Record, shared: Shared) -> Element(Msg) {
 
 fn render_raw_data(data: String) -> Element(Msg) {
   html.div([attribute.class("raw-data")], [
-    html.h4([], [html.text("Record Data:")]),
+    html.h2([], [html.text("Record Data:")]),
     html.pre([attribute.class("json-display")], [
       html.code([], [html.text(data)]),
     ]),
@@ -2152,7 +2152,7 @@ fn render_workflow_section(model: Model, shared: Shared) -> Element(Msg) {
   // Collapsed like activity_section.
   html.details([attribute.class("card")], [
     html.summary([], [
-      html.h3([], [html.text(shared.translate(i18n.NavWorkflow))]),
+      html.h2([], [html.text(shared.translate(i18n.NavWorkflow))]),
     ]),
     html.p([attribute.class("workflow-hint text-muted")], [
       html.text(
@@ -2255,7 +2255,7 @@ fn workflow_side_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
   }
   html.aside([attribute.class("workflow-side-panel")], [
     html.div([attribute.class("workflow-side-panel-header")], [
-      html.h4([], [html.text("Details")]),
+      html.h3([], [html.text("Details")]),
       case model.workflow_selected_node, model.workflow_selected_edge {
         Some(_), _ | _, Some(_) ->
           html.button(
@@ -2357,7 +2357,7 @@ fn dry_run_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
     NoPlan -> element.none()
   }
   html.div([attribute.class("workflow-side-panel-body workflow-plan-panel")], [
-    html.h5([], [html.text("Dry-run: " <> label_text)]),
+    html.h4([], [html.text("Dry-run: " <> label_text)]),
     body,
     html.div(
       [attribute.class("workflow-plan-actions")],
@@ -2387,7 +2387,7 @@ fn render_picker_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
       html.div(
         [attribute.class("workflow-side-panel-body workflow-trigger-picker")],
         [
-          html.h5([], [html.text("Fire trigger for " <> node_label)]),
+          html.h4([], [html.text("Fire trigger for " <> node_label)]),
           html.div(
             [attribute.class("workflow-picker-kinds")],
             list.map(kinds, fn(k) { trigger_kind_radio(k, current_kind) }),
@@ -2578,7 +2578,7 @@ fn dispatch_picker_panel(model: Model) -> Element(Msg) {
       html.div(
         [attribute.class("workflow-side-panel-body workflow-picker-panel")],
         [
-          html.h5([], [
+          html.h4([], [
             html.text(
               "Dispatch "
               <> workflow_models.dispatch_kind_label(pending.kind)
@@ -2648,7 +2648,7 @@ fn dispatch_panel(model: Model) -> Element(Msg) {
   html.div(
     [attribute.class("workflow-side-panel-body workflow-dispatch-panel")],
     [
-      html.h5([], [html.text(header)]),
+      html.h4([], [html.text(header)]),
       body,
       html.div(
         [attribute.class("workflow-plan-actions")],
