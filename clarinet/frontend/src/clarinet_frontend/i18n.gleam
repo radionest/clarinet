@@ -23,6 +23,7 @@ pub type Key {
   BtnView
   BtnEdit
   BtnChange
+  BtnClose
   BtnCancel
   BtnUnassign
   BtnAssign
@@ -449,6 +450,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, BtnEdit -> "Изменить"
     En, BtnChange -> "Change"
     Ru, BtnChange -> "Изменить"
+    En, BtnClose -> "Close"
+    Ru, BtnClose -> "Закрыть"
     En, BtnCancel -> "Cancel"
     Ru, BtnCancel -> "Отмена"
     En, BtnUnassign -> "Unassign"
