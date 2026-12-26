@@ -175,6 +175,7 @@ pub type Msg {
   SchemaLoaded(Result(String, ApiError))
   // Navigation & actions
   NavigateBack
+  RequestRestart
   Restart
   RestartResult(Result(Record, ApiError))
   RequestFail
@@ -613,7 +614,11 @@ pub fn update(
       shared.Navigate(back_target(shared)),
     ])
 
-    // Restart
+    // Restart — confirm via modal first (mirrors RequestUnassign/RequestDelete)
+    RequestRestart -> #(model, effect.none(), [
+      shared.OpenDeleteConfirm("record-restart", model.record_id),
+    ])
+
     Restart -> {
       let eff = {
         use dispatch <- effect.from
@@ -1534,7 +1539,7 @@ fn render_record_execution(
           html.button(
             [
               attribute.class("btn btn-warning"),
-              event.on_click(Restart),
+              event.on_click(RequestRestart),
             ],
             [html.text("Restart")],
           )
