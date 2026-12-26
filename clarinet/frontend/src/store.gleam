@@ -42,6 +42,9 @@ pub type Model {
     checking_session: Bool,
     // Project branding
     project_name: String,
+    // Human-readable title for display (footer); falls back to project_name
+    // server-side and in the decoder.
+    project_title: String,
     project_description: String,
     // UI State
     loading: Bool,
@@ -213,6 +216,7 @@ pub fn init() -> Model {
     user: None,
     checking_session: True,
     project_name: "Clarinet",
+    project_title: "Clarinet",
     project_description: "Imaging Research Framework",
     loading: False,
     error: None,
@@ -248,6 +252,7 @@ pub fn reset_for_logout(model: Model) -> Model {
   Model(
     ..fresh,
     project_name: model.project_name,
+    project_title: model.project_title,
     project_description: model.project_description,
     viewers: model.viewers,
     locale: model.locale,
