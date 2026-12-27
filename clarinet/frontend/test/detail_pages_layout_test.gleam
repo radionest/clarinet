@@ -12,6 +12,7 @@ import cache
 import cache/bucket
 import clarinet_frontend/i18n
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -19,6 +20,7 @@ import gleeunit/should
 import lustre/element
 import main
 import pages/patients/detail as patient_detail
+import pages/record_types/detail as record_type_detail
 import pages/records/execute
 import pages/series/detail as series_detail
 import pages/studies/detail as study_detail
@@ -190,6 +192,24 @@ pub fn study_page_shows_viewer_column_only_with_viewers_test() {
   |> should.be_true
 }
 
+pub fn study_page_renders_records_in_server_order_test() {
+  let html =
+    render_study_with_items([make_record(30), make_record(20), make_record(10)])
+  assert_record_links_in_order(html, [30, 20, 10])
+}
+
+// --- Record type page ---
+
+pub fn record_type_page_renders_records_in_server_order_test() {
+  let html =
+    render_record_type_with_items([
+      make_record(30),
+      make_record(20),
+      make_record(10),
+    ])
+  assert_record_links_in_order(html, [30, 20, 10])
+}
+
 // --- Series page ---
 
 pub fn series_page_title_reads_number_and_description_test() {
@@ -313,6 +333,79 @@ fn render_study_series(viewers: List(info.ViewerInfo)) -> String {
     ctx,
   )
   |> element.to_string
+}
+
+fn render_study_with_items(items: List(models.Record)) -> String {
+  let key = bucket.Records(bucket.query_with_study("1.2.3"))
+  let ctx =
+    cache.init()
+    |> cache.put_study(make_study(Some("CT Chest")))
+    |> with_bucket(key, items, Some("c"))
+    |> make_shared
+  study_detail.view(
+    study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
+    ctx,
+  )
+  |> element.to_string
+}
+
+fn render_record_type_with_items(items: List(models.Record)) -> String {
+  let key = bucket.Records(bucket.query_with_record_type("liver_seg"))
+  let c =
+    cache.Model(
+      ..cache.init(),
+      record_type_stats: Some([make_record_type_stats()]),
+    )
+  let ctx =
+    c
+    |> with_bucket(key, items, Some("c"))
+    |> make_shared
+  record_type_detail.view(record_type_detail.Model(name: "liver_seg"), ctx)
+  |> element.to_string
+}
+
+fn assert_record_links_in_order(html: String, ids: List(Int)) -> Nil {
+  let positions =
+    ids
+    |> list.map(fn(id) {
+      let assert Ok(#(before, _)) =
+        string.split_once(html, "/records/" <> int.to_string(id) <> "\"")
+      string.length(before)
+    })
+  assert_strictly_increasing(positions)
+}
+
+fn assert_strictly_increasing(positions: List(Int)) -> Nil {
+  case positions {
+    [] | [_] -> Nil
+    [a, b, ..rest] -> {
+      should.be_true(a < b)
+      assert_strictly_increasing([b, ..rest])
+    }
+  }
+}
+
+fn make_record_type_stats() -> models.RecordTypeStats {
+  models.RecordTypeStats(
+    name: "liver_seg",
+    description: None,
+    label: Some("Liver segmentation"),
+    level: "series",
+    role_name: None,
+    min_records: None,
+    max_records: None,
+    total_records: 3,
+    records_by_status: models.RecordTypeStatusCounts(
+      preparing: 0,
+      blocked: 0,
+      pending: 3,
+      inwork: 0,
+      finished: 0,
+      failed: 0,
+      pause: 0,
+    ),
+    unique_users: 0,
+  )
 }
 
 fn render_series(description: Option(String)) -> String {

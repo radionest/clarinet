@@ -75,11 +75,7 @@ fn find_stats(shared: Shared, name: String) -> option.Option(RecordTypeStats) {
 
 fn render_detail(shared: Shared, stat: RecordTypeStats) -> Element(Msg) {
   let records_key = bucket.Records(bucket.query_with_record_type(stat.name))
-  let type_records =
-    cache.bucket_items(shared.cache, records_key)
-    |> list.sort(fn(a, b) {
-      int.compare(option.unwrap(a.id, 0), option.unwrap(b.id, 0))
-    })
+  let type_records = cache.bucket_items(shared.cache, records_key)
   let records_status = cache.bucket_status(shared.cache, records_key)
   let records_has_more = cache.bucket_has_more(shared.cache, records_key)
 
