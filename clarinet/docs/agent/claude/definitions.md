@@ -55,8 +55,8 @@ A file's level must be **no deeper** than the level of the record referencing it
 ## `FileRef` — binding a file to a RecordDef
 
 ```python
-FileRef(segmentation, "output")     # positional
-FileRef(segmentation, role="input") # named
+FileRef(segmentation, "output")  # positional
+FileRef(segmentation, role="input")  # named
 ```
 
 | Field | Type | Purpose |
@@ -140,33 +140,33 @@ from clarinet.flow import FileDef, FileRef, RecordDef
 
 segmentation = FileDef(
     pattern="segmentation_{user_id}.seg.nrrd",  # name depends on the user
-    level="STUDY",                                # lives in the study folder
+    level="STUDY",  # lives in the study folder
     description="Inspector defect segmentation",
 )
 
 # --- Record types ---
 
 first_check = RecordDef(
-    name="first-check",                            # kebab-case
+    name="first-check",  # kebab-case
     description="Initial study assessment",
     label="First check",
     level="STUDY",
-    role="doctor",                                 # standard role
-    min_records=2,                                 # each study is reviewed by 2 doctors
+    role="doctor",  # standard role
+    min_records=2,  # each study is reviewed by 2 doctors
     max_records=2,
-    data_schema="schemas/first-check.schema.json", # relative to plan/
+    data_schema="schemas/first-check.schema.json",  # relative to plan/
 )
 
 segment_ct = RecordDef(
     name="segment-ct-single",
     label="CT segment",
     level="STUDY",
-    role="inspector_CT",                           # must be in extra_roles
+    role="inspector_CT",  # must be in extra_roles
     min_records=2,
     max_records=4,
     slicer_script="scripts/segment.py",
     slicer_result_validator="validators/segment_validator.py",
     slicer_context_hydrators=["best_series_from_first_check"],
-    files=[FileRef(segmentation, "output")],       # output_file = path to this file
+    files=[FileRef(segmentation, "output")],  # output_file = path to this file
 )
 ```

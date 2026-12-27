@@ -27,20 +27,16 @@ keep the per-patient anon_id.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from clarinet.files import Files
 from clarinet.models import Record, RecordRead, User
+from clarinet.models.study import MASKED_STUDY_DATE as _MASKED_STUDY_DATE
 from clarinet.settings import settings
 from clarinet.utils.logger import logger
 
 if TYPE_CHECKING:
     from clarinet.repositories.record_repository import RecordRepository
-
-# Sentinel shown in place of the real study acquisition date for masked
-# (anonymized, non-superuser) records — neither the date nor its year leaks.
-_MASKED_STUDY_DATE = date(1976, 1, 1)
 
 
 def _mask_viewer_uids(uids: list[str] | None, anon_uids: Mapping[str, str]) -> list[str] | None:

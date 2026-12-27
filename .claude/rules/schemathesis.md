@@ -18,7 +18,7 @@ make test-schema-verbose      # Verbose with tracebacks
 
 ## Architecture
 
-- `tests/schema/conftest.py` — session-scoped fixtures: in-memory SQLite, auth overrides, no-op lifespan, CRUD link injection
+- `tests/schema/conftest.py` — session-scoped fixtures (in-memory SQLite, superuser, CRUD link injection); auth overrides and no-op lifespan are applied per test by the autouse `_schema_app_overrides` fixture and restored afterwards so they never leak to non-schema tests
 - `tests/schema/test_api_schema.py` — parametrized tests over all API endpoints (Phase 1 + 2)
 - `tests/schema/test_medium_endpoints.py` — medium-depth tests for read/list endpoints (Phase 1b, max_examples=50)
 - `tests/schema/test_critical_endpoints.py` — per-endpoint tests for 21 critical endpoints (Phase 3, max_examples=200)

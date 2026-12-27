@@ -21,7 +21,7 @@ from clarinet.repositories.base import BaseRepository
 def _file_links_eager_load() -> list[Any]:
     """Return selectinload options for file_links → file_definition chain."""
     return [
-        selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition),  # type: ignore[arg-type]  # type: ignore[arg-type]
+        selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition),  # type: ignore[arg-type]
     ]
 
 
@@ -47,7 +47,7 @@ class RecordTypeRepository(BaseRepository[RecordType]):
             select(RecordType).where(RecordType.name == id).options(*_file_links_eager_load())
         )
         result = await self.session.execute(statement)
-        entity = result.scalars().first()
+        entity: RecordType | None = result.scalars().first()
         if not entity:
             raise RecordTypeNotFoundError(id)
         return entity

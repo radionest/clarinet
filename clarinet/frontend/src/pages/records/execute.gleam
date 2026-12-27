@@ -74,8 +74,8 @@ pub type Model {
     /// Generation counter — bumped on every workflow_load_effect dispatch
     /// so late responses from rapid TogglePipeline clicks are dropped.
     workflow_request_id: Int,
-    // Activity section (record events + pipeline runs) — visible to anyone
-    // with record access; loaded on init alongside the record.
+    // Activity section (record events + pipeline runs) — admin-only; its
+    // load fires on init for admins only.
     activity: activity_feed.Model,
   )
 }
@@ -175,6 +175,7 @@ pub type Msg {
   SchemaLoaded(Result(String, ApiError))
   // Navigation & actions
   NavigateBack
+  RequestRestart
   Restart
   RestartResult(Result(Record, ApiError))
   RequestFail
@@ -232,6 +233,12 @@ pub fn init(
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   let #(activity, activity_eff, _activity_out) =
     activity_feed.init(activity_feed.RecordSource(record_id))
+  // Non-admins never see the activity section, so don't waste its two
+  // requests — same policy as the workflow section.
+  let activity_eff = case is_admin_user(shared) {
+    True -> activity_eff
+    False -> effect.none()
+  }
   let model =
     Model(
       record_id: record_id,
@@ -401,13 +408,16 @@ pub fn update(
       // Auto-return only on a completing submit (POST). Editing an already
       // finished record (PATCH, edit window) stays on the page — the cache
       // still holds the pre-submit status at this point, so Finished here
-      // means the submit was an edit. Direct URL entries stay put too.
-      let out = case
-        record_was_finished(model.record_id, shared),
-        shared.previous_route
-      {
-        False, Some(prev) -> list.append(out, [shared.Navigate(prev)])
-        _, _ -> out
+      // means the submit was an edit. The refetch above stays even when
+      // leaving: the form response carries no record to cache, unlike the
+      // no-form completion below.
+      let out = case record_was_finished(model.record_id, shared) {
+        True -> out
+        False ->
+          case auto_return_target(shared) {
+            Some(target) -> list.append(out, [shared.Navigate(target)])
+            None -> out
+          }
       }
       #(model, slicer_effect, out)
     }
@@ -436,10 +446,10 @@ pub fn update(
         shared.ShowSuccess("Record completed successfully"),
       ]
       // When auto-returning, skip the refetch — the response is already
-      // cached and the user is leaving the page. When staying (direct URL
-      // entry), refetch to pick up server-side flow effects.
-      let out = case shared.previous_route {
-        Some(prev) -> list.append(out, [shared.Navigate(prev)])
+      // cached and the user is leaving the page. When staying (admin on a
+      // direct URL entry), refetch to pick up server-side flow effects.
+      let out = case auto_return_target(shared) {
+        Some(target) -> list.append(out, [shared.Navigate(target)])
         None -> list.append(out, [shared.ReloadRecord(model.record_id)])
       }
       #(model, slicer_eff, out)
@@ -604,7 +614,11 @@ pub fn update(
       shared.Navigate(back_target(shared)),
     ])
 
-    // Restart
+    // Restart — confirm via modal first (mirrors RequestUnassign/RequestDelete)
+    RequestRestart -> #(model, effect.none(), [
+      shared.OpenDeleteConfirm("record-restart", model.record_id),
+    ])
+
     Restart -> {
       let eff = {
         use dispatch <- effect.from
@@ -1313,9 +1327,9 @@ fn dispatch_fire_effect(
 
 // --- Helpers ---
 
-/// Where "Back" / post-completion auto-return should lead: the page the
-/// user came from, or — on direct entry — the Records list for admins and the
-/// dashboard for non-admins (who can't open the admin-gated Records list).
+/// Where "Back" should lead: the page the user came from, or — on direct
+/// entry — the Records list for admins and the dashboard for non-admins
+/// (who can't open the admin-gated Records list).
 fn back_target(shared: Shared) -> router.Route {
   let fallback = case shared.user {
     Some(user) ->
@@ -1326,6 +1340,22 @@ fn back_target(shared: Shared) -> router.Route {
     None -> router.Home
   }
   option.unwrap(shared.previous_route, fallback)
+}
+
+/// Where a completing submit returns the user. With a known origin it is the
+/// originating page. Without one (page refresh, direct URL) admins stay on
+/// the record — they work down a list and the Records page is one click
+/// away — while non-admins go to the dashboard: it is the only page they
+/// can take the next task from.
+fn auto_return_target(shared: Shared) -> Option(router.Route) {
+  case shared.previous_route {
+    Some(prev) -> Some(prev)
+    None ->
+      case is_admin_user(shared) {
+        True -> None
+        False -> Some(router.Home)
+      }
+  }
 }
 
 /// Pre-submit status check: True when the cached record is already
@@ -1455,7 +1485,13 @@ fn render_record_execution(
     html.div([attribute.class("record-form-container card")], [
       case record.record_type {
         Some(record_type) ->
-          render_dynamic_form(model, record, record_type, shared.user)
+          render_dynamic_form(
+            model,
+            record,
+            record_type,
+            shared.user,
+            shared.locale,
+          )
         None -> error_view("Record type not found")
       },
     ]),
@@ -1503,7 +1539,7 @@ fn render_record_execution(
           html.button(
             [
               attribute.class("btn btn-warning"),
-              event.on_click(Restart),
+              event.on_click(RequestRestart),
             ],
             [html.text("Restart")],
           )
@@ -1528,12 +1564,14 @@ fn render_record_execution(
   ])
 }
 
-// Collapsed by default: the view never sets `open`, so a user's expand
-// survives re-renders. Data still loads on init, so expanding is instant.
+// Admin-only: regular users don't get the audit trail. Collapsed by default:
+// the view never sets `open`, so a user's expand survives re-renders. Data
+// loads on init, so expanding is instant.
 fn activity_section(model: Model, shared: Shared) -> Element(Msg) {
+  use <- bool.guard(!is_admin_user(shared), element.none())
   html.details([attribute.class("card")], [
     html.summary([], [
-      html.h3([], [html.text(shared.translate(i18n.NavActivity))]),
+      html.h2([], [html.text(shared.translate(i18n.NavActivity))]),
     ]),
     element.map(
       activity_feed.view(model.activity, shared.translate, [], []),
@@ -1581,7 +1619,7 @@ fn render_slicer_toolbar(
 
   html.div([attribute.class("slicer-toolbar card")], [
     html.div([attribute.class("slicer-toolbar-header")], [
-      html.h4([], [html.text("3D Slicer")]),
+      html.h2([], [html.text("3D Slicer")]),
       slicer_badge,
     ]),
     html.div([attribute.class("slicer-toolbar-actions")], [
@@ -1629,7 +1667,7 @@ fn render_output_files(record: Record) -> Element(Msg) {
     [] -> element.none()
     defs ->
       html.div([attribute.class("output-files card")], [
-        html.h4([], [html.text("Output Files")]),
+        html.h2([], [html.text("Output Files")]),
         html.ul(
           [attribute.class("output-files-list")],
           list.map(defs, fn(file_def) {
@@ -1656,11 +1694,6 @@ fn render_output_file_item(
 
   let action = case link_lookup, record.id {
     Ok(file_link), Some(id) ->
-      // target="_blank" — modem.init's global click handler treats this
-      // anchor as external and skips preventDefault, letting the browser
-      // perform the native download. Without it, modem routes the API URL
-      // through the SPA router, which renders 404. The `download`
-      // attribute keeps the file saving — no new tab actually opens.
       html.a(
         [
           attribute.class("btn btn-sm btn-outline"),
@@ -1668,7 +1701,6 @@ fn render_output_file_item(
             int.to_string(id),
             file_def.name,
           )),
-          attribute.target("_blank"),
           attribute.attribute("download", file_link.filename),
         ],
         [html.text("Download")],
@@ -1695,6 +1727,7 @@ fn render_dynamic_form(
   record: Record,
   record_type: RecordType,
   user: Option(models.User),
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   // Prefer hydrated schema over static schema
   let effective_schema = case model.hydrated_schema {
@@ -1714,9 +1747,15 @@ fn render_dynamic_form(
             record_type.ui_schema,
             model.record_id,
             record,
+            locale,
           )
         False ->
-          render_readonly_form(schema_json, record_type.ui_schema, record)
+          render_readonly_form(
+            schema_json,
+            record_type.ui_schema,
+            record,
+            locale,
+          )
       }
     }
     None -> {
@@ -1793,6 +1832,7 @@ fn render_editable_form(
   ui_schema_json: Option(String),
   record_id: String,
   record: Record,
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   let submit_url = case record.record_type {
     Some(models.RecordType(slicer_result_validator: Some(_), ..)) ->
@@ -1809,6 +1849,9 @@ fn render_editable_form(
     formosh_component.schema_string(schema_json),
     formosh_component.submit_url(submit_url),
     formosh_component.submit_method(method),
+    // formosh renders its own buttons and built-in text — follow the
+    // interface language via its locale switch ("en" default).
+    formosh_component.locale(i18n.locale_to_string(locale)),
     event.on("formosh-submit", decode_form_submit()),
   ]
 
@@ -1850,6 +1893,7 @@ fn render_readonly_form(
   schema_json: String,
   ui_schema_json: Option(String),
   record: Record,
+  locale: i18n.Locale,
 ) -> Element(Msg) {
   case record.data {
     None ->
@@ -1860,6 +1904,9 @@ fn render_readonly_form(
       let base_attrs = [
         formosh_component.schema_string(schema_json),
         formosh_component.read_only(True),
+        // Keep the read-only view on the interface language like the
+        // editable form — formosh's built-in value text follows the locale.
+        formosh_component.locale(i18n.locale_to_string(locale)),
         formosh_component.initial_values_string(data),
       ]
       formosh_component.element(append_ui_schema(base_attrs, ui_schema_json))
@@ -2015,7 +2062,7 @@ fn render_record_metadata(record: Record, shared: Shared) -> Element(Msg) {
 
 fn render_raw_data(data: String) -> Element(Msg) {
   html.div([attribute.class("raw-data")], [
-    html.h4([], [html.text("Record Data:")]),
+    html.h2([], [html.text("Record Data:")]),
     html.pre([attribute.class("json-display")], [
       html.code([], [html.text(data)]),
     ]),
@@ -2110,7 +2157,7 @@ fn render_workflow_section(model: Model, shared: Shared) -> Element(Msg) {
   // Collapsed like activity_section.
   html.details([attribute.class("card")], [
     html.summary([], [
-      html.h3([], [html.text(shared.translate(i18n.NavWorkflow))]),
+      html.h2([], [html.text(shared.translate(i18n.NavWorkflow))]),
     ]),
     html.p([attribute.class("workflow-hint text-muted")], [
       html.text(
@@ -2213,7 +2260,7 @@ fn workflow_side_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
   }
   html.aside([attribute.class("workflow-side-panel")], [
     html.div([attribute.class("workflow-side-panel-header")], [
-      html.h4([], [html.text("Details")]),
+      html.h3([], [html.text("Details")]),
       case model.workflow_selected_node, model.workflow_selected_edge {
         Some(_), _ | _, Some(_) ->
           html.button(
@@ -2315,7 +2362,7 @@ fn dry_run_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
     NoPlan -> element.none()
   }
   html.div([attribute.class("workflow-side-panel-body workflow-plan-panel")], [
-    html.h5([], [html.text("Dry-run: " <> label_text)]),
+    html.h4([], [html.text("Dry-run: " <> label_text)]),
     body,
     html.div(
       [attribute.class("workflow-plan-actions")],
@@ -2345,7 +2392,7 @@ fn render_picker_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
       html.div(
         [attribute.class("workflow-side-panel-body workflow-trigger-picker")],
         [
-          html.h5([], [html.text("Fire trigger for " <> node_label)]),
+          html.h4([], [html.text("Fire trigger for " <> node_label)]),
           html.div(
             [attribute.class("workflow-picker-kinds")],
             list.map(kinds, fn(k) { trigger_kind_radio(k, current_kind) }),
@@ -2432,7 +2479,7 @@ fn status_override_dropdown(current: Option(String)) -> Element(Msg) {
     html.label([], [html.text("Status override")]),
     html.select(
       [
-        attribute.class("form-control"),
+        attribute.class("form-input"),
         event.on_change(fn(value) {
           case value {
             "" -> PickerStatusOverrideChanged(None)
@@ -2536,7 +2583,7 @@ fn dispatch_picker_panel(model: Model) -> Element(Msg) {
       html.div(
         [attribute.class("workflow-side-panel-body workflow-picker-panel")],
         [
-          html.h5([], [
+          html.h4([], [
             html.text(
               "Dispatch "
               <> workflow_models.dispatch_kind_label(pending.kind)
@@ -2606,7 +2653,7 @@ fn dispatch_panel(model: Model) -> Element(Msg) {
   html.div(
     [attribute.class("workflow-side-panel-body workflow-dispatch-panel")],
     [
-      html.h5([], [html.text(header)]),
+      html.h4([], [html.text(header)]),
       body,
       html.div(
         [attribute.class("workflow-plan-actions")],

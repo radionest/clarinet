@@ -39,6 +39,7 @@ import pages/records/execute as record_execute
 import pages/records/list as records_list
 import pages/records/new as record_new
 import pages/register
+import pages/search as search_page
 import pages/series/detail as series_detail
 import pages/settings as settings_page
 import pages/studies/detail as study_detail
@@ -51,6 +52,7 @@ import shared.{type OutMsg}
 import sse
 import store.{type Model, type Msg}
 import utils/client_settings
+import utils/dom
 import utils/logger
 import utils/permissions
 import utils/storage as app_storage
@@ -258,6 +260,17 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       #(model, modem.push(path, query, option.None))
     }
 
+    // Focus <main> directly instead of fragment navigation: modem would
+    // pushState to <base href>#main-content (Home) and dispatch OnRouteChange
+    // while leaving focus on the skip link.
+    store.SkipToMainContent -> #(
+      model,
+      effect.from(fn(_dispatch) {
+        dom.focus_element("main-content")
+        Nil
+      }),
+    )
+
     // Session restoration
     store.CheckSessionResult(result) -> {
       case result {
@@ -404,6 +417,21 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
 
     store.NoOp -> #(model, effect.none())
 
+    // Navbar omnibox
+    store.GlobalSearchInput(v) ->
+      #(store.Model(..model, global_search: v), effect.none())
+
+    store.GlobalSearchSubmit -> {
+      let q = string.trim(model.global_search)
+      case q {
+        "" -> #(model, effect.none())
+        _ -> #(
+          store.Model(..model, global_search: ""),
+          dispatch_msg(store.Navigate(router.Search(q))),
+        )
+      }
+    }
+
     // Cache delegation (all data loading, caches, auto-assign)
     store.CacheMsg(cmsg) -> delegate_cache(model, cmsg)
 
@@ -487,6 +515,10 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         store.ConfirmDelete("record-user", _id) -> #(
           close_model,
           dispatch_msg(store.RecordExecuteMsg(record_execute.UnassignUser)),
+        )
+        store.ConfirmDelete("record-restart", _id) -> #(
+          close_model,
+          dispatch_msg(store.RecordExecuteMsg(record_execute.Restart)),
         )
         _ -> #(close_model, effect.none())
       }
@@ -746,6 +778,21 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         fn(m, s) { series_detail.update(m, page_msg, s) },
         store.SeriesDetailPage,
         store.SeriesDetailMsg,
+      )
+
+    // Global search page delegation
+    store.SearchMsg(page_msg) ->
+      delegate_page_update(
+        model,
+        fn(p) {
+          case p {
+            store.SearchPage(m) -> Ok(m)
+            _ -> Error(Nil)
+          }
+        },
+        fn(m, s) { search_page.update(m, page_msg, s) },
+        store.SearchPage,
+        store.SearchMsg,
       )
 
     // Record type page delegation
@@ -1045,6 +1092,7 @@ fn strip_stale_filters(route: Route) -> Route {
     router.Patients(_) -> router.Patients(dict.new())
     router.Studies(_) -> router.Studies(dict.new())
     router.AdminDashboard(_) -> router.AdminDashboard(dict.new())
+    router.AdminRecordTypes(_) -> router.AdminRecordTypes(dict.new())
     other -> other
   }
 }
@@ -1202,10 +1250,12 @@ fn init_page_for_route(model: Model, route: Route) -> #(Model, Effect(Msg)) {
         store.SeriesDetailPage,
         store.SeriesDetailMsg,
       )
-    router.AdminRecordTypes ->
+    router.Search(q) ->
+      init_page(model, search_page.init(q, _), store.SearchPage, store.SearchMsg)
+    router.AdminRecordTypes(filters) ->
       init_page(
         model,
-        record_types_list.init,
+        record_types_list.init(filters, _),
         store.RecordTypesListPage,
         store.RecordTypesListMsg,
       )
@@ -1493,6 +1543,8 @@ fn view_content(model: Model) -> Element(Msg) {
       element.map(study_detail.view(pm, shared), store.StudyDetailMsg)
     store.SeriesDetailPage(pm) ->
       element.map(series_detail.view(pm, shared), store.SeriesDetailMsg)
+    store.SearchPage(pm) ->
+      element.map(search_page.view(pm, shared), store.SearchMsg)
     store.RecordsListPage(pm) ->
       element.map(records_list.view(pm, shared), store.RecordsListMsg)
     store.RecordExecutePage(pm) ->
@@ -1626,7 +1678,7 @@ fn render_fail_modal(model: Model, record_id: String) -> Element(Msg) {
         html.label([], [html.text("Reason:")]),
         html.textarea(
           [
-            attribute.class("form-control"),
+            attribute.class("form-input"),
             attribute.attribute("rows", "3"),
             attribute.value(model.fail_reason),
             event.on_input(store.UpdateFailReason),
@@ -1682,10 +1734,17 @@ fn render_confirm_modal(model: Model) -> Element(Msg) {
         <> id
         <> "? If the record is in work, its status will be reset to pending.",
     )
+    store.ConfirmDelete("record-restart", id) -> #(
+      "Restart Record",
+      "Are you sure you want to restart record #"
+        <> id
+        <> "? Its status will be reset to pending and workflow triggers will re-fire.",
+    )
     _ -> #("Confirm", "Are you sure?")
   }
   let confirm_label = case model.modal_content {
     store.ConfirmDelete("record-user", _) -> "Unassign"
+    store.ConfirmDelete("record-restart", _) -> "Restart"
     _ -> "Delete"
   }
 

@@ -271,7 +271,7 @@ async def reconcile_record_types(
 
     # 1. Load existing RecordTypes with file_links eagerly loaded
     stmt = select(RecordType).options(
-        selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]  # type: ignore[arg-type]
+        selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]
     )
     db_result = await session.execute(stmt)
     db_types: dict[str, RecordType] = {rt.name: rt for rt in db_result.scalars().all()}

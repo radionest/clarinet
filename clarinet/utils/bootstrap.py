@@ -193,7 +193,7 @@ async def create_admin_user(
     async with db_manager.get_async_session_context() as session:
         # Check if admin user already exists
         existing_result = await session.execute(select(User).where(User.email == email))
-        existing_user = existing_result.scalar_one_or_none()
+        existing_user: User | None = existing_result.scalar_one_or_none()
 
         if existing_user:
             logger.info(f"Admin user with email '{email}' already exists")
@@ -210,7 +210,7 @@ async def create_admin_user(
 
         # Create new admin user
         hashed_password = get_password_hash(password)
-        admin_user = User(
+        admin_user: User = User(
             email=email,
             hashed_password=hashed_password,
             is_active=True,

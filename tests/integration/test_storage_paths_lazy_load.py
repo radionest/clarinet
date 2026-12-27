@@ -2,14 +2,15 @@
 
 Uses ``fresh_session`` (empty identity map, simulates a production request) so
 that any attempt to traverse ``Study.series`` from a non-eager-loaded Study
-raises ``MissingGreenlet`` immediately — the shared ``test_session``'s
-identity-map cache would otherwise mask such a bug.
+raises ``MissingGreenlet`` (bare on asyncpg and <=2.0, wrapped in
+``StatementError`` by SQLAlchemy 2.1 on sqlite) immediately — the shared
+``test_session``'s identity-map cache would otherwise mask such a bug.
 """
 
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy.exc import MissingGreenlet
+from sqlalchemy.exc import MissingGreenlet, StatementError
 from sqlmodel import select
 
 from clarinet.files._storage import _modalities_string, build_context
@@ -49,8 +50,12 @@ async def test_modalities_string_no_series_lazy_load(test_session, fresh_session
 
     assert _modalities_string(fresh_study) == "unknown"
 
-    with pytest.raises(MissingGreenlet):
+    with pytest.raises((MissingGreenlet, StatementError)) as exc_info:
         _ = fresh_study.series
+    # SQLAlchemy 2.1 wraps the loader error in StatementError on sqlite;
+    # asyncpg (and <=2.0) raises MissingGreenlet directly.
+    err = exc_info.value.orig if isinstance(exc_info.value, StatementError) else exc_info.value
+    assert isinstance(err, MissingGreenlet)
 
 
 @pytest.mark.asyncio
@@ -96,5 +101,9 @@ async def test_build_context_no_series_lazy_load(test_session, fresh_session):
     )
     assert ctx["study_modalities"] == "CT_PT"
 
-    with pytest.raises(MissingGreenlet):
+    with pytest.raises((MissingGreenlet, StatementError)) as exc_info:
         _ = fresh_study.series
+    # SQLAlchemy 2.1 wraps the loader error in StatementError on sqlite;
+    # asyncpg (and <=2.0) raises MissingGreenlet directly.
+    err = exc_info.value.orig if isinstance(exc_info.value, StatementError) else exc_info.value
+    assert isinstance(err, MissingGreenlet)

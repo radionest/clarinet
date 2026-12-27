@@ -4,22 +4,26 @@ target = "javascript"
 description = "Clarinet imaging trials framework frontend"
 
 [dependencies]
-lustre = "~> 5.6"
+# Held below 5.9: test/home_test.gleam calls Lustre's internal effect.perform,
+# whose parameter list can change between minor releases.
+lustre = ">= 5.8.0 and < 5.9.0"
 
 gleam_json = "~> 3.0"
 gleam_javascript = "~> 1.0"
-gleam_stdlib = "~> 0.63"
-gleam_http = "~> 4.3"
+gleam_stdlib = "~> 1.3"
+gleam_http = "~> 4.5"
 modem = "~> 2.1"
-gleam_fetch = "~> 1.3"
-formosh = { git = "git@github.com:radionest/gleam_formosh.git", ref = "587fada97f35036192824e8064467e1f2950172a" }
+gleam_fetch = "~> 1.4"
+formosh = { git = "git@github.com:radionest/gleam_formosh.git", ref = "06387757e595e3a64298e8f00debfd273fc3dc37" }
+# Pinned on purpose: plinth 0.11.0 renames the storage module and reshapes
+# window.location — it needs a code migration (#772), not a version bump.
 plinth = "~> 0.7.2"
-gleam_time = "~> 1.7"
+gleam_time = "~> 1.12"
 lazy_const = "~> 1.0"
 multipart_form = "~> 1.0"
 [dev-dependencies]
-gleeunit = "~> 1.4"
-lustre_dev_tools = "~> 2.3"
+gleeunit = "~> 1.11"
+lustre_dev_tools = "~> 2.4"
 
 [javascript]
 entry_point = "clarinet_frontend.gleam"

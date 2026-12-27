@@ -8,13 +8,14 @@ can be defined once and reused across multiple RecordTypes.
 import json
 import os
 import tomllib
-from typing import Any
+from typing import Any, cast
 
 import aiofiles
 from pydantic import BaseModel
 from sqlmodel import SQLModel
 
 from clarinet.exceptions.domain import ValidationError
+from clarinet.models.base import DicomQueryLevel
 from clarinet.models.file_schema import FileDefinitionRead, FileRole, GridMismatchAction
 from clarinet.utils.logger import logger
 
@@ -127,7 +128,7 @@ def resolve_file_references(
                 required=ref.required,
                 multiple=entry.multiple,
                 role=ref.role,
-                level=entry.level,
+                level=cast(DicomQueryLevel | None, entry.level),
                 grid_conform_to=entry.grid_conform_to,
                 on_grid_mismatch=entry.on_grid_mismatch,
             )

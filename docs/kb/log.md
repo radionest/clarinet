@@ -1,7 +1,13 @@
 # Update Log
 
+## 2026-12-03
+
+* **Update**: [Files and anonymization](./files-and-anonymization.md) — the anonymizer's retention policy is operator-configurable through two default-off settings: `anon_retain_tags` keeps listed tags verbatim (top-level only; identity and private tags rejected) and `anon_date_replacement` overwrites the profile's date sentinels recursively (→ D30–D32).
+
 ## 2026-09-29
 
+* **Update**: [Architecture](./architecture.md) — per-app browser state on a shared host: the session cookie is scoped to `root_url` (legacy `Path=/` expired at login/logout), localStorage keys to `clarinet{base_path}:`; a co-hosted root deploy needs its own `cookie_name`.
+* **Update**: [Imaging stack](./imaging-stack.md) — the client storage path is kept in localStorage under a per-app key (`storage.prefix_for`).
 * **Update**: [Persistence conventions](./persistence.md) — added the "Who owns migrations" contract (framework ships none; it owns portable models, the `run_env()` shim and the autogenerate tests), corrected the SQLite NOT NULL `ADD COLUMN` rule, and documented `run_env()` — its batch mode (constraint changes stay hand-written, no SQLite rebuild offline), keyword overrides, and the `raise` it puts in a lossy `Uuid` downgrade.
 
 ## 2026-09-27

@@ -215,6 +215,8 @@ async def test_anonymize_study_raises_on_failure_threshold() -> None:
         mock_settings.anon_per_study_patient_id = False
         mock_settings.anon_uid_salt = "test-salt"
         mock_settings.anon_failure_threshold = 0.5
+        mock_settings.anon_retain_tags = []
+        mock_settings.anon_date_replacement = None
         mock_settings.series_filter_excluded_modalities = []
         mock_settings.series_filter_min_instance_count = 0
         mock_settings.series_filter_unknown_modality_policy = "include"
@@ -280,6 +282,8 @@ async def test_anonymize_study_succeeds_below_threshold() -> None:
         mock_settings.anon_per_study_patient_id = False
         mock_settings.anon_uid_salt = "test-salt"
         mock_settings.anon_failure_threshold = 0.5
+        mock_settings.anon_retain_tags = []
+        mock_settings.anon_date_replacement = None
         mock_settings.dicom_cget_max_retries = 1
         mock_settings.series_filter_excluded_modalities = []
         mock_settings.series_filter_min_instance_count = 0
@@ -379,7 +383,9 @@ def _patch_settings(mock_settings: MagicMock, **overrides: object) -> None:
     """Defaults for the anonymization_service settings mock.
 
     anon_fail_on_send_error MUST be set explicitly: an unset MagicMock
-    attribute is truthy and would trip the fail-fast branch.
+    attribute is truthy and would trip the fail-fast branch. So must the
+    retention settings: DicomAnonymizer validates date_replacement, which an
+    unset MagicMock attribute fails.
     """
     mock_settings.anon_save_to_disk = False
     mock_settings.anon_send_to_pacs = False
@@ -387,6 +393,8 @@ def _patch_settings(mock_settings: MagicMock, **overrides: object) -> None:
     mock_settings.anon_uid_salt = "test-salt"
     mock_settings.anon_failure_threshold = 0.5
     mock_settings.anon_fail_on_send_error = False
+    mock_settings.anon_retain_tags = []
+    mock_settings.anon_date_replacement = None
     mock_settings.dicom_cget_max_retries = 1
     mock_settings.storage_path = "/tmp/test"
     for key, value in overrides.items():

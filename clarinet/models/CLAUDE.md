@@ -22,8 +22,8 @@ Deep reference: [Domain model](../../docs/kb/domain-model.md) (entities, levels,
 ## Computed Fields & Eager Loading
 
 Computed fields (e.g. `radiant`, `context_info_html`) are defined on **`RecordRead`** (Pydantic),
-not on `RecordBase`/`Record` (ORM). This prevents `MissingGreenlet` errors from lazy-loading in
-async SQLAlchemy. Pattern:
+not on `RecordBase`/`Record` (ORM). This prevents lazy-load errors (`MissingGreenlet`, or
+`StatementError` wrapping it on sqlite under 2.1) in async SQLAlchemy. Pattern:
 
 ```python
 record = await repo.get_with_relations(record_id)

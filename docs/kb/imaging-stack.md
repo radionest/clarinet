@@ -170,7 +170,10 @@ printable ASCII (0x20–0x7E), rejecting silently rather than raising so a bad
 header cannot break the unrelated endpoints that share the dependency. The path
 *content* is deliberately not parsed — UNC, a mounted POSIX path, a drive
 letter and `smb://…` are all legitimate, and Slicer on the client machine is
-the authority on what works locally.
+the authority on what works locally. The frontend keeps the value in
+localStorage under a key namespaced by the app's base path
+(`storage.prefix_for`), so apps under different sub-paths of one host keep
+separate values; the session cookie is scoped to `root_url` for the same reason.
 
 ### `__execResult` — how a validator writes into a record
 
@@ -180,11 +183,13 @@ against the schema (pass 1) → run the validator in Slicer → merge
 `__execResult` over the validated data, **validator wins** on collisions →
 re-validate the merged dict (pass 2) → persist.
 
-The canonical use is a field marked `"x-widget": "hidden"` in the JSON Schema:
-the form does not render it, the validator computes it. **Do not mark such
-fields `required`** — pass 1 runs against the still-empty form and would 422
-before Slicer ever runs. For a presence guarantee, use a custom Python validator
-with `run_on_partial=False`, which runs during pass 2.
+The canonical use is a field marked `"ui:widget": "hidden"` in the record
+type's UiSchema: the form does not render it, the validator computes it.
+Presentation hints live in the UiSchema only — formosh removed its `x-*` JSON
+Schema extensions in 0.11 and ignores a leftover `"x-widget": "hidden"`.
+**Do not mark such fields `required`** — pass 1 runs against the still-empty
+form and would 422 before Slicer ever runs. For a presence guarantee, use a
+custom Python validator with `run_on_partial=False`, which runs during pass 2.
 
 This merge exists because HTTP callbacks from a validator are impossible: at
 that moment the record is `inwork` and mid-transition, so prefill rejects it,

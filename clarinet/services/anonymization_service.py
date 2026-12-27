@@ -209,6 +209,8 @@ class AnonymizationService:
             salt=settings.anon_uid_salt,
             anon_patient_id=anon_patient_id,
             anon_patient_name=anon_patient_name,
+            retain_tags=settings.anon_retain_tags,
+            date_replacement=settings.anon_date_replacement,
         )
 
         anon_study_uid = anonymizer.generate_anon_uid(study_uid)

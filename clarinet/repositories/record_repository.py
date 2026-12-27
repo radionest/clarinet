@@ -7,13 +7,13 @@ SQLAlchemy InstrumentedAttribute on SQLModel classes (known limitation).
 import random
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from itertools import batched
 from typing import Any, assert_never
 from uuid import UUID
 
-from sqlalchemy import and_, distinct, exists, func, literal, or_, tuple_
+from sqlalchemy import Result, and_, case, distinct, exists, func, literal, or_, tuple_
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,7 +36,7 @@ from clarinet.models.base import DicomQueryLevel, RecordStatus
 from clarinet.models.file_schema import FileRole, RecordFileLink, RecordTypeFileLink
 from clarinet.models.patient import Patient
 from clarinet.models.record import RecordFindResult, RecordFindResultComparisonOperator, RecordType
-from clarinet.models.study import Series, Study
+from clarinet.models.study import MASKED_STUDY_DATE, Series, Study
 from clarinet.models.user import User, UserRolesLink
 from clarinet.repositories.base import BaseRepository
 from clarinet.services.events.capture import emit_entity
@@ -123,6 +123,16 @@ class _SortColumnKind(Enum):
     `_build_criteria_query` — removing it would cause a `MissingGreenlet`
     lazy-load in async context."""
 
+    STUDY_ALIAS = "study_alias"
+    """Resolves against the per-query `aliased(Study)` outerjoin created in
+    `find_page`. Same eager-load caveat as MODALITY_ALIAS: `extract_key`
+    reads `r.study.date` from the relationship, so it depends on
+    `selectinload(Record.study)` staying in `_build_criteria_query` —
+    removing it would cause a `MissingGreenlet` in async context.
+
+    For non-superusers `find_page` wraps the column so masked studies sort on
+    `MASKED_STUDY_DATE` rather than on the stored date."""
+
 
 @dataclass(frozen=True)
 class _SortSpec:
@@ -145,13 +155,15 @@ class _SortSpec:
         elif self.column_attr is not None:
             raise ValueError(f"{self.kind} sort spec must not carry column_attr")
 
-    def column(self, series_alias: Any) -> Mapped[Any] | None:
+    def column(self, series_alias: Any, study_alias: Any) -> Mapped[Any] | None:
         """Return the SQL column expression for ORDER BY / WHERE."""
         match self.kind:
             case _SortColumnKind.NONE:
                 return None
             case _SortColumnKind.MODALITY_ALIAS:
                 return col(series_alias.modality)
+            case _SortColumnKind.STUDY_ALIAS:
+                return col(study_alias.date)
             case _SortColumnKind.RECORD_COLUMN:
                 return col(self.column_attr)
             case _:
@@ -254,6 +266,22 @@ _SORT_SPECS: dict[SortOrder, _SortSpec] = {
         nullable=True,
         extract_key=lambda r: r.series.modality if r.series else None,
     ),
+    "study_date_asc": _SortSpec(
+        kind=_SortColumnKind.STUDY_ALIAS,
+        column_attr=None,
+        ascending=True,
+        nullable=True,
+        extract_key=lambda r: r.study.date if r.study else None,
+        cast_cursor=lambda raw: date.fromisoformat(raw),
+    ),
+    "study_date_desc": _SortSpec(
+        kind=_SortColumnKind.STUDY_ALIAS,
+        column_attr=None,
+        ascending=False,
+        nullable=True,
+        extract_key=lambda r: r.study.date if r.study else None,
+        cast_cursor=lambda raw: date.fromisoformat(raw),
+    ),
 }
 
 
@@ -305,6 +333,32 @@ def _keyset_where(
     )
 
 
+def _study_date_masked_sql(patient_alias: Any, study_alias: Any) -> Any:
+    """SQL form of :func:`_study_date_is_masked` over the sort's table aliases."""
+    return and_(
+        col(patient_alias.anon_name).is_not(None),
+        col(RecordType.mask_patient_data).is_(True),
+        col(study_alias.anon_uid).is_not(None),
+    )
+
+
+def _study_date_is_masked(record: Record) -> bool:
+    """Whether ``mask_record_patient_data`` hides this record's study date.
+
+    True for a non-superuser once the patient is anonymized, the record type
+    masks patient data and the study itself is anonymized. The study-date sort
+    orders on the SQL form of this predicate and puts the same verdict in its
+    cursor: the two forms must stay in step with each other and with
+    ``clarinet.api.masking``, or rows page wrong or reveal the stored date.
+    """
+    return (
+        record.patient.anon_name is not None
+        and record.record_type.mask_patient_data
+        and record.study is not None
+        and record.study.anon_uid is not None
+    )
+
+
 _COMPARISON_OPS: dict[RecordFindResultComparisonOperator, Callable[..., Any]] = {
     RecordFindResultComparisonOperator.eq: lambda f, v: f == v,
     RecordFindResultComparisonOperator.gt: lambda f, v: f > v,
@@ -325,7 +379,7 @@ def _record_type_with_files() -> Any:
 def _record_file_links_eager_load() -> Any:
     """Return selectinload chain for record → file_links → file_definition."""
     return (
-        selectinload(Record.file_links).selectinload(RecordFileLink.file_definition)  # type: ignore[arg-type]  # type: ignore[arg-type]
+        selectinload(Record.file_links).selectinload(RecordFileLink.file_definition)  # type: ignore[arg-type]
     )
 
 
@@ -446,7 +500,7 @@ class RecordRepository(BaseRepository[Record]):
             .options(_record_type_with_files(), _record_file_links_eager_load())
         )
         result = await self.session.execute(statement)
-        record = result.scalars().first()
+        record: Record | None = result.scalars().first()
         if not record:
             raise RecordNotFoundError(record_id)
         return record
@@ -480,7 +534,7 @@ class RecordRepository(BaseRepository[Record]):
         if lock:
             statement = statement.with_for_update()
         result = await self.session.execute(statement)
-        record = result.scalars().first()
+        record: Record | None = result.scalars().first()
         if not record:
             raise RecordNotFoundError(record_id)
         return record
@@ -771,8 +825,8 @@ class RecordRepository(BaseRepository[Record]):
         using the instance — the links exist either way.
 
         Args:
-            record: Record with ``record_type.file_links`` and ``file_links``
-                eagerly loaded.
+            record: Persisted Record (PK assigned) with ``record_type.file_links``
+                and ``file_links`` eagerly loaded.
             matched_files: Dict mapping file definition name to matched filename.
 
         Returns:
@@ -794,7 +848,17 @@ class RecordRepository(BaseRepository[Record]):
             fd = fd_map.get(name)
             if fd is None or fd.id in linked_ids:
                 continue
-            self.session.add(RecordFileLink(record=record, file_definition=fd, filename=filename))
+            assert record.id is not None
+            assert fd.id is not None
+            self.session.add(
+                RecordFileLink(
+                    record_id=record.id,
+                    file_definition_id=fd.id,
+                    record=record,
+                    file_definition=fd,
+                    filename=filename,
+                )
+            )
             created += 1
         try:
             await self.session.commit()
@@ -835,8 +899,10 @@ class RecordRepository(BaseRepository[Record]):
         await self.session.flush()
 
         # Create new file links
+        assert record.id is not None
         for name, filename in matched_files.items():
             fd = fd_map[name]
+            assert fd.id is not None
             link = RecordFileLink(
                 record_id=record.id,
                 file_definition_id=fd.id,
@@ -1079,7 +1145,8 @@ class RecordRepository(BaseRepository[Record]):
             case _:
                 raise ValueError(f"Unsupported level for record count: {level}")
         result = await self.session.execute(query)
-        return result.scalar_one()
+        count: int = result.scalar_one()
+        return count
 
     async def get_record_type(self, name: str, *, with_files: bool = True) -> RecordType:
         """Get a RecordType by name with file_links eagerly loaded.
@@ -1098,7 +1165,7 @@ class RecordRepository(BaseRepository[Record]):
             RecordTypeNotFoundError: If record type doesn't exist
         """
         if not with_files:
-            record_type_by_pk = await self.session.get(RecordType, name)
+            record_type_by_pk: RecordType | None = await self.session.get(RecordType, name)
             if record_type_by_pk is None:
                 raise RecordTypeNotFoundError(name)
             return record_type_by_pk
@@ -1106,11 +1173,11 @@ class RecordRepository(BaseRepository[Record]):
             select(RecordType)
             .where(RecordType.name == name)
             .options(
-                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]  # type: ignore[arg-type]
+                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]
             )
         )
         result = await self.session.execute(stmt)
-        record_type = result.scalars().first()
+        record_type: RecordType | None = result.scalars().first()
         if not record_type:
             raise RecordTypeNotFoundError(name)
         return record_type
@@ -1547,17 +1614,43 @@ class RecordRepository(BaseRepository[Record]):
         statement = await self._build_criteria_query(criteria)
         sort_spec = _SORT_SPECS[sort]
 
-        # Optional join for modality sort (Series may not be filtered elsewhere)
+        # Optional joins for alias sorts (Series/Study may not be filtered elsewhere)
         series_sort_alias: Any = None
+        study_sort_alias: Any = None
         if sort_spec.kind is _SortColumnKind.MODALITY_ALIAS:
             series_sort_alias = aliased(Series)
             statement = statement.outerjoin(
                 series_sort_alias,
                 col(Record.series_uid) == col(series_sort_alias.series_uid),
             )
+        elif sort_spec.kind is _SortColumnKind.STUDY_ALIAS:
+            study_sort_alias = aliased(Study)
+            statement = statement.outerjoin(
+                study_sort_alias,
+                col(Record.study_uid) == col(study_sort_alias.study_uid),
+            )
 
-        sort_col = sort_spec.column(series_sort_alias)
+        sort_col: Any = sort_spec.column(series_sort_alias, study_sort_alias)
         ascending = sort_spec.ascending
+
+        # A non-superuser must not learn a masked study's stored date from the
+        # sort: order and page on the date that viewer is shown instead.
+        # ``role_names`` is attached for non-superusers only.
+        mask_study_date = (
+            sort_spec.kind is _SortColumnKind.STUDY_ALIAS and criteria.role_names is not None
+        )
+        if mask_study_date:
+            patient_sort_alias = aliased(Patient)
+            statement = statement.outerjoin(
+                patient_sort_alias, col(Record.patient_id) == col(patient_sort_alias.id)
+            )
+            sort_col = case(
+                (
+                    _study_date_masked_sql(patient_sort_alias, study_sort_alias),
+                    MASKED_STUDY_DATE,
+                ),
+                else_=sort_col,
+            )
 
         # Sort order: primary by sort column (NULLS LAST for nullable), tie-break by id.
         if sort == "changed_at_desc":
@@ -1612,7 +1705,11 @@ class RecordRepository(BaseRepository[Record]):
         if len(records) > limit:
             records = records[:limit]
             last = records[-1]
-            next_cursor = encode_cursor(sort, sort_spec.extract_key(last), last.id)  # type: ignore[arg-type]
+            sort_key = sort_spec.extract_key(last)
+            if mask_study_date and _study_date_is_masked(last):
+                sort_key = MASKED_STUDY_DATE
+            assert last.id is not None  # a DB-fetched record always carries its pk
+            next_cursor = encode_cursor(sort, sort_key, last.id)
         else:
             next_cursor = None
 
@@ -1805,7 +1902,7 @@ class RecordRepository(BaseRepository[Record]):
         if user.is_superuser or not patient_ids:
             return sorted(patient_ids)
 
-        result = await self.session.execute(
+        result: Result[str, str | None, int | None] = await self.session.execute(
             select(Patient.id, Patient.anon_name, Patient.auto_id).where(
                 col(Patient.id).in_(patient_ids)
             )
@@ -1878,7 +1975,8 @@ class RecordRepository(BaseRepository[Record]):
                     )
                 ),
             ):
-                for patient_id, uid, anon in (await self.session.execute(query)).all():
+                result: Result[str, str, str | None] = await self.session.execute(query)
+                for patient_id, uid, anon in result.all():
                     if not anon:
                         continue
                     if anon in uid_set:
@@ -1934,7 +2032,7 @@ class RecordRepository(BaseRepository[Record]):
             select(RecordType)
             .where(col(RecordType.name).in_(names))
             .options(
-                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]  # type: ignore[arg-type]
+                selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)  # type: ignore[arg-type]
             )
         )
         type_map = {rt.name: rt for rt in types_result.scalars().all()}

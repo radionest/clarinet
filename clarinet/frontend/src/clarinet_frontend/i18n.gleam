@@ -16,12 +16,14 @@ pub type Key {
   NavQuartoReports
   NavWorkflow
   NavAdmin
+  NavSearchPlaceholder
 
   // --- Common buttons ---
   BtnLogout
   BtnView
   BtnEdit
   BtnChange
+  BtnClose
   BtnCancel
   BtnUnassign
   BtnAssign
@@ -33,6 +35,7 @@ pub type Key {
   BtnClearFilters
   BtnLogin
   BtnNewPatient
+  BtnSearch
   BtnCreateRecord
 
   // --- Common table headers ---
@@ -88,6 +91,7 @@ pub type Key {
   FilterAllUsers
 
   // --- Layout ---
+  SkipToContent
   FooterCopyright(project_name: String, project_description: String)
 
   // --- Login ---
@@ -209,6 +213,11 @@ pub type Key {
   StudyMsgDeleteFailed
   StudyMsgLoadFailed
   StudyLoading(uid: String)
+
+  // --- Search ---
+  SearchTitle
+  SearchNoResults
+  SearchFailed
 
   // --- Series ---
   SeriesPrefix(uid: String)
@@ -430,6 +439,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, NavWorkflow -> "Граф процессов"
     En, NavAdmin -> "Admin"
     Ru, NavAdmin -> "Админ"
+    En, NavSearchPlaceholder -> "Search: ID, anon ID, study/series UID…"
+    Ru, NavSearchPlaceholder -> "Поиск: ID, анон ID, UID исследования/серии…"
 
     // --- Common buttons ---
     En, BtnLogout -> "Logout"
@@ -440,6 +451,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, BtnEdit -> "Изменить"
     En, BtnChange -> "Change"
     Ru, BtnChange -> "Изменить"
+    En, BtnClose -> "Close"
+    Ru, BtnClose -> "Закрыть"
     En, BtnCancel -> "Cancel"
     Ru, BtnCancel -> "Отмена"
     En, BtnUnassign -> "Unassign"
@@ -462,6 +475,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, BtnLogin -> "Войти"
     En, BtnNewPatient -> "New Patient"
     Ru, BtnNewPatient -> "Новый пациент"
+    En, BtnSearch -> "Search"
+    Ru, BtnSearch -> "Найти"
     En, BtnCreateRecord -> "Create Record"
     Ru, BtnCreateRecord -> "Создать запись"
 
@@ -562,6 +577,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, FilterAllUsers -> "Все пользователи"
 
     // --- Layout ---
+    En, SkipToContent -> "Skip to content"
+    Ru, SkipToContent -> "К содержимому"
     En, FooterCopyright(name, desc) -> "© 2024 " <> name <> " " <> desc
     Ru, FooterCopyright(name, desc) -> "© 2024 " <> name <> " " <> desc
 
@@ -798,6 +815,14 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, StudyMsgLoadFailed -> "Не удалось загрузить исследование"
     En, StudyLoading(uid) -> "Loading study " <> uid
     Ru, StudyLoading(uid) -> "Загрузка исследования " <> uid
+
+    // --- Search ---
+    En, SearchTitle -> "Global Search"
+    Ru, SearchTitle -> "Универсальный поиск"
+    En, SearchNoResults -> "Nothing found."
+    Ru, SearchNoResults -> "Ничего не найдено."
+    En, SearchFailed -> "Search failed"
+    Ru, SearchFailed -> "Поиск не удался"
 
     // --- Series ---
     En, SeriesPrefix(uid) -> "Series: " <> uid

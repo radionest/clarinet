@@ -4,6 +4,41 @@
 
 ### Added
 
+- **The data forms follow the interface language.** formosh 0.12.0 ships a
+  locale switch with a Russian catalogue of every string it renders
+  built-in, and both formosh hosts — the record execution form and the
+  record type edit form — now pass the interface locale through it. A
+  Russian interface no longer shows "Submit" / "Reset" under Russian
+  labels: buttons render as "Отправить" / "Сбросить", and validation
+  messages, Yes/No values ("Да" / "Нет") and upload errors come
+  translated too. English stays the default locale, and per-key
+  overrides remain available through formosh's `messages` attribute.
+  The bump also picks up formosh's re-validate-on-Reset fix, so Submit
+  reflects the reset form's validity.
+- **Records tables show and sort by the study date.** The shared
+  study/series cell (Records page, patient detail) leads with the study's
+  acquisition date (`2024-05-12 abdomen / MR - ABDOMEN`), so same-named
+  studies are tellable apart at a glance, and the column is sortable
+  server-side (`study_date_asc` / `study_date_desc`, NULLS LAST for
+  patient-level records, keyset-cursor safe). Masking is unchanged:
+  non-superusers still see the `1976-01-01` sentinel for anonymized patients,
+  and the sort follows it: those rows order on the sentinel, so neither the
+  ordering nor the paging cursor gives away the stored date.
+- **Universal search (omnibox) across all identifiers.** `POST /api/search`
+  (admin-gated) resolves one free-form query route-by-shape: `auto_id` (bare
+  digits or `f"{anon_id_prefix}_{auto_id}"`, guarded against int4 overflow),
+  dotted UIDs — the anonymized `2.25.*` convention first, then raw
+  study/series UIDs (each study-then-series; a series hit resolves to its
+  parent study) — per-study anonymization hashes when
+  `anon_per_study_patient_id` is on, and DICOM LO PatientIDs; when no exact
+  lookup hit, it falls back to an `ilike` search over patient
+  id/name/anon_name. The Gleam frontend gains a `/search?q=…` page and a
+  navbar omnibox (En/Ru). **Downstream migration:** the framework ships no
+  migrations of its own, so the new indexes on `study.anon_uid` /
+  `series.anon_uid` need one generated in the project —
+  `clarinet db migrate create -m "add anon_uid indexes"` (review the
+  generated file: autogenerate diffs against the live database and may
+  bundle unrelated pending model changes), then `clarinet db migrate`.
 - **The NRRD header to LPS grid resolver is public.**
   `clarinet.services.image.nrrd_grid_from_header(header, source=None, *,
   spatial=slice(0, 3))` and its `NrrdGrid` result place a pynrrd header's
@@ -30,9 +65,30 @@
   as an `OSError`). A worker configured for a c-move mode but holding no
   listener now warns at startup, naming `--dicom AET:PORT`, instead of starting
   cleanly and failing at its first retrieve.
+- **The anonymizer's retention policy is configurable.** `anon_retain_tags`
+  keeps the listed DICOM tags — keywords or `GGGG,EEEE` pairs, top-level
+  elements only — verbatim on the anonymized copy, on top of the
+  `SeriesDescription` clarinet always kept; `["PatientSex", "PatientAge"]` is
+  DICOM PS3.15's Retain Patient Characteristics option — what keeps sex and
+  age — and a project that also needs the birth date adds
+  `"PatientBirthDate"`.
+  `anon_date_replacement` names a `YYYYMMDD` date that replaces the
+  `00010101` / `00010101010101.000000+0000` sentinels the profile writes,
+  recursively, at midnight. Both default off. An entry that does not resolve,
+  names one of the identity tags the anonymizer replaces itself (`PatientID`,
+  `PatientName`, the Study/Series/SOP Instance UIDs, `FrameOfReferenceUID`) or
+  names a private tag fails at settings load.
 
 ### Breaking
 
+- **formosh 0.11.0 drops the `x-*` schema extensions.** `x-widget`, `x-accept`,
+  `x-max-file-size`, `x-addable` and `x-removable` on JSON Schema nodes are
+  ignored — formosh logs one `console.warn` naming the paths where it found
+  them. A field hidden with `"x-widget": "hidden"`, the way the Slicer docs
+  kept validator-filled fields out of the form, now renders as an ordinary
+  input. Move each hint to the record type's UiSchema (`ui_schema`, or the
+  `{name}.ui_schema.json` sidecar): `{"x_min": {"ui:widget": "hidden"}}`.
+  Clarinet's own schemas carried none of these keys.
 - **`clarinet.api.masking.mask_records` is async and takes a repository.**
   `await mask_records(records, user, repo)` (and the new single-record
   `mask_record`) resolve the viewer-list anon UIDs through
@@ -440,6 +496,20 @@
   reach `/dicom-web` must also override
   `clarinet.api.dependencies.current_dicomweb_user`.
 
+### Changed
+
+- **SQLAlchemy upgraded 2.0.59 → 2.1.10.** One observable change for
+  downstream code: an illegal lazy-load in async SQLAlchemy can now surface as
+  `sqlalchemy.exc.StatementError` wrapping `MissingGreenlet` (`.orig`) — on
+  sqlite under 2.1 it is wrapped, while asyncpg and <=2.0 raise
+  `MissingGreenlet` directly — so exception handlers and `pytest.raises`
+  assertions must accept both — see the eager-loading guidance in
+  `docs/kb/persistence.md`. Dev-facing: SQLAlchemy's own mypy
+  plugin is removed in 2.1 and dropped from the mypy config
+  (`pyproject.toml`), and `session.execute()` results now need explicit
+  `Result`/`Row` annotations (applied across the repositories and the DB
+  scrubber).
+
 ### Deprecated
 
 - **`export_segmentation(reference_volume=)` → `conform_to=`; removed in the
@@ -467,6 +537,21 @@
 
 ### Security
 
+- **Security floors are raised to the first patched releases of the current
+  Dependabot advisories.** `aiohttp` rises to `>=3.14.4`, `mako` to `>=1.4.2`,
+  `pillow` to `>=13.0.0`, `pyjwt` to `>=2.15.0` and `tornado` to `>=6.6.1`, and
+  three more runtime transitive dependencies get a floor as a base dependency:
+  `certifi>=2026.10.18`, `dnspython>=2.9.2` and `multidict>=6.9.1`. The
+  dev/docs-only ones (`urllib3>=2.8.0`, `werkzeug>=3.1.9`,
+  `graphql-core>=3.2.12`) are constrained in `[tool.uv]
+  constraint-dependencies`, restored for that purpose, and `black` rises to
+  `>=26.10.1` in the dev group. In the lock, `yarl` moves to 1.25.1, as
+  aiohttp 3.14.5 requires; it gets no floor of its own. Pillow 13 changes a
+  few edge cases (saving I-mode images as PNG, `ImageColor.getcolor()` for
+  `RGBa`/`La`, duplicate TIFF tags) and removes some private or little-used
+  APIs; Clarinet does not import PIL, so only a downstream project that
+  imports it is affected. A downstream environment pinned below any of the
+  new floors no longer resolves until it upgrades.
 - **The general API no longer caches authenticated users.** Every route outside
   `/dicom-web` checks the session and the `X-Internal-Token` admin row against
   the database on each request, so a revoked, limit-evicted or deactivated
@@ -590,6 +675,7 @@
   ```python
   # against a copy of the deployment's DB
   from clarinet.files import validate_file_pattern
+
   for name, pattern, multiple in rows:  # SELECT name, pattern, multiple FROM filedefinition
       try:
           validate_file_pattern(pattern, is_collection=multiple)
@@ -737,6 +823,10 @@
   buttons (the id or date is the link); Delete Study / Delete Patient moved
   from the header to the bottom of the page, and the patient's PACS search
   lives in the Studies card header.
+- **The record page's Activity feed is admin-only.** Regular users no longer
+  see the section, and the page no longer requests the record's events and
+  pipeline runs for them. The endpoints (`GET /api/records/{id}/events`,
+  `/runs`) are unchanged and still answer to anyone with record access.
 - Hard invalidation (`POST /records/{id}/invalidate`, RecordFlow
   `invalidate_records()`) now always fires `on_status("pending")` flows —
   even when the record was already `pending`. Previously an already-pending
@@ -761,6 +851,33 @@
 
 ### Fixed
 
+- **Fresh installs no longer crash at startup on SQLAlchemy 2.1.** Clarinet
+  now depends on `sqlalchemy[asyncio]`. SQLAlchemy 2.1 ships greenlet only
+  under that extra and sqlmodel asks for plain SQLAlchemy, so every install
+  resolved outside `uv.lock` — the offline dependency bundle for the VM
+  deploy, a downstream app's fresh venv — landed without greenlet and the
+  `clarinet` CLI died at its first import of `sqlalchemy.ext.asyncio`:
+  `db init`, `ohif install` and `quarto install` failed during the deploy,
+  and the API answered 502 behind nginx. Lock-based installs are unchanged.
+  A `dist/deps` wheel cache downloaded from a pre-fix wheel has no greenlet
+  wheel (SQLAlchemy 2.1 does not ask for it), and the cache is reused as long
+  as its `.extras` marker matches, so the next offline VM deploy fails at
+  `pip install --no-index`: delete the cache or re-run `make build-deps`
+  first (#734).
+- **JSON responses no longer raise a FastAPI deprecation warning.** The app set
+  `ORJSONResponse` as its default response class, and FastAPI deprecates that
+  class in every version Clarinet accepts (0.133 and later), so each response
+  rendered through it raised a `FastAPIDeprecationWarning` — printed once per
+  process, and pointing at `fastapi/routing.py` rather than at the app. The app
+  now keeps the FastAPI default, which serializes typed routes straight from
+  Pydantic to JSON bytes instead of model → dict → orjson. Response bodies are
+  byte-identical, with one exception: an integer beyond 64 bits inside a
+  free-form `Any` field (such as record data) no longer fails the whole
+  response with a 500 and is returned as a JSON number, which JavaScript
+  readers read with lost precision above 2^53. A project route without a
+  response model no longer has its return value rendered by orjson: UUID,
+  datetime and enum values are handled the same way, while a NaN or Infinity
+  float now fails the response instead of being written as `null`.
 - **`clarinet quarto new` no longer fails on the default Quarto 1.4.557.**
   Generating the default `reference.docx` (no `--from-docx`, none in the
   reports folder yet) exited 1 with `pandoc produced no output`: that Quarto's
@@ -869,6 +986,17 @@
   picks the storage path up from the per-project cookie — check it once per
   project, since a value saved while the leak was live may belong to another
   project.
+- **Projects deployed under sub-paths of one host no longer log each other
+  out.** Every project set `clarinet_session; Path=/`, so logging in to one
+  overwrote the session of every other. The cookie is now `Path={root_url}`;
+  login and logout also expire the old `Path=/` cookie, which would otherwise
+  shadow the scoped one. The cookie name is unchanged. **Upgrade notes:**
+  upgrade every project on a host together — one still on an older release keeps
+  setting `Path=/` and logs the others out; users log in once more per project.
+  In nginx, give each project its own authz location (`{base_path}/_clarinet_authz`) and namespace its cache key,
+  `proxy_cache_key {base_path}:$cookie_clarinet_session;` (see
+  `docs/orthanc-dicomweb-proxy.md`). A root deploy (`root_url=""`) on the same
+  host as sub-path projects still collides; give it its own `cookie_name`.
 - The patient, study, series and record-type info cards lay out as a
   label/value grid, as the record page always did — every label used to
   stack above its value (the grid rule only matched a `<dl>` nested inside
@@ -1154,6 +1282,19 @@
   TOML mode only the edited type is re-exported, so the next startup rejects
   the disagreement until the other types' TOML files match (follow-up: #564,
   re-validate and re-export sibling types).
+- **A non-admin keeps the picked task type and lands on the dashboard after
+  each answer.**
+  The "take a task" picker on the home page reset to the placeholder every
+  time the page was remounted, and the claim → answer → back loop remounts
+  it for every record, so a user working through a pool had to pick the same
+  type again each time. The pick now lives in the browser's localStorage
+  (swept on logout, like the worklist collapse state) and is restored on
+  return; while the pool offers no task of that type, nothing is selected.
+  The auto-return after a completing submit stayed on the record whenever the
+  originating page was unknown — after a page refresh or on a direct link —
+  leaving non-admins on a finished record; they now go to the dashboard, the
+  only page they can take the next task from. Admins and edit-window
+  re-submits of finished records are unchanged.
 
 ## 0.7.0 — Post-submit edit locking (RecordType.editable / edit_window_days)
 

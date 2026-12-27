@@ -3,9 +3,11 @@
 from pathlib import Path
 
 import pytest
+from fastapi.datastructures import DefaultPlaceholder
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
+from clarinet.api.app import create_app
 from clarinet.models.record import RecordType
 from clarinet.models.user import User
 from tests.utils.urls import HEALTH
@@ -40,6 +42,17 @@ async def test_spa_title_html_escaped(tmp_path: Path, monkeypatch: pytest.Monkey
     assert response.status_code == 200
     assert "A &lt;b&gt; &amp; &quot;c&quot;" in response.text
     assert "<b>" not in response.text
+
+
+def test_app_keeps_fastapi_default_response_class() -> None:
+    """A custom default response class turns off the direct Pydantic-to-JSON path.
+
+    FastAPI serializes a typed route straight to JSON bytes only while the
+    default response class is left unset. The former ``ORJSONResponse`` default
+    sent every typed route through model -> dict -> orjson and raised a
+    ``FastAPIDeprecationWarning`` on each JSON response.
+    """
+    assert isinstance(create_app().router.default_response_class, DefaultPlaceholder)
 
 
 @pytest.mark.asyncio

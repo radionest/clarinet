@@ -2,6 +2,7 @@
 import api/models.{type FileDefinition, type RecordType}
 import api/records
 import api/types
+import clarinet_frontend/i18n
 import config
 import formosh/component as formosh_component
 import gleam/dict
@@ -128,7 +129,7 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
     fn() { loading_view(model.name) },
     fn() {
       case dict.get(shared.cache.record_types, model.name) {
-        Ok(rt) -> render_edit(rt, model.name)
+        Ok(rt) -> render_edit(rt, model.name, shared.locale)
         Error(_) -> loading_view(model.name)
       }
     },
@@ -217,7 +218,11 @@ const record_type_edit_schema = "{
   }
 }"
 
-fn render_edit(rt: RecordType, name: String) -> Element(Msg) {
+fn render_edit(
+  rt: RecordType,
+  name: String,
+  locale: i18n.Locale,
+) -> Element(Msg) {
   html.div([attribute.class("container")], [
     html.div([attribute.class("page-header")], [
       html.h1([], [
@@ -249,6 +254,9 @@ fn render_edit(rt: RecordType, name: String) -> Element(Msg) {
           config.base_path() <> "/api/records/types/" <> name,
         ),
         formosh_component.submit_method("PATCH"),
+        // formosh renders its own buttons and built-in text — follow the
+        // interface language via its locale switch ("en" default).
+        formosh_component.locale(i18n.locale_to_string(locale)),
         formosh_component.initial_values_string(build_initial_values(rt)),
         event.on("formosh-submit", decode_edit_submit(name)),
       ]),

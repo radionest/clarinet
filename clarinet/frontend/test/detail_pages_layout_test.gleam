@@ -38,9 +38,29 @@ pub fn record_page_collapses_activity_and_workflow_after_actions_test() {
   tags |> list.length |> should.equal(2)
   tags |> list.any(string.contains(_, "open")) |> should.be_false
   let assert Ok(#(_, after_activity)) =
-    string.split_once(tail, "<summary><h3>Activity</h3></summary>")
+    string.split_once(tail, "<summary><h2>Activity</h2></summary>")
   after_activity
-  |> string.contains("<summary><h3>Workflow</h3></summary>")
+  |> string.contains("<summary><h2>Workflow</h2></summary>")
+  |> should.be_true
+}
+
+// Regular users open this page to fill in the form; the audit trail behind
+// the activity feed is for admins only.
+pub fn record_page_hides_activity_from_non_admin_test() {
+  let html = render_record_as(make_record(42), make_user(is_superuser: False))
+  let assert Ok(#(content, tail)) = string.split_once(html, "page-actions")
+  content |> string.contains("<details") |> should.be_false
+  details_tags(tail) |> list.length |> should.equal(0)
+  html
+  |> string.contains("<summary><h2>Activity</h2></summary>")
+  |> should.be_false
+}
+
+pub fn record_page_shows_activity_to_admin_role_test() {
+  let admin =
+    models.User(..make_user(is_superuser: False), role_names: ["admin"])
+  render_record_as(make_record(42), admin)
+  |> string.contains("<summary><h2>Activity</h2></summary>")
   |> should.be_true
 }
 
@@ -91,6 +111,28 @@ pub fn patient_page_links_each_study_and_record_once_test() {
   let html = render_patient()
   links_to(html, "/studies/1.2.3") |> should.equal(1)
   links_to(html, "/records/7") |> should.equal(1)
+}
+
+pub fn patient_page_records_cell_leads_with_study_date_test() {
+  let record =
+    models.Record(
+      ..make_record(7),
+      study: Some(make_study(Some("CT Chest"))),
+      series: Some(models.Series(..make_series(Some("T2 AX")), records: None)),
+    )
+  render_patient_with([record])
+  |> string.contains("2024-03-01 CT Chest / MR - T2 AX")
+  |> should.be_true
+}
+
+/// Regression guard: records without a study (patient-level) keep rendering "-".
+pub fn patient_page_records_cell_without_study_stays_dash_test() {
+  let html = render_patient_with([make_record(7)])
+  // The Study / Series header is sortable: the label is wrapped in a button.
+  html |> string.contains(">Study / Series</button></th>") |> should.be_true
+  // The study/series cell (the only class="cell-desc" cell in the table)
+  // of a study-less record renders just the dash, not a joined summary.
+  html |> string.contains("<td class=\"cell-desc\">-</td>") |> should.be_true
 }
 
 // --- Study page ---
@@ -170,7 +212,16 @@ pub fn modal_keeps_page_at_the_same_root_position_test() {
 // --- Rendering ---
 
 fn render_record(record: models.Record) -> String {
-  let ctx = make_shared(cache.put_record(cache.init(), record))
+  render_record_as(record, make_user(is_superuser: True))
+}
+
+/// The record page as seen by `user`, with `record` already in the cache.
+fn render_record_as(record: models.Record, user: models.User) -> String {
+  let ctx =
+    shared.Shared(
+      ..make_shared(cache.put_record(cache.init(), record)),
+      user: Some(user),
+    )
   let #(model, _eff, _out) = execute.init("42", ctx)
   execute.view(
     execute.Model(..model, record_load_status: load_status.Loaded),
@@ -180,6 +231,10 @@ fn render_record(record: models.Record) -> String {
 }
 
 fn render_patient() -> String {
+  render_patient_with([make_record(7), make_record(8)])
+}
+
+fn render_patient_with(items: List(models.Record)) -> String {
   let key =
     bucket.Records(records_query.with_patient_scope(
       records_query.from_filters(dict.new()),
@@ -188,7 +243,7 @@ fn render_patient() -> String {
   let ctx =
     cache.init()
     |> cache.put_patient(make_patient())
-    |> with_bucket(key, [make_record(7), make_record(8)])
+    |> with_bucket(key, items)
     |> make_shared
   let #(model, _eff, _out) = patient_detail.init("P001", ctx)
   patient_detail.view(
@@ -279,19 +334,21 @@ fn links_to(html: String, path: String) -> Int {
 
 // --- Fixtures ---
 
+fn make_user(is_superuser is_superuser: Bool) -> models.User {
+  models.User(
+    id: "admin",
+    email: "admin@example.com",
+    is_active: True,
+    is_superuser: is_superuser,
+    is_verified: True,
+    role_names: [],
+    capabilities: [],
+  )
+}
+
 fn make_shared(c: cache.Model) -> shared.Shared {
   shared.Shared(
-    user: Some(
-      models.User(
-        id: "admin",
-        email: "admin@example.com",
-        is_active: True,
-        is_superuser: True,
-        is_verified: True,
-        role_names: [],
-        capabilities: [],
-      ),
-    ),
+    user: Some(make_user(is_superuser: True)),
     route: router.Home,
     previous_route: None,
     project_name: "",

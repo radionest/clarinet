@@ -15,6 +15,12 @@ from .patient import Patient, PatientID, PatientInfo
 if TYPE_CHECKING:
     from .record import Record, RecordFind
 
+# Sentinel shown in place of the real study acquisition date for masked
+# (anonymized, non-superuser) records — neither the date nor its year leaks.
+# Defined here so the response mask (clarinet.api.masking) and the study-date
+# sort (RecordRepository.find_page) use one value.
+MASKED_STUDY_DATE = date(1976, 1, 1)
+
 
 class StudyBase(BaseModel):
     """Base model for study data."""
@@ -42,7 +48,7 @@ class Study(StudyBase, table=True):
 
     study_uid: DicomUID = Field(primary_key=True)
     patient_id: PatientID = Field(foreign_key="patient.id", ondelete="CASCADE")
-    anon_uid: str | None = None
+    anon_uid: str | None = Field(default=None, index=True)
 
     patient: Patient = Relationship(back_populates="studies")
     series: list["Series"] = Relationship(back_populates="study", cascade_delete=True)
@@ -79,7 +85,7 @@ class Series(SeriesBase, table=True):
     """Model representing a series within an imaging study."""
 
     series_uid: DicomUID = Field(primary_key=True)
-    anon_uid: str | None = None
+    anon_uid: str | None = Field(default=None, index=True)
     series_description: str | None = Field(default=None)
     series_number: int
 

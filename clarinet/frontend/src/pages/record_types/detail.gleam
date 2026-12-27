@@ -83,13 +83,6 @@ fn render_detail(shared: Shared, stat: RecordTypeStats) -> Element(Msg) {
       ]),
       html.a(
         [
-          attribute.href(router.route_to_path(router.AdminRecordTypes)),
-          attribute.class("btn btn-secondary"),
-        ],
-        [html.text("Back to Record Types")],
-      ),
-      html.a(
-        [
           attribute.href(
             router.route_to_path(router.AdminRecordTypeEdit(stat.name)),
           ),
@@ -175,7 +168,6 @@ fn records_section(records: List(Record), translate: fn(Key) -> String) -> Eleme
                 html.th([], [html.text("Patient")]),
                 html.th([], [html.text("Status")]),
                 html.th([], [html.text("User")]),
-                html.th([], [html.text("Actions")]),
               ]),
             ]),
             html.tbody([], list.map(records, record_row(_, translate))),
@@ -187,24 +179,12 @@ fn records_section(records: List(Record), translate: fn(Key) -> String) -> Eleme
 
 fn record_row(record: Record, translate: fn(Key) -> String) -> Element(Msg) {
   let record_id = option.unwrap(record.id, 0)
-  let record_id_str = int.to_string(record_id)
 
   html.tr([], [
     html.td([], [entity_link.record(record_id)]),
     html.td([], [entity_link.patient(record.patient_id)]),
     html.td([], [status_badge.render(record.status, translate)]),
     html.td([], [html.text(option.unwrap(record.user_id, "-"))]),
-    html.td([], [
-      html.a(
-        [
-          attribute.href(
-            router.route_to_path(router.RecordDetail(record_id_str)),
-          ),
-          attribute.class("btn btn-sm btn-outline"),
-        ],
-        [html.text("View")],
-      ),
-    ]),
   ])
 }
 

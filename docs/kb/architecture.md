@@ -48,6 +48,13 @@ them onto HTTP responses, so routers need no error handling of their own. The
 API layer may also raise the ready-made shortcuts in `clarinet.exceptions.http`
 (`NOT_FOUND`, `CONFLICT`, …) — **repositories must never import them**.
 
+Business conflicts are part of the API contract: an endpoint that can answer
+409 names its cause in the decorator — `responses={409: {"description":
+"<cause>"}}` — and `tests/test_api_409_declarations.py` rejects a cause-less
+declaration. The record and user routers put a cause-less `409: "Conflict"`
+on every operation, so that default does not count as naming the cause.
+Per-endpoint causes are tabulated in `.claude/rules/api-urls.md`.
+
 ## AsyncSession is not concurrency-safe
 
 Every repository in one request shares a single `AsyncSession`, and therefore a
@@ -127,6 +134,14 @@ Routers carry no `prefix=` of their own; every prefix is assigned by
 `include_router` in `clarinet/api/app.py`. The full endpoint table lives in
 `.claude/rules/api-urls.md`.
 
+JSON responses use FastAPI's default serialization: `create_app` sets no
+`default_response_class`, since a custom class (the deprecated `ORJSONResponse`
+was one) disables FastAPI's direct Pydantic-to-JSON-bytes path for every typed
+route and emits a `FastAPIDeprecationWarning` on each response. orjson itself
+lives only in `clarinet/utils/serialization.py` (HTTP client, logger, pipeline
+DLQ); its 64-bit-integer limit is enforced where input arrives, by
+`validate_json_safe` on `RecordType` fields, not at response rendering.
+
 ## Frontend
 
 `clarinet/frontend/` is a Gleam + Lustre SPA compiled to a single
@@ -138,6 +153,13 @@ anywhere, so the real URL is `{root_url}/clarinet_frontend.js`. Sub-path
 deployments work because `index.html` carries `<base href="$BASE_PATH/">`,
 substituted server-side from `root_path` — the relative `src` alone would break
 on any client-side route deeper than the root.
+Per-app browser state is scoped the same way, because apps under different
+sub-paths of one host share an origin: the session cookie carries
+`Path={root_url}` (`ScopedCookieTransport`, `api/auth_config.py`; login/logout
+also expire a legacy `Path=/` cookie, which Starlette would otherwise read as the
+last duplicate), and localStorage keys are prefixed `clarinet{base_path}:`
+(`storage.prefix_for`). A root deploy's `Path=/` cookie still reaches every
+sub-path, so a root app co-hosted with sub-path apps needs its own `cookie_name`.
 It follows MVU: every page under `src/pages/` is a self-contained module
 exposing `init`/`update`/`view`, and pages never touch global state directly —
 they emit `OutMsg` values that `main.gleam` translates into store mutations.

@@ -74,6 +74,7 @@ async def fetch_dicom(msg: PipelineMessage, ctx: TaskContext) -> None:
     """Async — I/O/HTTP/DB."""
     ...
 
+
 @pipeline_task()
 def process_volume(msg: PipelineMessage, ctx: SyncTaskContext) -> None:
     """Sync — numpy/skimage/etc."""
@@ -179,9 +180,7 @@ records = [r async for r in ctx.client.iter_records(patient_id=...)]
 await ctx.client.create_record(RecordCreate(...))
 await ctx.client.submit_record_data(record_id, data, status="finished")
 await ctx.client.update_record(record_id, **updates)
-await ctx.client.invalidate_record(
-    record_id, mode="hard", source_record_id=..., reason="..."
-)
+await ctx.client.invalidate_record(record_id, mode="hard", source_record_id=..., reason="...")
 await ctx.client.get_study(study_uid)
 await ctx.client.anonymize_patient(patient_id)
 ```
@@ -210,6 +209,7 @@ Reasons:
 
 ```python
 from clarinet.utils.logger import logger
+
 logger.info(f"Processing record {msg.record_id}")
 logger.error(f"Failed to read {seg_path}: {exc}")
 ```
@@ -253,15 +253,15 @@ def init_master_model(_msg: PipelineMessage, ctx: SyncTaskContext) -> None:
 ### Triggers
 
 ```python
-study().on_creation()        # a new study arrived
-series().on_creation()       # a new series appeared
-patient().on_creation()      # a new patient
+study().on_creation()  # a new study arrived
+series().on_creation()  # a new series appeared
+patient().on_creation()  # a new patient
 
-record("type-name").on_status("pending")    # a record transitioned to this status
-record("type-name").on_finished()            # alias for on_status("finished")
-record("type-name").on_data_update()         # PATCH of data on an already-finished record
+record("type-name").on_status("pending")  # a record transitioned to this status
+record("type-name").on_finished()  # alias for on_status("finished")
+record("type-name").on_data_update()  # PATCH of data on an already-finished record
 
-file(file_def).on_update()    # the file changed (for cascade invalidation)
+file(file_def).on_update()  # the file changed (for cascade invalidation)
 ```
 
 `file(...)` accepts either a `FileDef` object or a string `name`. The source of file events is `@pipeline_task`, via checksum-comparison middleware.
@@ -323,6 +323,7 @@ async def create_comparison_record(
         )
     )
 
+
 (record("segment-ct-single").on_finished().call(create_comparison_record))
 ```
 
@@ -346,11 +347,14 @@ record("ai-analysis").on_finished().if_(
 
 # 2. After first-check — branch by study type
 (
-    record("first-check").on_finished()
+    record("first-check")
+    .on_finished()
     .if_record(F.is_good == True)
     .match(F.study_type)
-    .case("CT").create_record("segment-ct-single")
-    .case("UT").create_record("segment-ut-single")
+    .case("CT")
+    .create_record("segment-ct-single")
+    .case("UT")
+    .create_record("segment-ut-single")
 )
 
 # 3. Segmentation → automatic comparison

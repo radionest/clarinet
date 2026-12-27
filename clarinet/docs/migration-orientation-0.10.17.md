@@ -177,9 +177,9 @@ Two other refusals, both deliberate — this helper rewrites your only copy:
   import nrrd
 
   data, header = nrrd.read(str(path))
-  header.pop("space", None)          # drop the unsupported label
+  header.pop("space", None)  # drop the unsupported label
   nrrd.write(str(path), data, header)
-  declare_nrrd_space(path, "LPS")    # then declare what it really is
+  declare_nrrd_space(path, "LPS")  # then declare what it really is
   ```
 
 After this one-time re-save the file reads normally through `Image` /

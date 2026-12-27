@@ -14,7 +14,7 @@ from string import Template
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, ORJSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
 
 from clarinet.api import ohif_config
@@ -579,6 +579,8 @@ def create_app(root_path: str = "") -> FastAPI:
     RecordRead.model_rebuild()
     StudyRead.model_rebuild()
     SeriesRead.model_rebuild()
+    # No default_response_class: a custom one (e.g. the deprecated ORJSONResponse)
+    # turns off FastAPI's direct Pydantic-to-JSON-bytes path for every typed route.
     app = FastAPI(
         title=settings.project_name,
         description=settings.project_description,
@@ -586,7 +588,6 @@ def create_app(root_path: str = "") -> FastAPI:
         debug=settings.debug,
         lifespan=_lifespan_with_logging,
         root_path=root_path,
-        default_response_class=ORJSONResponse,
     )
 
     # CORS only for explicitly configured origins: the SPA is served same-origin

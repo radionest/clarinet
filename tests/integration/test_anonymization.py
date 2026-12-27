@@ -33,6 +33,8 @@ def mock_anon_settings() -> Generator[tuple[MagicMock, MagicMock], None, None]:
         anon_settings.anon_id_prefix = "CLARINET"
         anon_settings.anon_failure_threshold = 0.5
         anon_settings.anon_fail_on_send_error = False
+        anon_settings.anon_retain_tags = []
+        anon_settings.anon_date_replacement = None
         anon_settings.dicom_cget_max_retries = 1
         anon_settings.dicom_cget_retry_backoff = 0.0
 
@@ -1030,6 +1032,75 @@ async def test_anonymize_per_study_mode_writes_hash_into_dicom(
     # The DICOM dataset was mutated in-place by the anonymizer
     assert mock_ds.PatientID == expected_id
     assert str(mock_ds.PatientName) == expected_id
+
+
+@pytest.mark.asyncio
+async def test_anonymize_retention_policy_reaches_dicom(
+    client, test_session, mock_anon_settings
+) -> None:
+    """``anon_retain_tags`` / ``anon_date_replacement`` reach the anonymized dataset."""
+    from datetime import UTC, datetime
+
+    from clarinet.models.study import Series, Study
+
+    anon_settings, _ = mock_anon_settings
+    anon_settings.anon_retain_tags = ["PatientSex", "PatientBirthDate"]
+    anon_settings.anon_date_replacement = "20250101"
+
+    patient = make_patient("RETAIN_PAT_001", "Retain Patient", auto_id=702)
+    test_session.add(patient)
+    await test_session.commit()
+
+    study = Study(
+        patient_id="RETAIN_PAT_001",
+        study_uid="1.2.4243.1",
+        date=datetime.now(UTC).date(),
+    )
+    test_session.add(study)
+    await test_session.commit()
+
+    series = Series(study_uid="1.2.4243.1", series_uid="1.2.4243.1.1", series_number=1)
+    test_session.add(series)
+    await test_session.commit()
+
+    mock_ds = Dataset()
+    mock_ds.PatientID = "RETAIN_PAT_001"
+    mock_ds.PatientName = "Retain Patient"
+    mock_ds.PatientSex = "F"
+    mock_ds.PatientBirthDate = "19650312"
+    mock_ds.StudyDate = "20250416"
+    mock_ds.StudyInstanceUID = "1.2.4243.1"
+    mock_ds.SeriesInstanceUID = "1.2.4243.1.1"
+    mock_ds.SOPInstanceUID = "1.2.4243.1.1.1"
+    mock_ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+    mock_ds.Modality = "CT"
+
+    file_meta = Dataset()
+    file_meta.MediaStorageSOPInstanceUID = "1.2.4243.1.1.1"
+    file_meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+    file_meta.TransferSyntaxUID = "1.2.840.10008.1.2.1"
+    mock_ds.file_meta = file_meta
+
+    mock_retrieve_result = RetrieveResult(
+        status="success", num_completed=1, instances={"1.2.4243.1.1.1": mock_ds}
+    )
+
+    with patch(
+        "clarinet.services.dicom.client.DicomClient.get_series_to_memory",
+        new_callable=AsyncMock,
+        return_value=mock_retrieve_result,
+    ):
+        response = await client.post(
+            "/api/dicom/studies/1.2.4243.1/anonymize",
+            json={"save_to_disk": False, "send_to_pacs": False},
+        )
+
+    assert response.status_code == 200
+    # The DICOM dataset was mutated in-place by the anonymizer
+    assert mock_ds.PatientSex == "F"
+    assert mock_ds.PatientBirthDate == "19650312"
+    assert mock_ds.StudyDate == "20250101"
+    assert mock_ds.PatientID == "CLARINET_702"
 
 
 @pytest.mark.asyncio

@@ -10,7 +10,7 @@ from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from clarinet.exceptions.domain import DatabaseIntegrityError, PatientNotFoundError
 from clarinet.models import Patient, Study
@@ -65,7 +65,8 @@ class PatientRepository(BaseRepository[Patient]):
         """
         if settings.database_driver != DatabaseDriver.SQLITE:
             result = await self.session.execute(select(patient_auto_id_seq.next_value()))
-            return result.scalar_one()
+            next_value: int = result.scalar_one()
+            return next_value
 
         # SQLite fallback: counter table
         stmt = select(AutoIdCounter).where(AutoIdCounter.name == _COUNTER_NAME)
@@ -76,7 +77,7 @@ class PatientRepository(BaseRepository[Patient]):
             max_result = await self.session.execute(
                 select(func.coalesce(func.max(Patient.auto_id), 0))
             )
-            seed: int = max_result.scalar_one()  # type: ignore[assignment]
+            seed: int = max_result.scalar_one()
             counter = AutoIdCounter(name=_COUNTER_NAME, last_value=seed)
             self.session.add(counter)
 
@@ -103,7 +104,7 @@ class PatientRepository(BaseRepository[Patient]):
             max_result = await self.session.execute(
                 select(func.coalesce(func.max(Patient.auto_id), 0))
             )
-            current_max: int = max_result.scalar_one()  # type: ignore[assignment]
+            current_max: int = max_result.scalar_one()
             counter = AutoIdCounter(name=_COUNTER_NAME, last_value=max(value, current_max))
             self.session.add(counter)
         elif counter.last_value < value:
@@ -147,7 +148,7 @@ class PatientRepository(BaseRepository[Patient]):
             )
         )
         result = await self.session.execute(statement)
-        patient = result.scalars().first()
+        patient: Patient | None = result.scalars().first()
 
         if not patient:
             raise PatientNotFoundError(patient_id)
@@ -197,6 +198,30 @@ class PatientRepository(BaseRepository[Patient]):
         statement = select(Patient).where(Patient.id == patient_id)
         result = await self.session.execute(statement)
         return result.scalars().first()
+
+    async def find_by_auto_id(self, auto_id: int) -> Patient | None:
+        """Find a patient by numeric auto_id (exact match)."""
+        statement = select(Patient).where(Patient.auto_id == auto_id)
+        result = await self.session.execute(statement)
+        return result.scalars().first()
+
+    async def find_with_studies_by_ids(self, ids: list[str]) -> list[Patient]:
+        """Find patients by exact IDs with studies+series eagerly loaded.
+
+        Returns patients in the order of ``ids``; missing IDs are skipped.
+        """
+        if not ids:
+            return []
+        statement = (
+            select(Patient)
+            .where(col(Patient.id).in_(ids))
+            .options(
+                selectinload(Patient.studies).selectinload(Study.series),  # type: ignore[arg-type]
+            )
+        )
+        result = await self.session.execute(statement)
+        by_id = {p.id: p for p in result.scalars().all()}
+        return [by_id[i] for i in ids if i in by_id]
 
     async def get_studies(self, patient_id: str) -> list[Study]:
         """Get all studies for a patient.

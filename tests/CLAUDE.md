@@ -45,6 +45,7 @@ when overriding the `client` fixture in e2e tests:
 ```python
 from tests.conftest import create_authenticated_client, create_mock_superuser
 
+
 @pytest_asyncio.fixture
 async def client(test_session, test_settings) -> AsyncGenerator[AsyncClient]:
     mock_user = await create_mock_superuser(test_session, email="my_test@test.com")
@@ -53,7 +54,7 @@ async def client(test_session, test_settings) -> AsyncGenerator[AsyncClient]:
 ```
 
 `create_mock_superuser` **expunges** the user after `refresh()` — this prevents
-`MissingGreenlet` when other fixtures (e.g. `demo_record_types`) call
+`MissingGreenlet` (or `StatementError` wrapping it on sqlite under 2.1) when other fixtures (e.g. `demo_record_types`) call
 `session.expire_all()`. Without expunge, accessing `user.is_superuser` in an
 endpoint triggers a lazy-load on the expired object in async context.
 
@@ -107,7 +108,8 @@ then update) leaves stale cached `FileDefinition` attributes — call
 
 Use `fresh_session` (from `conftest.py`) instead of `test_session` when you need to
 verify eager loading works correctly. It provides an empty identity map, simulating
-production behavior and catching `MissingGreenlet` errors that `test_session` masks.
+production behavior and catching illegal lazy-loads (`MissingGreenlet`, or
+`StatementError` wrapping it on sqlite under 2.1) that `test_session` masks.
 
 ### Module-level Singletons in Tests
 
@@ -155,7 +157,7 @@ Mix sync (`make_*`) and async (`*Factory.create_*`) freely — sync factories pr
 ### Fixture Hierarchy
 
 `test_engine` (session) → `test_session` (function, DELETE cleanup) → `client` (function, httpx).
-`fresh_session` — clean identity map, simulates production (catches MissingGreenlet).
+`fresh_session` — clean identity map, simulates production (catches illegal lazy loads).
 
 ### Expected Status Codes
 
@@ -173,7 +175,7 @@ The DICOM suite brings its own data. The tests query a `SHIPILOV*` patient; `req
 
 The gate also registers the module's calling AET as an Orthanc modality: stock Orthanc answers C-FIND/C-GET from an unknown AET with **zero matches, not an error**, so an unregistered AET looks like an empty PACS. A module with its own AET passes it — `require_test_pacs(reason, calling_aet=CALLING_AET)`. C-MOVE tests skip unless the PACS can connect back; the probe ssh-es to `CLARINET_TEST_PACS_SSH` (default `klara`), and `make test-all-stages` uses `""` (assume reachable) wherever its PACS is the pipeline's own NAT VM: always in stage 5 and the PostgreSQL pass, which force the VM as PACS host, and by default in the slicer stage 5b. Only 5b honours an explicit `CLARINET_TEST_PACS_HOST`; point it at another PACS and set `CLARINET_TEST_PACS_SSH` to that host's alias yourself.
 
-**Do NOT run multiple `make test-*` targets in parallel.** Different test suites may conflict on DB schema creation, service ports, or shared fixtures. Always run them sequentially (one at a time).
+**Do NOT run multiple `make test-*` targets in parallel.** Different test suites may conflict on DB schema creation, service ports, or shared fixtures. Always run them sequentially (one at a time). `make test-all-stages` also treats `.venv` as immutable once running: it syncs `uv sync --frozen --group e2e` once before Stage 1 and exports `UV_NO_SYNC=1` to every recipe, sub-make, and test script (#826), so do not run `uv sync` or `uv pip install` in that checkout while the pipeline is running.
 
 ## Verbosity
 

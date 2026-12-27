@@ -40,7 +40,7 @@ class FileDefinitionRepository(BaseRepository[FileDefinition]):
         """
         stmt = select(FileDefinition).where(FileDefinition.name == name)
         result = await self.session.execute(stmt)
-        existing = result.scalars().first()
+        existing: FileDefinition | None = result.scalars().first()
 
         if existing is not None:
             changed = [
@@ -55,7 +55,7 @@ class FileDefinitionRepository(BaseRepository[FileDefinition]):
                 await self.session.flush()
             return existing
 
-        fd = FileDefinition(name=name, **kwargs)
+        fd = FileDefinition(name=name, **kwargs)  # type: ignore[arg-type]
         self.session.add(fd)
         await self.session.flush()
         return fd
