@@ -19,15 +19,25 @@ from pydantic import (
     computed_field,
     model_validator,
 )
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, event, func
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Uuid,
+    event,
+    func,
+)
 from sqlmodel import Column, Field, Relationship, SQLModel
 
 from clarinet.types import DbInt64, DbPositiveInt32, PortableJSON, RecordData
 from clarinet.utils.pagination import SortOrder
 
 from ..exceptions import ValidationError
-from .base import BaseModel, DicomUID, RecordStatus
+from .base import BaseModel, DicomQueryLevel, DicomUID, RecordStatus
 from .file_schema import RecordFileLink, RecordFileLinkRead
 from .patient import Patient, PatientInfo
 from .record_type import (
@@ -216,7 +226,7 @@ class Record(RecordBase, table=True):
     user_id: UUID | None = Field(
         default=None,
         sa_column=Column(
-            PG_UUID(as_uuid=True),
+            Uuid,
             ForeignKey("user.id"),
             nullable=True,
         ),
@@ -468,6 +478,8 @@ class RecordSearchFilter(SQLModel):
     anon_study_uid: str | None = Field(default=None, min_length=1)
     user_id: UUID | None = None
     record_type_name: str | None = Field(default=None, min_length=1)
+    role_name: str | None = Field(default=None, min_length=1)
+    level: DicomQueryLevel | None = None
     record_status: RecordStatus | None = None
     parent_record_id: DbPositiveInt32 | None = Field(default=None)
     wo_user: bool | None = None

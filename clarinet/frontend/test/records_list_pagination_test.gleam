@@ -99,6 +99,7 @@ fn render_widget(
       show_type_filter: False,
       show_patient_filter: False,
       show_user_filter: False,
+      additional_filters: [],
       show_patient_columns: False,
       show_study_series: False,
       show_modality: False,
