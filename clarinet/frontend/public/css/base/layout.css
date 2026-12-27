@@ -19,7 +19,13 @@
     flex: 1;
     padding: var(--spacing-lg) 0 var(--spacing-xl);
     margin-top: var(--navbar-height);
+    scroll-margin-top: calc(var(--navbar-height) + var(--spacing-sm));
     min-width: 0;
+}
+
+/* Focused programmatically by the skip link — container, not a control */
+.main-content:focus {
+    outline: none;
 }
 
 .app-footer {
@@ -47,6 +53,7 @@
 
 .skip-link:focus {
     transform: translateY(0);
-    box-shadow: var(--focus-ring);
-    outline: none;
+    /* Brass outline on ebony — teal --focus-ring is near-invisible here */
+    outline: 2px solid var(--brass-bright);
+    outline-offset: 2px;
 }

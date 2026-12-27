@@ -52,6 +52,7 @@ import shared.{type OutMsg}
 import sse
 import store.{type Model, type Msg}
 import utils/client_settings
+import utils/dom
 import utils/logger
 import utils/permissions
 import utils/storage as app_storage
@@ -258,6 +259,17 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       logger.debug("router", "pushing path: " <> path)
       #(model, modem.push(path, query, option.None))
     }
+
+    // Focus <main> directly instead of fragment navigation: modem would
+    // pushState to <base href>#main-content (Home) and dispatch OnRouteChange
+    // while leaving focus on the skip link.
+    store.SkipToMainContent -> #(
+      model,
+      effect.from(fn(_dispatch) {
+        dom.focus_element("main-content")
+        Nil
+      }),
+    )
 
     // Session restoration
     store.CheckSessionResult(result) -> {

@@ -1,6 +1,7 @@
 // Main layout component with navbar and content area
 import clarinet_frontend/i18n
 import gleam/dict
+import gleam/dynamic/decode
 import gleam/option.{None, Some}
 import lustre/attribute
 import lustre/element.{type Element}
@@ -17,7 +18,11 @@ pub fn view(model: Model, content: Element(Msg)) -> Element(Msg) {
     navbar(model),
     notifications(model),
     html.main(
-      [attribute.id("main-content"), attribute.class("main-content")],
+      [
+        attribute.id("main-content"),
+        attribute.tabindex(-1),
+        attribute.class("main-content"),
+      ],
       [content],
     ),
     footer(model),
@@ -25,10 +30,23 @@ pub fn view(model: Model, content: Element(Msg)) -> Element(Msg) {
 }
 
 // Skip link: first focusable element of the page, visually hidden until
-// focused (see .skip-link in public/css/base/layout.css).
+// focused (see .skip-link in public/css/base/layout.css). stop_propagation
+// keeps the click from reaching modem's document listener, which ignores
+// defaultPrevented and would pushState to <base href>#main-content (Home).
 fn skip_link(model: Model) -> Element(Msg) {
   html.a(
-    [attribute.class("skip-link"), attribute.href("#main-content")],
+    [
+      attribute.class("skip-link"),
+      attribute.href("#main-content"),
+      event.advanced(
+        "click",
+        decode.success(event.handler(
+          store.SkipToMainContent,
+          prevent_default: True,
+          stop_propagation: True,
+        )),
+      ),
+    ],
     [html.text(i18n.translate(model.locale, i18n.SkipToContent))],
   )
 }
