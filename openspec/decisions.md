@@ -49,9 +49,9 @@ changes, active and archived.
 | D32 | [Date replacement is a recursive post-pass on the library's sentinels](#d32-date-replacement-is-a-recursive-post-pass-on-the-librarys-sentinels) | `anon_date_replacement` overwrites the DA/DT sentinels after the profile pass; `None` keeps them |
 | D33 | [The study_date sort orders and pages on the date the viewer is shown](#d33-the-study_date-sort-orders-and-pages-on-the-date-the-viewer-is-shown) | non-superusers sort masked studies on the sentinel and get it in the cursor; the stored date never reaches them |
 | D34 | [Exact totals ride `RecordPage` behind `include_total`](#d34-exact-totals-ride-recordpage-behind-include_total) | `POST /records/find` answers `include_total` with an exact count over the list's own criteria; no separate counting endpoint |
-| D35 | [Sentinel is a custom element bridged through `event.on`](#d35-sentinel-is-a-custom-element-bridged-through-eventon) | `<clarinet-sentinel>` + IntersectionObserver dispatch a custom event; the "Load more" button stays as the fallback |
+| D35 | [Sentinel is a custom element bridged through `event.on`](#d35-sentinel-is-a-custom-element-bridged-through-eventon) | `<clarinet-sentinel>` + IntersectionObserver dispatch a custom event; the "Load more" button stays as the fallback and the retry-only control after a failed page |
 | D36 | [Refresh refetches at the loaded depth](#d36-refresh-refetches-at-the-loaded-depth) | a stale list is refetched with `limit` = rows shown (100–1000) in one request instead of page 1 |
-| D37 | [Activity feed pages by offset with id-deduplicated appends](#d37-activity-feed-pages-by-offset-with-id-deduplicated-appends) | `skip` / `limit` plus a probe row, rows deduplicated by id; pipeline runs tie-break on `id` |
+| D37 | [Activity feed pages by offset with id-deduplicated appends](#d37-activity-feed-pages-by-offset-with-id-deduplicated-appends) | `skip` / `limit` plus a probe row, rows deduplicated by id, `skip` advancing by server rows consumed; pipeline runs tie-break on `id` |
 
 ## Decision entries
 
@@ -179,6 +179,12 @@ scrolls, and these pages scroll the window. A `scroll` listener with
 `event.throttle` was rejected because it needs an inner scroll container, and
 list virtualization because lists stay in the hundreds of DOM rows.
 
+Refined 2026-12-28: sentinel auto re-arm applies after successful pages only.
+After a failed page the control renders the button alone (`retry_only`) and
+omits the sentinel node entirely, so the observer cannot auto-retry in a loop —
+a retry is an explicit user action taken while loaded rows and cursor or
+offset are kept.
+
 ### D36: Refresh refetches at the loaded depth
 
 Settled 2026-12-08 (change: `list-pagination-counters`). A stale list is
@@ -190,15 +196,29 @@ the list, so one request restores the depth and refreshes the total. The cost
 grows with depth, bounded by the server's 1000-row cap; deeper lists are
 trimmed to their 1000 leading rows.
 
+Refined 2026-12-28: next-page requests are barred while a first-page refresh is
+in flight, and responses are matched to the first-page generation current at
+dispatch, so an older page cannot overwrite refreshed rows or flip a pending
+`Stale` invalidation back to `Live` before it is refetched.
+
 ### D37: Activity feed pages by offset with id-deduplicated appends
 
 Settled 2026-12-08 (change: `list-pagination-counters`). Audit events and
 pipeline runs keep `skip` / `limit` paging: the feed requests one probe row
-past the page size to learn whether more remain (none at the 1000-row cap, where a full page is assumed to have more), drops rows whose id is already
+past the page size to learn whether more remain (none at the 1000-row cap,
+where a full page is assumed to have more), drops rows whose id is already
 shown, and pipeline runs gain an `id` tie-break so pages are stable. The
 endpoints already take `skip` / `limit`; keyset cursors would add a second
-paging style for lists that are read occasionally. A row inserted at the top
-between two pages repeats at most one row, which the dedup absorbs.
+paging style for lists that are read occasionally. Small overlaps from rows
+inserted at the top between pages are absorbed by id dedup.
+
+Refined 2026-12-28: `skip` tracks server rows consumed rather than unique
+displayed count so bursts larger than a page or all-duplicate pages still
+advance instead of stalling; load-more generations are decoupled from refresh
+generations so a silent refresh neither clears an in-flight page's busy flag
+nor invalidates its result; and a failed load-more keeps rows on screen and
+offers button-only retry with a global error (401 escalates to logout alone)
+rather than auto-retrying or replacing the list with an error page.
 
 ## Framework mapping
 

@@ -104,15 +104,27 @@ Registered in `openspec/decisions.md` as D34–D37 (coined 2026-12-08).
   node instead of re-inserting it. The Gleam side attaches
   `event.on("clarinet-sentinel-visible", decode.success(on_visible))`.
   `src/components/load_more.gleam` renders the shared control —
-  `control(loading, has_more, loaded, on_load_more, translate)`: a loading
-  indicator while a page is in flight, otherwise the sentinel plus the "Load
-  more" button when more rows remain, otherwise nothing.
+  `control(loading, has_more, loaded, retry_only, on_load_more, translate)`:
+  a loading indicator while `loading` is true (it takes precedence over
+  `retry_only`), otherwise sentinel plus "Load more" button when `has_more` and
+  not `retry_only`, otherwise only the "Load more" button when `has_more` and
+  `retry_only` (a failed page), otherwise nothing.
 - **Rationale**: Lustre attaches `event.on` listeners on the node itself and
   effects cannot touch the DOM, so a custom element is the only bridge that
   needs no runtime patch. IntersectionObserver works whichever element scrolls
   — these pages scroll the window — and fires before the list end is reached,
   so pages arrive without a visible pause. The button stays because it is the
   keyboard-reachable fallback and the retry affordance after a failed page.
+  Auto re-arm (sentinel re-insertion and `data-loaded` re-observation) applies
+  after successful pages only: after a failed load-more callers pass
+  `retry_only` (`cache.bucket_more_failed` / `Config.load_more_retry_only` for
+  buckets, `events_more_failed` / `runs_more_failed` for the feed), which omits
+  the `<clarinet-sentinel>` node entirely rather than hiding it, so
+  IntersectionObserver cannot re-fire in a failure loop. Clicking the button
+  re-requests the same page (`next_cursor` or feed `*_offset` unchanged,
+  failure flag cleared at request start); on success `retry_only` clears and
+  the sentinel returns while more rows remain, on another failure only the
+  button renders again. A first-page fetch also resets the failure flag.
 - **Alternative**: `event.on("scroll", ..) |> event.throttle(..)` on the list
   wrapper — rejected: it only fires when the wrapper is its own scroll
   container, which would change every page's layout. A hex package for the
@@ -121,17 +133,30 @@ Registered in `openspec/decisions.md` as D34–D37 (coined 2026-12-08).
 
 ### D36: Refresh refetches at the loaded depth
 
-- **Choice**: the two first-page paths (`FetchBucketMsg` on a stale bucket and
-  `RefetchStaleBuckets`) call `fetch_bucket_effect(key, None,
-  list_paging.refresh_limit(loaded))` where
-  `refresh_limit(n) = clamp(n, 100, 1000)`; a new bucket still requests 100.
-  The activity feed's silent refresh and tab re-selection apply the same rule
-  to their `limit`.
+- **Choice**: the two first-page paths (`FetchBucketMsg` on a non-fresh bucket
+  and `RefetchStaleBuckets`) call `fetch_bucket_effect(key, gen, None,
+  list_paging.refresh_limit(loaded))` where `refresh_limit(n) = clamp(n, 100,
+  1000)`; a new bucket still requests 100 (`gen` 0). These refetches bump
+  `b.gen + 1` (existing buckets), set `refreshing: True` and reset `loading_more`
+  and `load_more_failed` (`FetchBucketMsg` sets `status: Loading`;
+  `RefetchStaleBuckets` keeps `Stale` for stale-while-revalidate).
+  `can_request_more` requires `!refreshing && !loading_more`, so no next-page
+  request starts while a first-page refresh or another next page is in flight.
+  `BucketLoaded` / `BucketMoreLoaded` apply only when `b.gen == gen` (superseded
+  or missing-bucket responses change nothing and emit no toast): matching
+  `BucketLoaded` clears `refreshing`/`loading_more`, and a current
+  `BucketMoreLoaded` preserves `Stale` instead of flipping to `Live`. The
+  activity feed's silent refresh and tab re-selection apply the same depth
+  `limit` rule to their `limit`.
 - **Rationale**: with infinite scroll, collapsing to the first page throws away
   what the reader scrolled for on every SSE invalidation. A first page with a
   larger `limit` is the same head of the list in the current order, so one
   request restores the depth and refreshes the total; refetching each loaded
-  page separately would multiply requests for the same rows.
+  page separately would multiply requests for the same rows. First-page
+  generations and the `refreshing` guard keep superseded in-flight page
+  responses from overwriting refreshed rows or resurrecting a `Live` status
+  over a pending SSE invalidation, and keep next-page fetches from racing a
+  first-page replacement.
 - **Alternative**: keep the collapse and show a "new records" pill — rejected:
   a second UX pattern to build and explain for one benefit the single request
   already gives.
@@ -139,20 +164,40 @@ Registered in `openspec/decisions.md` as D34–D37 (coined 2026-12-08).
 ### D37: Activity feed pages by offset with id-deduplicated appends
 
 - **Choice**: `api/audit.gleam` gains `skip` / `limit` on the four feed
-  loaders; the feed requests one probe row past what it shows
-  (`list_paging.split_probe`), appends only rows whose id is not shown yet
-  (`list_paging.append_new`), and keeps one request in flight per tab. The
-  refresh request is capped at `list_paging.probe_limit` (`min(limit + 1,
-  1000)`) because the server rejects `limit > 1000`; at the cap a full page
-  is assumed to have more (`at_cap_more`).
-  `PipelineTaskRunRepository.find` and `find_by_record` order by
-  `started_at DESC, id DESC`.
+  loaders; load-more requests `skip = events_offset` / `runs_offset`,
+  `limit = page_size + 1`, drops the probe row (`list_paging.split_probe`) and
+  appends only unseen ids (`list_paging.append_new`). `*_offset` tracks server
+  rows consumed: first-page/refresh `Ok` sets `list.length(rows)` (probe
+  dropped); load-more `Ok` sets `int.max(*_offset + list.length(page),
+  list.length(new_items))`. Load-more uses `*_more_gen` tokens separate from
+  refresh `*_gen`: `LoadMore` (ignored while `*_loading_more`) bumps
+  `*_more_gen` and clears `*_more_failed`, and page responses match `*_more_gen`.
+  `silent_refresh` bumps only `*_gen` and leaves `*_loading_more` / `*_more_gen`
+  alone; `reload_*` and `Retry` bump both generations and reset offset, busy
+  and failure flags. Load-more `Error` keeps rows, `has_more` and `*_offset`,
+  sets `*_loading_more: False` and `*_more_failed: True` (view `retry_only`) and
+  emits `more_error_out` (`AuthError` → `OutMsg.AuthExpired` alone; else
+  `OutMsg.ShowError(msg)` → `shared.activity_out` → `shared.ShowError` global
+  banner, while `AuthExpired` maps to `shared.Logout`) without touching
+  `*_status`. Refresh request size stays `list_paging.probe_limit` (`min(limit
+  + 1, 1000)`; a full page at the cap is treated as having more via
+  `at_cap_more`). `PipelineTaskRunRepository.find` and `find_by_record` order
+  by `started_at DESC, id DESC`.
 - **Rationale**: the endpoints already page by `skip` / `limit` and the feed
-  already owns generation tokens that drop stale responses, so paging rides the
-  existing shape. Events already have a total order; runs need the tie-break
-  because rows sharing a `started_at` would otherwise repeat or vanish across
-  pages. A row inserted at the top between two pages shifts every offset by
-  one, which repeats at most one row — absorbed by the dedup.
+  already owns generation tokens that drop stale responses, so paging rides
+  the existing shape. Advancing `skip` by fetched kept-page rows rather than
+  unique displayed rows keeps a burst at the top (or an all-duplicate page)
+  from wedging the offset on repeats. Decoupling `*_more_gen` from `*_gen` lets
+  a silent refresh refetch at depth without marking an in-flight page stale
+  (so it cannot deadlock `loading_more`) or clearing its busy flag (so no
+  overlapping page starts). A small insert repeats only overlapping rows,
+  absorbed by id dedup. Keeping load-more errors out of `load_status` and off
+  the sentinel keeps loaded rows visible and leaves retry to an explicit click.
+  If a silent refresh result lands *after* an appended page has landed, it
+  still replaces rows with its own first-page snapshot (`refresh_limit` of the
+  rows shown when dispatched) and resets `*_offset` to that page's length — the
+  existing refresh-swap semantics; an in-flight page landing after the refresh
+  appends deduplicated and keeps `*_offset` monotonic via `int.max`.
 - **Alternative**: keyset cursors for the audit endpoints — rejected: a second
   paging style for lists that are read occasionally.
 
@@ -172,12 +217,19 @@ Registered in `openspec/decisions.md` as D34–D37 (coined 2026-12-08).
   deeper lists are trimmed to 1000 rows.
 - [Risk] The count query adds latency to first pages → Mitigation: opt-in, same
   indexed criteria as the list, never sent with next-page requests.
-- [Trade-off] The "Load more" button stays visible although the sentinel
-  normally fires first → accepted (D35): it is the fallback and the retry.
+- [Trade-off] The "Load more" button stays visible whenever `has_more` and idle
+  although the sentinel normally fires first → accepted (D35): it is the
+  keyboard fallback and, after a failed page (`retry_only`), the sole control
+  until a retry succeeds or a first-page fetch resets the failure flag — the
+  sentinel does not re-arm on failure.
 - [Trade-off] A bucket deeper than 1000 rows is trimmed to 1000 on refresh →
   accepted (D36); the next cursor continues from there.
-- [Trade-off] Offset pages of the feed can repeat one row after a live insert →
-  accepted (D37); deduplicated on append.
+- [Trade-off] Offset pages of the feed can repeat rows after a live insert at
+  the top → accepted (D37): overlaps are deduplicated by id on append, and
+  advancing `skip` by server rows consumed rather than displayed count means
+  even bursts larger than a page or all-duplicate pages advance without
+  stalling. A refresh snapshot landing after an appended page replaces the
+  rows with its own first-page result.
 
 ## Migration Plan
 

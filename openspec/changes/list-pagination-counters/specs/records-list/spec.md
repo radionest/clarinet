@@ -7,18 +7,23 @@ section, the patient, study and record-type detail pages and each dashboard
 worklist group — SHALL let the user reach every record of that bucket through a
 shared load-more control rendered under the rows. The control MUST request the
 next page when its sentinel approaches the viewport and when its "Load more"
-button is clicked, and the returned page MUST be appended after the rows
-already shown. The control MUST NOT render while the bucket has no
+button is clicked, and a successful page MUST be appended after the rows already
+shown without repeating record ids, rendered in server page order with no
+client-side re-sorting. The control MUST NOT render while the bucket has no
 `next_cursor`. While a page is in flight the control SHALL show a loading
-indicator in place of the sentinel and the button.
+indicator in place of the sentinel and the button. When a load-more request
+fails, the loaded rows and `next_cursor` SHALL be kept and the control SHALL
+show only the "Load more" retry button with no scroll sentinel until a page
+succeeds or a first-page fetch resets the failure state, so a failed page never
+auto-retries on scroll.
 
 #### Scenario: Sentinel reaches the viewport
 
 - **WHEN** a bucket shows 100 of 250 matching records and the sentinel scrolls
   within the prefetch margin of the viewport
 - **THEN** one load-more request is issued for that bucket
-- **AND** the next 100 records appear after the first 100 with no duplicate
-  record id
+- **AND** the next 100 records appear after the first 100 in server page order
+  with no duplicate record id
 
 #### Scenario: Button fallback
 
@@ -33,28 +38,90 @@ indicator in place of the sentinel and the button.
 
 #### Scenario: Sentinel re-arms after each page
 
-- **WHEN** a page has landed and the sentinel is still within the prefetch
-  margin
-- **THEN** the next page is requested once
+- **WHEN** a load-more page lands successfully with more records remaining and
+  the sentinel is still within the prefetch margin
+- **THEN** the sentinel is rendered again and the next page is requested once
 
 #### Scenario: A page fails to load
 
-- **WHEN** a load-more request fails
-- **THEN** the rows already loaded stay on screen
-- **AND** the failure is surfaced and the button requests the page again on
-  click
+- **WHEN** a load-more request fails with a non-authentication error
+- **THEN** the rows already loaded stay on screen and `next_cursor` is unchanged
+- **AND** the failure is surfaced as an error notification and only the "Load
+  more" button renders, with no scroll sentinel
+- **AND** the sentinel stays hidden (no automatic retry) until a retry starts
+  or a first-page fetch resets the failure state
+
+#### Scenario: Retrying after a failed page succeeds
+
+- **WHEN** a load-more request has failed and the user clicks "Load more"
+- **THEN** a request for the same next page is issued from the unchanged cursor
+  and the loading indicator replaces the button
+- **AND** on success the new records are appended and, if more records remain,
+  the scroll sentinel is rendered again alongside the button
+- **AND** on another failure only the button renders again with the loaded rows
+  still on screen
+
+#### Scenario: Session expiry during a page load
+
+- **WHEN** a load-more request fails with an authentication error (401)
+- **THEN** the session-expiry logout flow runs and navigates to login rather
+  than showing an in-place retry banner
+
+#### Scenario: Detail pages render server page order
+
+- **WHEN** a study or record-type detail bucket holds records with ids 30, 20,
+  10 in that server page order
+- **THEN** the detail records table renders ids 30, 20, 10 in that order
+  without re-sorting them by id on the client
 
 ### Requirement: One page request in flight per bucket
 
-A load-more request for a bucket whose status is `LoadingMore` MUST be ignored:
-no second request with the same cursor and no change to the bucket.
+A bucket MUST have at most one next-page request in flight: a load-more request
+MUST be ignored with no request issued and no model change while a next-page
+request is in flight (`loading_more`, even after invalidation moved the status
+from `LoadingMore` to `Stale`), while a first-page refresh is in flight
+(`refreshing`), while status is `Loading` or `LoadingMore`, or while
+`next_cursor` is absent. First-page fetches (`FetchBucketMsg` on a non-fresh
+bucket, `RefetchStaleBuckets`) SHALL bump the bucket's first-page generation
+and reset the next-page in-flight and failure flags. Responses carrying a
+superseded generation, or arriving for a missing bucket, MUST be ignored
+without model changes or error notifications. A next-page response for the
+current generation SHALL clear `loading_more` and append only unseen record ids
+after the rows already shown while keeping `total` and any `Stale` status, or on
+failure keep rows, cursor and `Stale` status and surface the error.
 
 #### Scenario: Trigger repeats mid-flight
 
-- **WHEN** a bucket is `LoadingMore` with a `next_cursor` and another load-more
-  request arrives for it
+- **WHEN** a bucket has a next-page request in flight (`loading_more` true,
+  status `LoadingMore`, `next_cursor` set) and another load-more request arrives
 - **THEN** no request is issued
-- **AND** the bucket's status and rows are unchanged
+- **AND** the bucket's state is unchanged
+
+#### Scenario: Invalidation during a next-page request
+
+- **WHEN** an SSE invalidation marks a bucket stale while its next-page request
+  is still in flight and another load-more trigger arrives before it lands
+- **THEN** no second next-page request is issued and the loading indicator
+  remains shown
+- **AND** when that page lands with the current generation, its unseen rows are
+  appended and the bucket keeps its `Stale` status instead of flipping to `Live`
+- **AND** the pending stale-bucket refetch still runs afterwards and fetches a
+  first page
+
+#### Scenario: Late superseded page response
+
+- **WHEN** a next-page request is in flight, a first-page refetch starts a newer
+  generation, and the earlier next-page response then arrives (success or error)
+- **THEN** the late response is ignored: rows, cursor, `total`, status and the
+  in-flight refresh state are unchanged
+- **AND** no error notification is emitted for a late failed page response
+
+#### Scenario: Overlapping page rows are deduplicated
+
+- **WHEN** a successful next-page response for the current generation repeats
+  some record ids already held in the bucket
+- **THEN** each record id appears once, existing rows keep their positions and
+  only unseen rows are appended after them
 
 ### Requirement: Exact totals on record pages
 
@@ -127,7 +194,9 @@ When a bucket with N loaded rows is refetched after invalidation — SSE-driven
 or on revisit — the client SHALL issue a single first-page request with
 `limit` `min(max(N, 100), 1000)` and `include_total: true`, so the list keeps
 its depth and its total is refreshed. A bucket deeper than 1000 rows SHALL be
-trimmed to the 1000 leading rows of the current order.
+trimmed to the 1000 leading rows of the current order. While that first-page
+refresh is in flight no next-page request MUST start, and its response MUST
+apply only if the bucket's first-page generation still matches it.
 
 #### Scenario: Three pages loaded
 
@@ -146,3 +215,10 @@ trimmed to the 1000 leading rows of the current order.
 
 - **WHEN** the user loads the next page of a bucket
 - **THEN** the request carries `limit` 100 and no `include_total`
+
+#### Scenario: No next page during a first-page refresh
+
+- **WHEN** a first-page refresh is in flight (`refreshing` true, including a
+  silent stale-bucket refetch that still shows `Stale` status)
+- **THEN** a load-more trigger issues no next-page request and leaves the
+  bucket unchanged
