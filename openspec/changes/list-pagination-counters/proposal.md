@@ -16,7 +16,7 @@ Every records list in the SPA stops at 100 rows: the cache fetches one page of 1
 
 **Refresh keeps the loaded depth**
 - From: every SSE invalidation refetches page 1, collapsing a scrolled list back to 100 rows (`cache.gleam:525-543`).
-- To: a stale bucket refetches `min(loaded rows, 1000)` rows in one request.
+- To: a stale bucket refetches `min(max(loaded rows, 100), 1000)` rows in one request.
 
 **Activity feed and users list**
 - From: the events and runs tabs request the server's default 100 rows with no way to load more; `GET /user/` is fetched without `limit`, so assigned-user emails stop resolving past 100 users.
@@ -38,7 +38,7 @@ None — `openspec/specs/` holds no capability covering list paging or counters.
 
 ## Impact
 
-- Backend: `clarinet/models/record.py` (`include_total`, `total`), `clarinet/repositories/record_repository.py` (`find_page(..., include_total=)` and a new `count_criteria`), `clarinet/api/routers/record.py` (pass-through; `include_total` joins `extra_excludes`), `clarinet/repositories/pipeline_task_run_repository.py` (order tie-break).
+- Backend: `clarinet/models/record.py` (`include_total`, `total`), `clarinet/repositories/record_repository.py` (`find_page(..., include_total=)` counts inline with `select(func.count())` over a subquery of the criteria statement before keyset `where`/`limit`), `clarinet/api/routers/record.py` (pass-through; `include_total` joins `extra_excludes`), `clarinet/repositories/pipeline_task_run_repository.py` (order tie-break).
 - Frontend: `src/cache.gleam`, `src/cache/bucket.gleam`, `src/api/record_page.gleam`, `src/api/audit.gleam`, `src/api/users.gleam`, new `src/utils/list_paging.gleam`, `src/utils/load_more_sentinel.{gleam,ffi.mjs}`, `src/components/load_more.gleam`; consumers `src/components/records_list.gleam`, `src/components/activity_feed.gleam`, `src/pages/home.gleam`, `src/pages/admin.gleam`, `src/pages/records/list.gleam`, `src/pages/patients/detail.gleam`, `src/pages/studies/detail.gleam`, `src/pages/record_types/detail.gleam`, `src/main.gleam` (sentinel registration).
 - Tests: `tests/integration/test_record_page.py` (32 → 39), `tests/integration/test_pipeline_audit_endpoints.py` (17 → 18), `tests/integration/test_user_crud.py` (8 → 9); frontend `test/cache/bucket_test.gleam`, `test/cache_sse_test.gleam`, `test/home_test.gleam`, `test/detail_pages_layout_test.gleam`, new `test/utils/list_paging_test.gleam`, `test/load_more_test.gleam`, `test/activity_feed_paging_test.gleam`.
 - Docs: `.claude/rules/frontend-page-contract.md` §5, `.claude/rules/api-urls.md` (two rows), `CHANGELOG.md`.

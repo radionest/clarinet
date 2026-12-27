@@ -12,10 +12,11 @@ shown without repeating record ids, rendered in server page order with no
 client-side re-sorting. The control MUST NOT render while the bucket has no
 `next_cursor`. While a page is in flight the control SHALL show a loading
 indicator in place of the sentinel and the button. When a load-more request
-fails, the loaded rows and `next_cursor` SHALL be kept and the control SHALL
-show only the "Load more" retry button with no scroll sentinel until a page
-succeeds or a first-page fetch resets the failure state, so a failed page never
-auto-retries on scroll.
+fails, the loaded rows and `next_cursor` SHALL be kept and the failed state
+SHALL render only the "Load more" retry button with no scroll sentinel, so a
+failed page never auto-retries on scroll; the sentinel renders again only when
+the control is idle, not in the failed state and `next_cursor` is still present
+(a retry in flight shows only the loading indicator).
 
 #### Scenario: Sentinel reaches the viewport
 
@@ -48,8 +49,8 @@ auto-retries on scroll.
 - **THEN** the rows already loaded stay on screen and `next_cursor` is unchanged
 - **AND** the failure is surfaced as an error notification and only the "Load
   more" button renders, with no scroll sentinel
-- **AND** the sentinel stays hidden (no automatic retry) until a retry starts
-  or a first-page fetch resets the failure state
+- **AND** the sentinel stays hidden (no automatic retry) until the control is
+  idle, not in the failed state and `next_cursor` is still present
 
 #### Scenario: Retrying after a failed page succeeds
 
@@ -100,13 +101,16 @@ failure keep rows, cursor and `Stale` status and surface the error.
 #### Scenario: Invalidation during a next-page request
 
 - **WHEN** an SSE invalidation marks a bucket stale while its next-page request
-  is still in flight and another load-more trigger arrives before it lands
-- **THEN** no second next-page request is issued and the loading indicator
-  remains shown
-- **AND** when that page lands with the current generation, its unseen rows are
-  appended and the bucket keeps its `Stale` status instead of flipping to `Live`
-- **AND** the pending stale-bucket refetch still runs afterwards and fetches a
-  first page
+  is still in flight, another load-more trigger arrives before it lands, and
+  that page response lands successfully before the debounced
+  `RefetchStaleBuckets` refetch starts
+- **THEN** no second next-page request is issued while the first is in flight
+  and the loading indicator remains shown until the page lands
+- **AND** that page lands with the unchanged current generation, appends its
+  unseen rows after the loaded rows and keeps the `Stale` status instead of
+  flipping to `Live`
+- **AND** when its 750 ms debounce timer then fires, the pending stale-bucket
+  refetch runs and fetches a first page
 
 #### Scenario: Late superseded page response
 

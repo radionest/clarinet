@@ -148,7 +148,8 @@ replaces the rows shown.
 ### Requirement: The users list is not truncated silently
 
 The SPA SHALL request `GET /user/` with `limit=1000`, the server's cap, so that
-every user's email resolves on the lists that show it.
+assigned-user emails resolve from all users returned within that cap (every
+user on a deployment with at most 1000 users) on the lists that show it.
 
 #### Scenario: More than a hundred users
 
@@ -159,5 +160,5 @@ every user's email resolves on the lists that show it.
 #### Scenario: The server accepts the cap
 
 - **WHEN** more than 100 users exist and a client calls `GET /user/?limit=1000`
-- **THEN** the response is 200 and returns more than 100 users including every
-  requested user, with no duplicate user ids
+- **THEN** the response is 200 and returns more than 100 users — all existing
+  users up to the 1000-row cap — with no duplicate user ids
