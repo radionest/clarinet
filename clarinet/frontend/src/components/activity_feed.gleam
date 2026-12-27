@@ -1,10 +1,10 @@
 // Audit/activity feed — a self-contained MVU sub-component embedded by the
 // per-record, per-patient and global-admin pages. It owns the active tab,
 // the tri-state LoadStatus of both tabs, and the fetched data; the host page
-// only stores `Model`, forwards `Msg`, and translates the lone `OutMsg`
-// (`AuthExpired`, raised on a 401) into its own logout signal. The module
-// deliberately does NOT import `shared` — like `cache`/`preload`, it keeps a
-// minimal local `OutMsg` so it stays reusable across pages.
+// only stores `Model`, forwards `Msg`, and translates `OutMsg` (`AuthExpired`
+// on a 401, `ShowError` on a failed load-more page). The module deliberately
+// does NOT import `shared` — like `cache`/`preload`, it keeps a minimal local
+// `OutMsg` so it stays reusable across pages.
 import api/audit
 import api/models.{type PipelineRun, type RecordEvent}
 import api/types.{type ApiError, AuthError}
@@ -91,11 +91,13 @@ pub type Model {
     events_has_more: Bool,
     events_loading_more: Bool,
     events_offset: Int,
+    events_more_failed: Bool,
     runs: List(PipelineRun),
     runs_status: LoadStatus,
     runs_has_more: Bool,
     runs_loading_more: Bool,
     runs_offset: Int,
+    runs_more_failed: Bool,
     // Monotonic load tokens — a fetch result is applied only when its token
     // still matches, so a slow stale response can't clobber a fresher one
     // (rapid filter changes / typing fire overlapping requests).
@@ -151,11 +153,13 @@ pub type Msg {
   ClearHighlight
 }
 
-/// The only signal the host must act on: a 401 during a load. Non-auth
-/// failures are surfaced inline (the `Failed` LoadStatus + a retry button),
-/// so they never escalate to the host.
+/// Signals escalated to the host: `AuthExpired` for any 401 (session expired),
+/// and `ShowError` for a non-auth load-more page failure (global error banner).
+/// Non-auth cold/filter load failures stay inline (`Failed` LoadStatus); non-auth
+/// silent refresh failures leave the current rows untouched.
 pub type OutMsg {
   AuthExpired
+  ShowError(String)
 }
 
 // --- Init ---
@@ -172,11 +176,13 @@ pub fn init(source: Source) -> #(Model, Effect(Msg), List(OutMsg)) {
       events_has_more: False,
       events_loading_more: False,
       events_offset: 0,
+      events_more_failed: False,
       runs: [],
       runs_status: load_status.Loading,
       runs_has_more: False,
       runs_loading_more: False,
       runs_offset: 0,
+      runs_more_failed: False,
       events_gen: 1,
       runs_gen: 1,
       events_more_gen: 1,
@@ -255,7 +261,12 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
         False -> {
           let more_gen = model.events_more_gen + 1
           let updated =
-            Model(..model, events_loading_more: True, events_more_gen: more_gen)
+            Model(
+              ..model,
+              events_loading_more: True,
+              events_more_gen: more_gen,
+              events_more_failed: False,
+            )
           #(updated, load_more_events(updated, more_gen), [])
         }
       }
@@ -266,7 +277,12 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
         False -> {
           let more_gen = model.runs_more_gen + 1
           let updated =
-            Model(..model, runs_loading_more: True, runs_more_gen: more_gen)
+            Model(
+              ..model,
+              runs_loading_more: True,
+              runs_more_gen: more_gen,
+              runs_more_failed: False,
+            )
           #(updated, load_more_runs(updated, more_gen), [])
         }
       }
@@ -296,6 +312,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
           events_more_gen: more_gen,
           events_loading_more: False,
           events_offset: 0,
+          events_more_failed: False,
         ),
         load_events(model.source, model.filters, gen, list.length(model.events)),
         [],
@@ -312,6 +329,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
           runs_more_gen: more_gen,
           runs_loading_more: False,
           runs_offset: 0,
+          runs_more_failed: False,
         ),
         load_runs(model.source, model.filters, gen, list.length(model.runs)),
         [],
@@ -378,6 +396,7 @@ fn reload_events(
       events_more_gen: model.events_more_gen + 1,
       events_loading_more: False,
       events_offset: 0,
+      events_more_failed: False,
       new_event_ids: set.new(),
     )
   #(model, load_events(model.source, filters, gen, list.length(model.events)), [])
@@ -398,17 +417,29 @@ fn reload_runs(
       runs_more_gen: model.runs_more_gen + 1,
       runs_loading_more: False,
       runs_offset: 0,
+      runs_more_failed: False,
       new_run_ids: set.new(),
     )
   #(model, load_runs(model.source, filters, gen, list.length(model.runs)), [])
 }
 
-/// Only a session-killing 401 escalates to the host; everything else is shown
-/// inline via the `Failed` LoadStatus.
+/// Cold/filter and silent refresh loads only escalate a session-killing 401;
+/// non-auth cold/filter failures surface inline via `Failed`, and non-auth
+/// silent refresh failures stay quiet so the current rows remain on screen.
 fn auth_out(err: ApiError) -> List(OutMsg) {
   case err {
     AuthError(_) -> [AuthExpired]
     _ -> []
+  }
+}
+
+/// Load-more failures never set the inline `Failed` status (rows stay on screen):
+/// a 401 still escalates `AuthExpired`, while a non-auth failure asks the host to
+/// show a global banner alongside the retry-only Load more button.
+fn more_error_out(err: ApiError, fallback_msg: String) -> List(OutMsg) {
+  case err {
+    AuthError(_) -> [AuthExpired]
+    _ -> [ShowError(fallback_msg)]
   }
 }
 
@@ -433,6 +464,7 @@ fn apply_events(
             events: events,
             events_has_more: has_more,
             events_offset: list.length(events),
+            events_more_failed: False,
           ),
           effect.none(),
           [],
@@ -444,6 +476,7 @@ fn apply_events(
             events_has_more: has_more,
             events_offset: list.length(events),
             new_event_ids: added,
+            events_more_failed: False,
           ),
           arm_highlight(model.highlight_timer),
           [],
@@ -457,6 +490,7 @@ fn apply_events(
         events_status: load_status.Loaded,
         events_has_more: has_more,
         events_offset: list.length(events),
+        events_more_failed: False,
       ),
       effect.none(),
       [],
@@ -486,6 +520,7 @@ fn apply_runs(
             runs: runs,
             runs_has_more: has_more,
             runs_offset: list.length(runs),
+            runs_more_failed: False,
           ),
           effect.none(),
           [],
@@ -497,6 +532,7 @@ fn apply_runs(
             runs_has_more: has_more,
             runs_offset: list.length(runs),
             new_run_ids: added,
+            runs_more_failed: False,
           ),
           arm_highlight(model.highlight_timer),
           [],
@@ -510,6 +546,7 @@ fn apply_runs(
         runs_status: load_status.Loaded,
         runs_has_more: has_more,
         runs_offset: list.length(runs),
+        runs_more_failed: False,
       ),
       effect.none(),
       [],
@@ -545,15 +582,16 @@ fn apply_more_events(
             model.events_offset + list.length(page),
             list.length(new_items),
           ),
+          events_more_failed: False,
         ),
         effect.none(),
         [],
       )
     }
     Error(err) -> #(
-      Model(..model, events_loading_more: False),
+      Model(..model, events_loading_more: False, events_more_failed: True),
       effect.none(),
-      auth_out(err),
+      more_error_out(err, "Failed to load more events"),
     )
   }
 }
@@ -577,15 +615,16 @@ fn apply_more_runs(
             model.runs_offset + list.length(page),
             list.length(new_items),
           ),
+          runs_more_failed: False,
         ),
         effect.none(),
         [],
       )
     }
     Error(err) -> #(
-      Model(..model, runs_loading_more: False),
+      Model(..model, runs_loading_more: False, runs_more_failed: True),
       effect.none(),
-      auth_out(err),
+      more_error_out(err, "Failed to load more pipeline runs"),
     )
   }
 }
@@ -821,7 +860,7 @@ pub fn view(
                 model.events_loading_more,
                 model.events_has_more,
                 list.length(model.events),
-                False,
+                model.events_more_failed,
                 LoadMore(EventsTab),
                 t,
               ),
@@ -840,7 +879,7 @@ pub fn view(
                 model.runs_loading_more,
                 model.runs_has_more,
                 list.length(model.runs),
-                False,
+                model.runs_more_failed,
                 LoadMore(RunsTab),
                 t,
               ),

@@ -99,12 +99,15 @@ pub type OutMsg {
 }
 
 /// Translate the embedded activity feed's `OutMsg` into app-level `OutMsg`.
-/// Shared by all three hosts (record / patient / global feed): a 401 during a
-/// load becomes a logout; non-auth failures are handled inline by the feed.
+/// Shared by all three hosts (record / patient / global feed): a 401 becomes a
+/// logout; a non-auth load-more failure becomes a global `ShowError` banner.
+/// Cold/filter and silent refresh failures do not emit `ShowError` (cold/filter
+/// failures render inline `Failed` status; silent refresh failures stay quiet).
 pub fn activity_out(out: List(activity_feed.OutMsg)) -> List(OutMsg) {
   list.map(out, fn(o) {
     case o {
       activity_feed.AuthExpired -> Logout
+      activity_feed.ShowError(msg) -> ShowError(msg)
     }
   })
 }
