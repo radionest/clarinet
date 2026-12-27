@@ -119,6 +119,8 @@ pub type Msg {
   // Navigation
   OnRouteChange(Route)
   Navigate(Route)
+  /// Focus `<main id="main-content">` in place — no URL change or route re-init.
+  SkipToMainContent
 
   // Authentication
   CheckSessionResult(Result(User, ApiError))

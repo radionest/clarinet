@@ -62,10 +62,21 @@ details.card {
         user-select: none;
 
         /* A real heading for screen-reader navigation; inline keeps it on
-           the marker's line. */
+           the marker's line. h3 on pages still on the old outline (patient
+           detail), h2 where the page follows the no-skip outline (#765). */
+        & > h2,
         & > h3 {
             display: inline;
             margin: 0;
+        }
+
+        /* The renumbered h2 keeps the h3 look: undo the display-serif
+           h1/h2 styles from reset.css. */
+        & > h2 {
+            font-family: inherit;
+            font-size: 1.2rem;
+            letter-spacing: normal;
+            line-height: inherit;
         }
     }
 

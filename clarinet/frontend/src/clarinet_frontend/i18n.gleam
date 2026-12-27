@@ -23,6 +23,7 @@ pub type Key {
   BtnView
   BtnEdit
   BtnChange
+  BtnClose
   BtnCancel
   BtnUnassign
   BtnAssign
@@ -90,6 +91,7 @@ pub type Key {
   FilterAllUsers
 
   // --- Layout ---
+  SkipToContent
   FooterCopyright(project_name: String, project_description: String)
 
   // --- Login ---
@@ -449,6 +451,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, BtnEdit -> "Изменить"
     En, BtnChange -> "Change"
     Ru, BtnChange -> "Изменить"
+    En, BtnClose -> "Close"
+    Ru, BtnClose -> "Закрыть"
     En, BtnCancel -> "Cancel"
     Ru, BtnCancel -> "Отмена"
     En, BtnUnassign -> "Unassign"
@@ -573,6 +577,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, FilterAllUsers -> "Все пользователи"
 
     // --- Layout ---
+    En, SkipToContent -> "Skip to content"
+    Ru, SkipToContent -> "К содержимому"
     En, FooterCopyright(name, desc) -> "© 2024 " <> name <> " " <> desc
     Ru, FooterCopyright(name, desc) -> "© 2024 " <> name <> " " <> desc
 

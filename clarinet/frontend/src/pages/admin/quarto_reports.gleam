@@ -392,7 +392,6 @@ fn report_row(model: Model, report: QuartoReportTemplate) -> Element(Msg) {
     ]),
     html.td([attribute.class("report-actions")], [
       format_action(model, report.name, "docx", "DOCX"),
-      html.text(" "),
       format_action(model, report.name, "pdf", "PDF"),
     ]),
   ])
@@ -427,9 +426,13 @@ fn render_button(name: String, format: String, label: String) -> Element(Msg) {
 }
 
 fn rendering_indicator(label: String) -> Element(Msg) {
-  html.span([attribute.class("text-muted")], [
-    html.text("Rendering " <> label <> "…"),
-  ])
+  // Disabled button, not a text span — the in-flight state keeps the exact
+  // footprint of the Render/Retry/Download states, so .report-actions never
+  // reflows when a render transitions (the cell layout is set in buttons.css).
+  html.button(
+    [attribute.class("btn btn-sm btn-outline"), attribute.disabled(True)],
+    [html.text("Rendering " <> label <> "…")],
+  )
 }
 
 fn render_failed(
@@ -458,15 +461,10 @@ fn download_link(
   format: String,
   label: String,
 ) -> Element(Msg) {
-  // target="_blank" — modem's global click handler treats this anchor as
-  // external and skips preventDefault, letting the browser perform the native
-  // download. Without it, modem routes the API URL through the SPA router,
-  // which renders 404. The `download` attribute keeps the file saving.
   html.a(
     [
-      attribute.class("btn btn-sm btn-outline"),
+      attribute.class("btn btn-sm btn-success download-ready"),
       attribute.href(quarto_api.download_url(name, render_id, format)),
-      attribute.target("_blank"),
       attribute.attribute("download", ""),
     ],
     [html.text(label)],

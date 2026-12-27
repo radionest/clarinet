@@ -266,6 +266,11 @@ formosh-form::part(submit):focus-visible {
     box-shadow: var(--focus-ring);
 }
 
+formosh-form::part(submit):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 formosh-form::part(footer) {
     display: flex;
     align-items: center;

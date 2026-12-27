@@ -52,6 +52,7 @@ import shared.{type OutMsg}
 import sse
 import store.{type Model, type Msg}
 import utils/client_settings
+import utils/dom
 import utils/load_more_sentinel
 import utils/logger
 import utils/permissions
@@ -260,6 +261,17 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       logger.debug("router", "pushing path: " <> path)
       #(model, modem.push(path, query, option.None))
     }
+
+    // Focus <main> directly instead of fragment navigation: modem would
+    // pushState to <base href>#main-content (Home) and dispatch OnRouteChange
+    // while leaving focus on the skip link.
+    store.SkipToMainContent -> #(
+      model,
+      effect.from(fn(_dispatch) {
+        dom.focus_element("main-content")
+        Nil
+      }),
+    )
 
     // Session restoration
     store.CheckSessionResult(result) -> {
@@ -505,6 +517,10 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         store.ConfirmDelete("record-user", _id) -> #(
           close_model,
           dispatch_msg(store.RecordExecuteMsg(record_execute.UnassignUser)),
+        )
+        store.ConfirmDelete("record-restart", _id) -> #(
+          close_model,
+          dispatch_msg(store.RecordExecuteMsg(record_execute.Restart)),
         )
         _ -> #(close_model, effect.none())
       }
@@ -1664,7 +1680,7 @@ fn render_fail_modal(model: Model, record_id: String) -> Element(Msg) {
         html.label([], [html.text("Reason:")]),
         html.textarea(
           [
-            attribute.class("form-control"),
+            attribute.class("form-input"),
             attribute.attribute("rows", "3"),
             attribute.value(model.fail_reason),
             event.on_input(store.UpdateFailReason),
@@ -1720,10 +1736,17 @@ fn render_confirm_modal(model: Model) -> Element(Msg) {
         <> id
         <> "? If the record is in work, its status will be reset to pending.",
     )
+    store.ConfirmDelete("record-restart", id) -> #(
+      "Restart Record",
+      "Are you sure you want to restart record #"
+        <> id
+        <> "? Its status will be reset to pending and workflow triggers will re-fire.",
+    )
     _ -> #("Confirm", "Are you sure?")
   }
   let confirm_label = case model.modal_content {
     store.ConfirmDelete("record-user", _) -> "Unassign"
+    store.ConfirmDelete("record-restart", _) -> "Restart"
     _ -> "Delete"
   }
 

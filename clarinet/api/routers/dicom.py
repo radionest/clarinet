@@ -40,7 +40,11 @@ router = APIRouter()
 _background_tasks: set[asyncio.Task] = set()  # type: ignore[type-arg]
 
 
-@router.get("/patient/{patient_id}/studies", response_model=list[PacsStudyWithSeries])
+@router.get(
+    "/patient/{patient_id}/studies",
+    response_model=list[PacsStudyWithSeries],
+    responses={409: {"description": "PACS unreachable or refused the association"}},
+)
 async def search_patient_studies(
     patient_id: str,
     _user: AdminUserDep,
@@ -92,7 +96,16 @@ async def search_patient_studies(
     return results
 
 
-@router.post("/import-study", response_model=StudyRead)
+@router.post(
+    "/import-study",
+    response_model=StudyRead,
+    responses={
+        409: {
+            "description": "PACS unreachable or refused the association, or the study "
+            "or one of its series already exists locally"
+        }
+    },
+)
 async def import_study_from_pacs(
     request: PacsImportRequest,
     _user: AdminUserDep,
