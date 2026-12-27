@@ -500,12 +500,10 @@ fn with_bucket(
 ) -> cache.Model {
   let b =
     bucket.Bucket(
-      key: key,
+      ..bucket.new(key),
       status: bucket.Live(0),
       items: items,
       next_cursor: next_cursor,
-      total: None,
-      loading_more: False,
     )
   cache.Model(
     ..c,

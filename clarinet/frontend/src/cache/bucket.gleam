@@ -70,6 +70,8 @@ pub type Bucket {
     next_cursor: Option(String),
     total: Option(Int),
     loading_more: Bool,
+    refreshing: Bool,
+    gen: Int,
   )
 }
 
@@ -81,6 +83,8 @@ pub fn new(key: BucketKey) -> Bucket {
     next_cursor: None,
     total: None,
     loading_more: False,
+    refreshing: False,
+    gen: 0,
   )
 }
 
@@ -94,7 +98,10 @@ pub fn is_fresh(status: BucketStatus, now_ms: Int) -> Bool {
 pub fn can_request_more(bucket: Bucket) -> Bool {
   case bucket.status {
     LoadingMore(_) | Loading -> False
-    _ -> !bucket.loading_more && option.is_some(bucket.next_cursor)
+    _ ->
+      !bucket.loading_more
+      && !bucket.refreshing
+      && option.is_some(bucket.next_cursor)
   }
 }
 

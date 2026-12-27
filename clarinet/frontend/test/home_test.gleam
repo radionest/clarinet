@@ -104,12 +104,11 @@ fn with_total(
   }
   let b =
     bucket.Bucket(
-      key: key,
+      ..bucket.new(key),
       status: bucket.Live(0),
       items: items,
       next_cursor: Some("c"),
       total: total,
-      loading_more: False,
     )
   let updated_cache =
     cache.Model(

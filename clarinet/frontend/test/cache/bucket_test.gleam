@@ -198,6 +198,8 @@ pub fn can_request_more_test() {
       next_cursor: Some("c"),
       total: None,
       loading_more: False,
+      refreshing: False,
+      gen: 0,
     )
 
   bucket.can_request_more(b) |> should.equal(False)
@@ -214,11 +216,9 @@ pub fn can_request_more_test() {
 pub fn can_request_more_guards_loading_more_flag_and_loading_status_test() {
   let b =
     bucket.Bucket(
-      key: Records(bucket.default_query()),
+      ..bucket.new(Records(bucket.default_query())),
       status: bucket.Stale(5),
-      items: [],
       next_cursor: Some("c"),
-      total: None,
       loading_more: True,
     )
 
@@ -229,4 +229,18 @@ pub fn can_request_more_guards_loading_more_flag_and_loading_status_test() {
     bucket.Bucket(..b, loading_more: False, status: bucket.Loading),
   )
   |> should.equal(False)
+}
+
+pub fn can_request_more_blocks_while_refreshing_test() {
+  let b =
+    bucket.Bucket(
+      ..bucket.new(Records(bucket.default_query())),
+      status: bucket.Stale(5),
+      next_cursor: Some("c"),
+      refreshing: True,
+    )
+
+  bucket.can_request_more(b) |> should.equal(False)
+  bucket.can_request_more(bucket.Bucket(..b, refreshing: False))
+  |> should.equal(True)
 }

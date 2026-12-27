@@ -81,8 +81,16 @@ pub type Msg {
   // Bucket-based pagination
   FetchBucketMsg(key: BucketKey)
   FetchMoreMsg(key: BucketKey)
-  BucketLoaded(key: BucketKey, result: Result(RecordPage, ApiError))
-  BucketMoreLoaded(key: BucketKey, result: Result(RecordPage, ApiError))
+  BucketLoaded(
+    key: BucketKey,
+    gen: Int,
+    result: Result(RecordPage, ApiError),
+  )
+  BucketMoreLoaded(
+    key: BucketKey,
+    gen: Int,
+    result: Result(RecordPage, ApiError),
+  )
   InvalidateBucketMsg(key: BucketKey)
   InvalidateAllRecordBucketsMsg
 
@@ -321,7 +329,13 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
           // Preserve existing items for stale-while-revalidate
           let #(b, limit) = case dict.get(model.record_buckets, topic) {
             Ok(existing) -> #(
-              bucket.Bucket(..existing, status: bucket.Loading),
+              bucket.Bucket(
+                ..existing,
+                status: bucket.Loading,
+                loading_more: False,
+                refreshing: True,
+                gen: existing.gen + 1,
+              ),
               list_paging.refresh_limit(list.length(existing.items)),
             )
             Error(_) -> #(
@@ -332,6 +346,8 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                 next_cursor: None,
                 total: None,
                 loading_more: False,
+                refreshing: True,
+                gen: 0,
               ),
               list_paging.page_size,
             )
@@ -339,7 +355,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
           let new_buckets = bucket_lru.insert_bounded(model.record_buckets, topic, b)
           #(
             Model(..model, record_buckets: new_buckets),
-            fetch_bucket_effect(key, None, limit),
+            fetch_bucket_effect(key, b.gen, None, limit),
             [],
           )
         }
@@ -365,7 +381,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                 dict.insert(model.record_buckets, topic, updated)
               #(
                 Model(..model, record_buckets: new_buckets),
-                fetch_bucket_more_effect(key, b.next_cursor),
+                fetch_bucket_more_effect(key, b.gen, b.next_cursor),
                 [],
               )
             }
@@ -374,98 +390,124 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
       }
     }
 
-    BucketLoaded(key, Ok(page)) -> {
-      let topic = bucket.key_to_topic(key)
-      let b =
-        bucket.Bucket(
-          key: key,
-          status: bucket.Live(now_ms()),
-          items: page.items,
-          next_cursor: page.next_cursor,
-          total: page.total,
-          loading_more: False,
-        )
-      let new_buckets = bucket_lru.insert_bounded(model.record_buckets, topic, b)
-      // Also upsert items into secondary records dict
-      let new_records = upsert_records_dict(model.records, page.items)
-      #(
-        Model(..model, record_buckets: new_buckets, records: new_records),
-        effect.none(),
-        [],
-      )
-    }
-
-    BucketLoaded(key, Error(err)) -> {
-      let topic = bucket.key_to_topic(key)
-      // Preserve existing items on failure (stale-while-revalidate)
-      let b = case dict.get(model.record_buckets, topic) {
-        Ok(existing) ->
-          bucket.Bucket(..existing, status: bucket.Failed(api_error_msg(err)))
-        Error(_) ->
-          bucket.Bucket(
-            key: key,
-            status: bucket.Failed(api_error_msg(err)),
-            items: [],
-            next_cursor: None,
-            total: None,
-            loading_more: False,
-          )
-      }
-      let new_buckets = bucket_lru.insert_bounded(model.record_buckets, topic, b)
-      #(
-        Model(..model, record_buckets: new_buckets),
-        effect.none(),
-        [ApiFailure(err, "Failed to load records")],
-      )
-    }
-
-    BucketMoreLoaded(key, Ok(page)) -> {
+    BucketLoaded(key, gen, result) -> {
       let topic = bucket.key_to_topic(key)
       case dict.get(model.record_buckets, topic) {
-        Ok(b) -> {
-          let updated =
-            bucket.Bucket(
-              ..b,
-              status: bucket.Live(now_ms()),
-              items: list_paging.append_new(b.items, page.items, fn(r) { r.id }),
-              next_cursor: page.next_cursor,
-              total: b.total,
-              loading_more: False,
-            )
-          // Existing key — plain insert keeps the dict size unchanged.
-          let new_buckets =
-            dict.insert(model.record_buckets, topic, updated)
-          let new_records = upsert_records_dict(model.records, page.items)
-          #(
-            Model(..model, record_buckets: new_buckets, records: new_records),
-            effect.none(),
-            [],
-          )
-        }
+        Ok(b) ->
+          case b.gen == gen {
+            False -> #(model, effect.none(), [])
+            True ->
+              case result {
+                Ok(page) -> {
+                  let b =
+                    bucket.Bucket(
+                      ..b,
+                      status: bucket.Live(now_ms()),
+                      items: page.items,
+                      next_cursor: page.next_cursor,
+                      total: page.total,
+                      loading_more: False,
+                      refreshing: False,
+                    )
+                  let new_buckets =
+                    bucket_lru.insert_bounded(model.record_buckets, topic, b)
+                  // Also upsert items into secondary records dict
+                  let new_records = upsert_records_dict(model.records, page.items)
+                  #(
+                    Model(
+                      ..model,
+                      record_buckets: new_buckets,
+                      records: new_records,
+                    ),
+                    effect.none(),
+                    [],
+                  )
+                }
+
+                Error(err) -> {
+                  // Preserve existing items on failure (stale-while-revalidate)
+                  let updated =
+                    bucket.Bucket(
+                      ..b,
+                      status: bucket.Failed(api_error_msg(err)),
+                      loading_more: False,
+                      refreshing: False,
+                    )
+                  let new_buckets =
+                    bucket_lru.insert_bounded(model.record_buckets, topic, updated)
+                  #(
+                    Model(..model, record_buckets: new_buckets),
+                    effect.none(),
+                    [ApiFailure(err, "Failed to load records")],
+                  )
+                }
+              }
+          }
         Error(_) -> #(model, effect.none(), [])
       }
     }
 
-    BucketMoreLoaded(key, Error(err)) -> {
+    BucketMoreLoaded(key, gen, result) -> {
       let topic = bucket.key_to_topic(key)
       case dict.get(model.record_buckets, topic) {
-        Ok(b) -> {
-          // Revert to Live status, keep existing items.
-          // Existing key — plain insert keeps the dict size unchanged.
-          let updated =
-            bucket.Bucket(
-              ..b,
-              status: bucket.Live(now_ms()),
-              loading_more: False,
-            )
-          let new_buckets =
-            dict.insert(model.record_buckets, topic, updated)
-          #(
-            Model(..model, record_buckets: new_buckets),
-            effect.none(),
-            [ApiFailure(err, "Failed to load more records")],
-          )
-        }
+        Ok(b) ->
+          case b.gen == gen {
+            False -> #(model, effect.none(), [])
+            True -> {
+              // Keep a pending Stale marker so RefetchStaleBuckets still runs.
+              let next_status = case b.status {
+                bucket.Stale(_) -> b.status
+                _ -> bucket.Live(now_ms())
+              }
+              case result {
+                Ok(page) -> {
+                  let updated =
+                    bucket.Bucket(
+                      ..b,
+                      status: next_status,
+                      items: list_paging.append_new(
+                        b.items,
+                        page.items,
+                        fn(r) { r.id },
+                      ),
+                      next_cursor: page.next_cursor,
+                      total: b.total,
+                      loading_more: False,
+                    )
+                  // Existing key — plain insert keeps the dict size unchanged.
+                  let new_buckets =
+                    dict.insert(model.record_buckets, topic, updated)
+                  let new_records = upsert_records_dict(model.records, page.items)
+                  #(
+                    Model(
+                      ..model,
+                      record_buckets: new_buckets,
+                      records: new_records,
+                    ),
+                    effect.none(),
+                    [],
+                  )
+                }
+
+                Error(err) -> {
+                  // Revert next-page loading, keep existing items and cursor.
+                  let updated =
+                    bucket.Bucket(
+                      ..b,
+                      status: next_status,
+                      loading_more: False,
+                    )
+                  let new_buckets =
+                    dict.insert(model.record_buckets, topic, updated)
+                  #(
+                    Model(..model, record_buckets: new_buckets),
+                    effect.none(),
+                    [ApiFailure(err, "Failed to load more records")],
+                  )
+                }
+              }
+            }
+          }
         Error(_) -> #(model, effect.none(), [])
       }
     }
@@ -555,14 +597,25 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                 // Older than 10 min: drop from the LRU instead of refetching.
                 True -> #(buckets_acc, effs_acc)
                 // Silent refetch (no Loading status) — stale-while-revalidate.
-                False -> #(dict.insert(buckets_acc, topic, b), [
-                  fetch_bucket_effect(
-                    b.key,
-                    None,
-                    list_paging.refresh_limit(list.length(b.items)),
-                  ),
-                  ..effs_acc
-                ])
+                False -> {
+                  let next_gen = b.gen + 1
+                  let updated =
+                    bucket.Bucket(
+                      ..b,
+                      refreshing: True,
+                      loading_more: False,
+                      gen: next_gen,
+                    )
+                  #(dict.insert(buckets_acc, topic, updated), [
+                    fetch_bucket_effect(
+                      b.key,
+                      next_gen,
+                      None,
+                      list_paging.refresh_limit(list.length(b.items)),
+                    ),
+                    ..effs_acc
+                  ])
+                }
               }
             _ -> #(dict.insert(buckets_acc, topic, b), effs_acc)
           }
@@ -906,6 +959,7 @@ fn append_user_filter(
 
 fn fetch_bucket_effect(
   key: BucketKey,
+  gen: Int,
   cursor: Option(String),
   limit: Int,
 ) -> Effect(Msg) {
@@ -916,18 +970,19 @@ fn fetch_bucket_effect(
   }
   use dispatch <- effect.from
   records.find_records(filter, cursor, limit)
-  |> promise.tap(fn(result) { dispatch(BucketLoaded(key, result)) })
+  |> promise.tap(fn(result) { dispatch(BucketLoaded(key, gen, result)) })
   Nil
 }
 
 fn fetch_bucket_more_effect(
   key: BucketKey,
+  gen: Int,
   cursor: Option(String),
 ) -> Effect(Msg) {
   let filter = bucket_key_to_filter(key)
   use dispatch <- effect.from
   records.find_records(filter, cursor, list_paging.page_size)
-  |> promise.tap(fn(result) { dispatch(BucketMoreLoaded(key, result)) })
+  |> promise.tap(fn(result) { dispatch(BucketMoreLoaded(key, gen, result)) })
   Nil
 }
 

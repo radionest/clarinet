@@ -8,6 +8,7 @@ import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleeunit/should
+import utils/time
 
 fn make_record(id: Int) -> models.Record {
   models.Record(
@@ -65,18 +66,24 @@ fn with_bucket_cursor(
 ) -> cache.Model {
   let b =
     bucket.Bucket(
-      key: key,
+      ..bucket.new(key),
       status: status,
       items: items,
       next_cursor: next_cursor,
       total: total,
-      loading_more: False,
     )
+  put_bucket_entry(model, b)
+}
+
+fn put_bucket_entry(
+  model: cache.Model,
+  b: bucket.Bucket,
+) -> cache.Model {
   cache.Model(
     ..model,
     record_buckets: dict.insert(
       model.record_buckets,
-      bucket.key_to_topic(key),
+      bucket.key_to_topic(b.key),
       b,
     ),
   )
@@ -152,11 +159,10 @@ pub fn fetch_more_is_ignored_while_a_page_is_in_flight_test() {
   let items = [make_record(1), make_record(2)]
   let b =
     bucket.Bucket(
-      key: key,
+      ..bucket.new(key),
       status: bucket.LoadingMore(7),
       items: items,
       next_cursor: Some("c"),
-      total: None,
       loading_more: True,
     )
   let model = cache.init()
@@ -179,11 +185,15 @@ pub fn fetch_more_is_ignored_while_a_page_is_in_flight_test() {
 pub fn bucket_total_follows_the_first_page_test() {
   let key = bucket.Records(bucket.default_query())
   let first_items = [make_record(1), make_record(2), make_record(3)]
+  let #(fetching, _e0, _o0) =
+    cache.update(cache.init(), cache.FetchBucketMsg(key))
+  let gen = bucket_entry(fetching, key).gen
   let #(loaded_model, _eff, _out) =
     cache.update(
-      cache.init(),
+      fetching,
       cache.BucketLoaded(
         key,
+        gen,
         Ok(record_page.RecordPage(
           items: first_items,
           next_cursor: Some("c"),
@@ -199,6 +209,7 @@ pub fn bucket_total_follows_the_first_page_test() {
       loaded_model,
       cache.BucketMoreLoaded(
         key,
+        gen,
         Ok(record_page.RecordPage(
           items: [make_record(4), make_record(5), make_record(6)],
           next_cursor: None,
@@ -244,6 +255,7 @@ pub fn bucket_more_loaded_dedups_overlapping_ids_test() {
       model,
       cache.BucketMoreLoaded(
         key,
+        bucket_entry(model, key).gen,
         Ok(record_page.RecordPage(
           items: [
             make_record(2),
@@ -291,6 +303,7 @@ pub fn bucket_loading_more_tracks_next_page_across_stale_test() {
       stale_fetching,
       cache.BucketMoreLoaded(
         key,
+        bucket_entry(stale_fetching, key).gen,
         Ok(record_page.RecordPage(
           items: [make_record(2)],
           next_cursor: None,
@@ -299,4 +312,330 @@ pub fn bucket_loading_more_tracks_next_page_across_stale_test() {
       ),
     )
   cache.bucket_loading_more(done, key) |> should.equal(False)
+}
+
+pub fn fetch_bucket_msg_bumps_gen_and_resets_loading_more_test() {
+  let key = bucket.Records(bucket.default_query())
+  let model =
+    cache.init()
+    |> with_bucket_cursor(key, bucket.Live(0), [make_record(1)], Some("c1"), None)
+  let #(fetching_more, _e1, _o1) = cache.update(model, cache.FetchMoreMsg(key))
+  let #(marked_stale, _e2, _o2) =
+    cache.update(fetching_more, cache.InvalidateBucketMsg(key))
+  let assert bucket.Stale(_) = cache.bucket_status(marked_stale, key)
+  cache.bucket_loading_more(marked_stale, key) |> should.equal(True)
+
+  let #(refetching, _e3, _o3) =
+    cache.update(marked_stale, cache.FetchBucketMsg(key))
+  let b = bucket_entry(refetching, key)
+  b.gen |> should.equal(1)
+  b.refreshing |> should.equal(True)
+  b.loading_more |> should.equal(False)
+  cache.bucket_status(refetching, key) |> should.equal(bucket.Loading)
+}
+
+pub fn refetch_stale_buckets_orphans_in_flight_page_response_test() {
+  let key = bucket.Records(bucket.default_query())
+  let model =
+    cache.init()
+    |> with_bucket_cursor(
+      key,
+      bucket.Live(time.now_ms()),
+      [make_record(1)],
+      Some("c1"),
+      Some(10),
+    )
+  let #(fetching_more, _e1, _o1) = cache.update(model, cache.FetchMoreMsg(key))
+  let #(marked_stale, _e2, _o2) =
+    cache.update(fetching_more, cache.InvalidateBucketMsg(key))
+  let #(refetching, _e3, _o3) =
+    cache.update(marked_stale, cache.RefetchStaleBuckets)
+  let b = bucket_entry(refetching, key)
+  b.gen |> should.equal(1)
+  b.loading_more |> should.equal(False)
+  b.refreshing |> should.equal(True)
+
+  let #(after_late, _e4, out4) =
+    cache.update(
+      refetching,
+      cache.BucketMoreLoaded(
+        key,
+        0,
+        Ok(record_page.RecordPage(
+          items: [make_record(99)],
+          next_cursor: Some("old-c"),
+          total: None,
+        )),
+      ),
+    )
+  after_late |> should.equal(refetching)
+  out4 |> should.equal([])
+}
+
+pub fn refetch_stale_buckets_bumps_gen_sets_refreshing_and_keeps_stale_test() {
+  let key = bucket.Records(bucket.default_query())
+  let model =
+    cache.init()
+    |> with_bucket_cursor(
+      key,
+      bucket.Stale(time.now_ms()),
+      [make_record(1)],
+      Some("c1"),
+      Some(5),
+    )
+  let seeded = cache.Model(..model, sse_debounce: True)
+  let #(after, _e, _o) = cache.update(seeded, cache.RefetchStaleBuckets)
+  let b = bucket_entry(after, key)
+
+  let is_stale = case b.status {
+    bucket.Stale(_) -> True
+    _ -> False
+  }
+  is_stale |> should.be_true
+  b.refreshing |> should.equal(True)
+  b.gen |> should.equal(1)
+  after.sse_debounce |> should.equal(False)
+}
+
+pub fn fetch_more_ignored_while_refreshing_test() {
+  let key = bucket.Records(bucket.default_query())
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Stale(time.now_ms()),
+      items: [make_record(1)],
+      next_cursor: Some("c1"),
+      refreshing: True,
+    )
+  let model = cache.init() |> put_bucket_entry(b)
+
+  let #(after, _e, _o) = cache.update(model, cache.FetchMoreMsg(key))
+  after |> should.equal(model)
+}
+
+pub fn late_page_keeps_stale_invalidation_and_refetches_test() {
+  let key = bucket.Records(bucket.default_query())
+  let model =
+    cache.init()
+    |> with_bucket_cursor(
+      key,
+      bucket.Live(time.now_ms()),
+      [make_record(1)],
+      Some("c1"),
+      Some(10),
+    )
+  let #(fetching, _e1, _o1) = cache.update(model, cache.FetchMoreMsg(key))
+  let #(stale_fetching, _e2, _o2) =
+    cache.update(fetching, cache.InvalidateBucketMsg(key))
+
+  let #(after_more, _e3, out3) =
+    cache.update(
+      stale_fetching,
+      cache.BucketMoreLoaded(
+        key,
+        bucket_entry(stale_fetching, key).gen,
+        Ok(record_page.RecordPage(
+          items: [make_record(2)],
+          next_cursor: Some("c2"),
+          total: None,
+        )),
+      ),
+    )
+
+  let assert bucket.Stale(_) = cache.bucket_status(after_more, key)
+  out3 |> should.equal([])
+  record_ids(after_more, key) |> should.equal([Some(1), Some(2)])
+  cache.bucket_loading_more(after_more, key) |> should.equal(False)
+  cache.bucket_has_more(after_more, key) |> should.equal(True)
+
+  let armed = cache.Model(..after_more, sse_debounce: True)
+  let #(after_refetch, _e4, _o4) =
+    cache.update(armed, cache.RefetchStaleBuckets)
+  after_refetch.sse_debounce |> should.equal(False)
+  let b = bucket_entry(after_refetch, key)
+  let assert bucket.Stale(_) = b.status
+  b.refreshing |> should.equal(True)
+  cache.bucket_total(after_refetch, key) |> should.equal(Some(10))
+}
+
+pub fn late_page_error_keeps_stale_invalidation_test() {
+  let key = bucket.Records(bucket.default_query())
+  let model =
+    cache.init()
+    |> with_bucket_cursor(
+      key,
+      bucket.Live(time.now_ms()),
+      [make_record(1)],
+      Some("c1"),
+      Some(10),
+    )
+  let #(fetching, _e1, _o1) = cache.update(model, cache.FetchMoreMsg(key))
+  let #(stale_fetching, _e2, _o2) =
+    cache.update(fetching, cache.InvalidateBucketMsg(key))
+
+  let #(after_err, _e3, out3) =
+    cache.update(
+      stale_fetching,
+      cache.BucketMoreLoaded(
+        key,
+        bucket_entry(stale_fetching, key).gen,
+        Error(types.ServerError(500, "boom")),
+      ),
+    )
+
+  let assert bucket.Stale(_) = cache.bucket_status(after_err, key)
+  record_ids(after_err, key) |> should.equal([Some(1)])
+  cache.bucket_loading_more(after_err, key) |> should.equal(False)
+  list.length(out3) |> should.equal(1)
+}
+
+pub fn stale_generation_bucket_more_loaded_is_ignored_test() {
+  let key = bucket.Records(bucket.default_query())
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Loading,
+      items: [make_record(1)],
+      next_cursor: Some("c1"),
+      total: Some(5),
+      gen: 2,
+      refreshing: True,
+    )
+  let model = cache.init() |> put_bucket_entry(b)
+
+  let #(after_ok, _e1, out1) =
+    cache.update(
+      model,
+      cache.BucketMoreLoaded(
+        key,
+        1,
+        Ok(record_page.RecordPage(
+          items: [make_record(99)],
+          next_cursor: Some("old-c"),
+          total: None,
+        )),
+      ),
+    )
+  let #(after_err, _e2, out2) =
+    cache.update(
+      model,
+      cache.BucketMoreLoaded(
+        key,
+        1,
+        Error(types.ServerError(500, "stale boom")),
+      ),
+    )
+
+  after_ok |> should.equal(model)
+  out1 |> should.equal([])
+  after_err |> should.equal(model)
+  out2 |> should.equal([])
+}
+
+pub fn stale_generation_bucket_loaded_is_ignored_without_toast_test() {
+  let key = bucket.Records(bucket.default_query())
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Loading,
+      items: [make_record(1)],
+      next_cursor: Some("c1"),
+      total: Some(5),
+      gen: 2,
+      refreshing: True,
+    )
+  let model = cache.init() |> put_bucket_entry(b)
+
+  let #(after_ok, _e1, out1) =
+    cache.update(
+      model,
+      cache.BucketLoaded(
+        key,
+        1,
+        Ok(record_page.RecordPage(
+          items: [make_record(99)],
+          next_cursor: None,
+          total: Some(999),
+        )),
+      ),
+    )
+  let #(after_err, _e2, out2) =
+    cache.update(
+      model,
+      cache.BucketLoaded(key, 1, Error(types.ServerError(500, "stale boom"))),
+    )
+
+  after_ok |> should.equal(model)
+  out1 |> should.equal([])
+  after_err |> should.equal(model)
+  out2 |> should.equal([])
+}
+
+pub fn missing_bucket_responses_are_ignored_test() {
+  let key = bucket.Records(bucket.default_query())
+  let model = cache.init()
+  let #(after_loaded, _e1, out1) =
+    cache.update(
+      model,
+      cache.BucketLoaded(
+        key,
+        0,
+        Ok(record_page.RecordPage(
+          items: [make_record(1)],
+          next_cursor: Some("c"),
+          total: Some(1),
+        )),
+      ),
+    )
+  let #(after_more, _e2, out2) =
+    cache.update(
+      model,
+      cache.BucketMoreLoaded(
+        key,
+        0,
+        Error(types.ServerError(500, "boom")),
+      ),
+    )
+
+  after_loaded |> should.equal(model)
+  out1 |> should.equal([])
+  after_more |> should.equal(model)
+  out2 |> should.equal([])
+}
+
+pub fn matching_gen_bucket_loaded_clears_refreshing_and_loading_more_test() {
+  let key = bucket.Records(bucket.default_query())
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Loading,
+      items: [make_record(1)],
+      next_cursor: Some("c1"),
+      total: Some(10),
+      gen: 3,
+      refreshing: True,
+      loading_more: True,
+    )
+  let model = cache.init() |> put_bucket_entry(b)
+
+  let #(after, _e, _o) =
+    cache.update(
+      model,
+      cache.BucketLoaded(
+        key,
+        3,
+        Ok(record_page.RecordPage(
+          items: [make_record(10)],
+          next_cursor: Some("c-new"),
+          total: Some(12),
+        )),
+      ),
+    )
+
+  record_ids(after, key) |> should.equal([Some(10)])
+  let after_b = bucket_entry(after, key)
+  after_b.refreshing |> should.equal(False)
+  after_b.loading_more |> should.equal(False)
+  after_b.next_cursor |> should.equal(Some("c-new"))
+  cache.bucket_total(after, key) |> should.equal(Some(12))
 }
