@@ -639,3 +639,147 @@ pub fn matching_gen_bucket_loaded_clears_refreshing_and_loading_more_test() {
   after_b.next_cursor |> should.equal(Some("c-new"))
   cache.bucket_total(after, key) |> should.equal(Some(12))
 }
+
+pub fn bucket_more_loaded_error_marks_failure_keeps_cursor_and_emits_failure_test() {
+  let key = bucket.Records(bucket.default_query())
+  let model =
+    cache.init()
+    |> with_bucket_cursor(
+      key,
+      bucket.Live(time.now_ms()),
+      [make_record(1)],
+      Some("c1"),
+      Some(10),
+    )
+  let #(fetching, _e1, _o1) = cache.update(model, cache.FetchMoreMsg(key))
+  let gen = bucket_entry(fetching, key).gen
+
+  let #(after, _e2, out) =
+    cache.update(
+      fetching,
+      cache.BucketMoreLoaded(
+        key,
+        gen,
+        Error(types.ServerError(500, "boom")),
+      ),
+    )
+
+  bucket_entry(after, key).load_more_failed |> should.equal(True)
+  cache.bucket_loading_more(after, key) |> should.equal(False)
+  record_ids(after, key) |> should.equal([Some(1)])
+  bucket_entry(after, key).next_cursor |> should.equal(Some("c1"))
+  cache.bucket_has_more(after, key) |> should.equal(True)
+  cache.bucket_total(after, key) |> should.equal(Some(10))
+  let assert bucket.Live(_) = cache.bucket_status(after, key)
+  out
+  |> should.equal([
+    cache.ApiFailure(types.ServerError(500, "boom"), "Failed to load more records"),
+  ])
+}
+
+pub fn fetch_more_retry_clears_load_more_failed_and_sets_loading_test() {
+  let key = bucket.Records(bucket.default_query())
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Live(time.now_ms()),
+      items: [make_record(1)],
+      next_cursor: Some("c1"),
+      load_more_failed: True,
+    )
+  let model = cache.init() |> put_bucket_entry(b)
+
+  let #(retrying, _e1, _o1) = cache.update(model, cache.FetchMoreMsg(key))
+  bucket_entry(retrying, key).load_more_failed |> should.equal(False)
+  cache.bucket_loading_more(retrying, key) |> should.equal(True)
+
+  let gen = bucket_entry(retrying, key).gen
+  let #(after_ok, _e2, _o2) =
+    cache.update(
+      retrying,
+      cache.BucketMoreLoaded(
+        key,
+        gen,
+        Ok(record_page.RecordPage(
+          items: [make_record(2)],
+          next_cursor: Some("c2"),
+          total: None,
+        )),
+      ),
+    )
+  bucket_entry(after_ok, key).load_more_failed |> should.equal(False)
+  cache.bucket_loading_more(after_ok, key) |> should.equal(False)
+  record_ids(after_ok, key) |> should.equal([Some(1), Some(2)])
+}
+
+pub fn first_page_fetch_clears_load_more_failed_test() {
+  let key = bucket.Records(bucket.default_query())
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Stale(time.now_ms()),
+      items: [make_record(1)],
+      next_cursor: Some("c1"),
+      load_more_failed: True,
+    )
+  let model = cache.init() |> put_bucket_entry(b)
+
+  let #(after, _e, _o) = cache.update(model, cache.FetchBucketMsg(key))
+  bucket_entry(after, key).load_more_failed |> should.equal(False)
+}
+
+pub fn matching_gen_bucket_loaded_clears_load_more_failed_test() {
+  let key = bucket.Records(bucket.default_query())
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Loading,
+      items: [make_record(1)],
+      next_cursor: Some("c1"),
+      load_more_failed: True,
+      refreshing: True,
+      gen: 4,
+    )
+  let model = cache.init() |> put_bucket_entry(b)
+
+  let #(after, _e, _o) =
+    cache.update(
+      model,
+      cache.BucketLoaded(
+        key,
+        4,
+        Ok(record_page.RecordPage(
+          items: [make_record(5)],
+          next_cursor: Some("c-new"),
+          total: Some(5),
+        )),
+      ),
+    )
+  bucket_entry(after, key).load_more_failed |> should.equal(False)
+}
+
+pub fn bucket_more_failed_helper_tracks_flag_test() {
+  let key = bucket.Records(bucket.default_query())
+  cache.bucket_more_failed(cache.init(), key) |> should.equal(False)
+
+  let idle =
+    cache.init()
+    |> with_bucket_cursor(key, bucket.Live(0), [make_record(1)], Some("c"), None)
+  cache.bucket_more_failed(idle, key) |> should.equal(False)
+
+  let #(fetching, _e1, _o1) = cache.update(idle, cache.FetchMoreMsg(key))
+  let gen = bucket_entry(fetching, key).gen
+  let #(failed, _e2, _o2) =
+    cache.update(
+      fetching,
+      cache.BucketMoreLoaded(
+        key,
+        gen,
+        Error(types.NetworkError("offline")),
+      ),
+    )
+  cache.bucket_more_failed(failed, key) |> should.equal(True)
+
+  let #(retrying, _e3, _o3) = cache.update(failed, cache.FetchMoreMsg(key))
+  cache.bucket_more_failed(retrying, key) |> should.equal(False)
+}

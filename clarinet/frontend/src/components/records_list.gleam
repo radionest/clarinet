@@ -47,6 +47,7 @@ pub type Config(msg) {
     // Pagination
     has_more: Bool,
     loading_more: Bool,
+    load_more_retry_only: Bool,
     // Filter-bar callbacks
     on_add_filter: fn(String, String) -> msg,
     on_remove_filter: fn(String) -> msg,
@@ -98,7 +99,7 @@ pub fn view(
               loading,
               config.has_more,
               list.length(records),
-              False,
+              config.load_more_retry_only,
               config.on_load_more,
               shared.translate,
             ),

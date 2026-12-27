@@ -198,6 +198,7 @@ pub fn can_request_more_test() {
       next_cursor: Some("c"),
       total: None,
       loading_more: False,
+      load_more_failed: False,
       refreshing: False,
       gen: 0,
     )

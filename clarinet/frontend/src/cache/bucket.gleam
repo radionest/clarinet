@@ -70,6 +70,7 @@ pub type Bucket {
     next_cursor: Option(String),
     total: Option(Int),
     loading_more: Bool,
+    load_more_failed: Bool,
     refreshing: Bool,
     gen: Int,
   )
@@ -83,6 +84,7 @@ pub fn new(key: BucketKey) -> Bucket {
     next_cursor: None,
     total: None,
     loading_more: False,
+    load_more_failed: False,
     refreshing: False,
     gen: 0,
   )

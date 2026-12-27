@@ -301,3 +301,43 @@ pub fn counter_falls_back_to_loaded_rows_without_a_total_test() {
   |> string.contains("<div class=\"stat-value\">3</div>")
   |> should.be_true
 }
+
+pub fn worklist_failed_more_renders_retry_without_sentinel_test() {
+  storage_mock.install()
+  let key =
+    bucket.Records(
+      bucket.RecordsQuery(
+        ..bucket.default_query(),
+        user_id: Some("u1"),
+        record_status: Some("pending"),
+        wo_user: Some(False),
+      ),
+    )
+  let seed = fn(failed: Bool) {
+    let b =
+      bucket.Bucket(
+        ..bucket.new(key),
+        status: bucket.Live(0),
+        items: [make_record(1)],
+        next_cursor: Some("c"),
+        load_more_failed: failed,
+      )
+    let c =
+      cache.Model(
+        ..cache.init(),
+        record_buckets: dict.insert(
+          cache.init().record_buckets,
+          bucket.key_to_topic(key),
+          b,
+        ),
+      )
+    let s = shared.Shared(..make_shared(), cache: c)
+    let #(model, _eff, _out) = home.init(s)
+    render_with(model, s)
+  }
+
+  seed(False) |> string.contains("clarinet-sentinel") |> should.be_true
+  let failed_html = seed(True)
+  failed_html |> string.contains(">Load more</button>") |> should.be_true
+  failed_html |> string.contains("clarinet-sentinel") |> should.be_false
+}

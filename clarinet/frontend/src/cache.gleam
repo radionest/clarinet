@@ -333,6 +333,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                 ..existing,
                 status: bucket.Loading,
                 loading_more: False,
+                load_more_failed: False,
                 refreshing: True,
                 gen: existing.gen + 1,
               ),
@@ -346,6 +347,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                 next_cursor: None,
                 total: None,
                 loading_more: False,
+                load_more_failed: False,
                 refreshing: True,
                 gen: 0,
               ),
@@ -374,6 +376,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                   ..b,
                   status: bucket.LoadingMore(now_ms()),
                   loading_more: True,
+                  load_more_failed: False,
                 )
               // Key already exists (FetchMoreMsg fires from an Ok bucket),
               // so insert can't grow the dict — plain insert is enough.
@@ -407,6 +410,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                       next_cursor: page.next_cursor,
                       total: page.total,
                       loading_more: False,
+                      load_more_failed: False,
                       refreshing: False,
                     )
                   let new_buckets =
@@ -431,6 +435,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                       ..b,
                       status: bucket.Failed(api_error_msg(err)),
                       loading_more: False,
+                      load_more_failed: False,
                       refreshing: False,
                     )
                   let new_buckets =
@@ -473,6 +478,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                       next_cursor: page.next_cursor,
                       total: b.total,
                       loading_more: False,
+                      load_more_failed: False,
                     )
                   // Existing key — plain insert keeps the dict size unchanged.
                   let new_buckets =
@@ -496,6 +502,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                       ..b,
                       status: next_status,
                       loading_more: False,
+                      load_more_failed: True,
                     )
                   let new_buckets =
                     dict.insert(model.record_buckets, topic, updated)
@@ -604,6 +611,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                       ..b,
                       refreshing: True,
                       loading_more: False,
+                      load_more_failed: False,
                       gen: next_gen,
                     )
                   #(dict.insert(buckets_acc, topic, updated), [
@@ -707,6 +715,14 @@ pub fn bucket_loading_more(model: Model, key: BucketKey) -> Bool {
   let topic = bucket.key_to_topic(key)
   case dict.get(model.record_buckets, topic) {
     Ok(b) -> b.loading_more
+    Error(_) -> False
+  }
+}
+
+pub fn bucket_more_failed(model: Model, key: BucketKey) -> Bool {
+  let topic = bucket.key_to_topic(key)
+  case dict.get(model.record_buckets, topic) {
+    Ok(b) -> b.load_more_failed
     Error(_) -> False
   }
 }

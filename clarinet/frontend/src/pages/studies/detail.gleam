@@ -169,6 +169,7 @@ fn render_detail(shared: Shared, study: Study) -> Element(Msg) {
   let study_records = cache.bucket_items(shared.cache, records_key)
   let records_loading = cache.bucket_loading_more(shared.cache, records_key)
   let records_has_more = cache.bucket_has_more(shared.cache, records_key)
+  let records_retry_only = cache.bucket_more_failed(shared.cache, records_key)
 
   let is_admin = case shared.user {
     Some(u) -> permissions.is_admin_user(u)
@@ -197,6 +198,7 @@ fn render_detail(shared: Shared, study: Study) -> Element(Msg) {
       study_records,
       records_loading,
       records_has_more,
+      records_retry_only,
       shared.translate,
     ),
     html.div([attribute.class("page-actions")], [
@@ -315,6 +317,7 @@ fn records_section(
   records: List(Record),
   loading: Bool,
   has_more: Bool,
+  retry_only: Bool,
   translate: fn(Key) -> String,
 ) -> Element(Msg) {
   html.div([attribute.class("card")], [
@@ -342,7 +345,7 @@ fn records_section(
             loading,
             has_more,
             list.length(records),
-            False,
+            retry_only,
             LoadMore,
             translate,
           ),

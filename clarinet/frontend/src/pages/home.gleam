@@ -613,7 +613,7 @@ fn worklist_group_body(
               loading,
               cache.bucket_has_more(shared.cache, key),
               list.length(items),
-              False,
+              cache.bucket_more_failed(shared.cache, key),
               LoadMoreClicked(key),
               shared.translate,
             ),

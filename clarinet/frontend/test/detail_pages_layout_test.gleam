@@ -218,7 +218,63 @@ pub fn study_page_keeps_load_more_spinner_during_stale_next_page_test() {
   html |> string.contains("clarinet-sentinel") |> should.be_false
 }
 
+pub fn study_page_failed_more_renders_retry_without_sentinel_test() {
+  let key = bucket.Records(bucket.query_with_study("1.2.3"))
+  let c =
+    cache.init()
+    |> cache.put_study(make_study(Some("CT Chest")))
+    |> with_bucket_failed_more(key, [make_record(7)])
+  let html =
+    study_detail.view(
+      study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
+      make_shared(c),
+    )
+    |> element.to_string
+  html |> string.contains(">Load more</button>") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
+
+pub fn patient_page_failed_more_renders_retry_without_sentinel_test() {
+  let key =
+    bucket.Records(records_query.with_patient_scope(
+      records_query.from_filters(dict.new()),
+      "P001",
+    ))
+  let c =
+    cache.init()
+    |> cache.put_patient(make_patient())
+    |> with_bucket_failed_more(key, [make_record(7)])
+  let ctx = make_shared(c)
+  let #(model, _eff, _out) = patient_detail.init("P001", ctx)
+  let html =
+    patient_detail.view(
+      patient_detail.Model(..model, patient_load_status: load_status.Loaded),
+      ctx,
+    )
+    |> element.to_string
+  html |> string.contains(">Load more</button>") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
+
 // --- Record type page ---
+
+pub fn record_type_page_failed_more_renders_retry_without_sentinel_test() {
+  let key = bucket.Records(bucket.query_with_record_type("liver_seg"))
+  let c =
+    cache.Model(
+      ..cache.init(),
+      record_type_stats: Some([make_record_type_stats()]),
+    )
+    |> with_bucket_failed_more(key, [make_record(7)])
+  let html =
+    record_type_detail.view(
+      record_type_detail.Model(name: "liver_seg"),
+      make_shared(c),
+    )
+    |> element.to_string
+  html |> string.contains(">Load more</button>") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
 
 pub fn record_type_page_renders_records_in_server_order_test() {
   let html =
@@ -504,6 +560,25 @@ fn with_bucket(
       status: bucket.Live(0),
       items: items,
       next_cursor: next_cursor,
+    )
+  cache.Model(
+    ..c,
+    record_buckets: dict.insert(c.record_buckets, bucket.key_to_topic(key), b),
+  )
+}
+
+fn with_bucket_failed_more(
+  c: cache.Model,
+  key: bucket.BucketKey,
+  items: List(models.Record),
+) -> cache.Model {
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Live(0),
+      items: items,
+      next_cursor: Some("c"),
+      load_more_failed: True,
     )
   cache.Model(
     ..c,
