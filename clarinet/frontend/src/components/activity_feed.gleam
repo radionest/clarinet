@@ -90,10 +90,12 @@ pub type Model {
     events_status: LoadStatus,
     events_has_more: Bool,
     events_loading_more: Bool,
+    events_offset: Int,
     runs: List(PipelineRun),
     runs_status: LoadStatus,
     runs_has_more: Bool,
     runs_loading_more: Bool,
+    runs_offset: Int,
     // Monotonic load tokens — a fetch result is applied only when its token
     // still matches, so a slow stale response can't clobber a fresher one
     // (rapid filter changes / typing fire overlapping requests).
@@ -165,10 +167,12 @@ pub fn init(source: Source) -> #(Model, Effect(Msg), List(OutMsg)) {
       events_status: load_status.Loading,
       events_has_more: False,
       events_loading_more: False,
+      events_offset: 0,
       runs: [],
       runs_status: load_status.Loading,
       runs_has_more: False,
       runs_loading_more: False,
+      runs_offset: 0,
       events_gen: 1,
       runs_gen: 1,
       refresh_timer: None,
@@ -406,7 +410,12 @@ fn apply_events(
       let added = added_ids(model.events, events, fn(e) { e.id })
       case set.is_empty(added) {
         True -> #(
-          Model(..model, events: events, events_has_more: has_more),
+          Model(
+            ..model,
+            events: events,
+            events_has_more: has_more,
+            events_offset: list.length(events),
+          ),
           effect.none(),
           [],
         )
@@ -415,6 +424,7 @@ fn apply_events(
             ..model,
             events: events,
             events_has_more: has_more,
+            events_offset: list.length(events),
             new_event_ids: added,
           ),
           arm_highlight(model.highlight_timer),
@@ -428,6 +438,7 @@ fn apply_events(
         events: events,
         events_status: load_status.Loaded,
         events_has_more: has_more,
+        events_offset: list.length(events),
       ),
       effect.none(),
       [],
@@ -452,7 +463,12 @@ fn apply_runs(
       let added = added_ids(model.runs, runs, fn(r) { r.id })
       case set.is_empty(added) {
         True -> #(
-          Model(..model, runs: runs, runs_has_more: has_more),
+          Model(
+            ..model,
+            runs: runs,
+            runs_has_more: has_more,
+            runs_offset: list.length(runs),
+          ),
           effect.none(),
           [],
         )
@@ -461,6 +477,7 @@ fn apply_runs(
             ..model,
             runs: runs,
             runs_has_more: has_more,
+            runs_offset: list.length(runs),
             new_run_ids: added,
           ),
           arm_highlight(model.highlight_timer),
@@ -474,6 +491,7 @@ fn apply_runs(
         runs: runs,
         runs_status: load_status.Loaded,
         runs_has_more: has_more,
+        runs_offset: list.length(runs),
       ),
       effect.none(),
       [],
@@ -497,12 +515,18 @@ fn apply_more_events(
   case result {
     Ok(events) -> {
       let #(page, has_more) = list_paging.split_probe(events, list_paging.page_size)
+      let new_items =
+        list_paging.append_new(model.events, page, fn(event) { event.id })
       #(
         Model(
           ..model,
-          events: list_paging.append_new(model.events, page, fn(event) { event.id }),
+          events: new_items,
           events_loading_more: False,
           events_has_more: has_more,
+          events_offset: int.max(
+            model.events_offset + list.length(page),
+            list.length(new_items),
+          ),
         ),
         effect.none(),
         [],
@@ -523,12 +547,18 @@ fn apply_more_runs(
   case result {
     Ok(runs) -> {
       let #(page, has_more) = list_paging.split_probe(runs, list_paging.page_size)
+      let new_items =
+        list_paging.append_new(model.runs, page, fn(run) { run.id })
       #(
         Model(
           ..model,
-          runs: list_paging.append_new(model.runs, page, fn(run) { run.id }),
+          runs: new_items,
           runs_loading_more: False,
           runs_has_more: has_more,
+          runs_offset: int.max(
+            model.runs_offset + list.length(page),
+            list.length(new_items),
+          ),
         ),
         effect.none(),
         [],
@@ -661,7 +691,7 @@ fn load_more_events(model: Model, gen: Int) -> Effect(Msg) {
   events_promise(
     model.source,
     model.filters,
-    list.length(model.events),
+    model.events_offset,
     list_paging.page_size + 1,
   )
   |> promise.tap(fn(result) { dispatch(MoreLoaded(EventsTab, gen, result)) })
@@ -712,7 +742,7 @@ fn load_more_runs(model: Model, gen: Int) -> Effect(Msg) {
   runs_promise(
     model.source,
     model.filters,
-    list.length(model.runs),
+    model.runs_offset,
     list_paging.page_size + 1,
   )
   |> promise.tap(fn(result) { dispatch(MoreRunsLoaded(gen, result)) })
