@@ -212,12 +212,12 @@ class ClarinetClient:
             ClarinetAuthError: On authentication errors
         """
         url = endpoint if endpoint.startswith("http") else f"{self.base_url}{endpoint}"
-        # Log BEFORE the orjson rewrite below — caller dicts are human-readable,
+        # Log BEFORE the `content` rewrite below — caller dicts are human-readable,
         # the post-rewrite `content` is raw bytes that loguru would serialize
         # opaquely.
         self._log_request(method, url, **kwargs)
 
-        # Serialize JSON via orjson so UUID/datetime values from caller dicts
+        # Serialize JSON via jiter so UUID/datetime values from caller dicts
         # don't crash on stdlib json's encoder (httpx default). Normalize headers
         # through httpx.Headers so list-of-tuples / httpx.Headers callers work and
         # a caller-supplied Content-Type (any case) wins over our default.

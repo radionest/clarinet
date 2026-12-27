@@ -137,10 +137,12 @@ Routers carry no `prefix=` of their own; every prefix is assigned by
 JSON responses use FastAPI's default serialization: `create_app` sets no
 `default_response_class`, since a custom class (the deprecated `ORJSONResponse`
 was one) disables FastAPI's direct Pydantic-to-JSON-bytes path for every typed
-route and emits a `FastAPIDeprecationWarning` on each response. orjson itself
-lives only in `clarinet/utils/serialization.py` (HTTP client, logger, pipeline
-DLQ); its 64-bit-integer limit is enforced where input arrives, by
-`validate_json_safe` on `RecordType` fields, not at response rendering.
+route and emits a `FastAPIDeprecationWarning` on each response. The JSON codec
+(jiter, which replaced the unpatched orjson) lives only in
+`clarinet/utils/serialization.py` (HTTP client, logger, pipeline DLQ) and
+writes an aware UTC datetime with a `Z` suffix. The 64-bit-integer guard
+`validate_json_safe` on `RecordType` fields predates the swap and stays so
+the accepted range does not widen — it is no longer a codec limit.
 
 ## Frontend
 
