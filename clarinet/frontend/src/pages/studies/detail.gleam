@@ -167,7 +167,7 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
 fn render_detail(shared: Shared, study: Study) -> Element(Msg) {
   let records_key = bucket.Records(bucket.query_with_study(study.study_uid))
   let study_records = cache.bucket_items(shared.cache, records_key)
-  let records_status = cache.bucket_status(shared.cache, records_key)
+  let records_loading = cache.bucket_loading_more(shared.cache, records_key)
   let records_has_more = cache.bucket_has_more(shared.cache, records_key)
 
   let is_admin = case shared.user {
@@ -195,7 +195,7 @@ fn render_detail(shared: Shared, study: Study) -> Element(Msg) {
     series_section(shared.viewers, study.series),
     records_section(
       study_records,
-      records_status,
+      records_loading,
       records_has_more,
       shared.translate,
     ),
@@ -313,7 +313,7 @@ fn series_row(viewers: List(ViewerInfo), s: Series) -> Element(Msg) {
 
 fn records_section(
   records: List(Record),
-  status: bucket.BucketStatus,
+  loading: Bool,
   has_more: Bool,
   translate: fn(Key) -> String,
 ) -> Element(Msg) {
@@ -325,10 +325,6 @@ fn records_section(
           html.text("No records found for this study."),
         ])
       _ -> {
-        let loading = case status {
-          bucket.LoadingMore(_) -> True
-          _ -> False
-        }
         element.fragment([
           html.div([attribute.class("table-responsive")], [
             html.table([attribute.class("table")], [

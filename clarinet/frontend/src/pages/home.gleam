@@ -603,10 +603,7 @@ fn worklist_group_body(
             html.text(shared.translate(i18n.HomeWorklistEmpty)),
           ])
         _ -> {
-          let loading = case status {
-            bucket.LoadingMore(_) -> True
-            _ -> False
-          }
+          let loading = cache.bucket_loading_more(shared.cache, key)
           element.fragment([
             html.div(
               [attribute.class("worklist-items")],

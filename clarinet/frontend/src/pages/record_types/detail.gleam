@@ -76,7 +76,7 @@ fn find_stats(shared: Shared, name: String) -> option.Option(RecordTypeStats) {
 fn render_detail(shared: Shared, stat: RecordTypeStats) -> Element(Msg) {
   let records_key = bucket.Records(bucket.query_with_record_type(stat.name))
   let type_records = cache.bucket_items(shared.cache, records_key)
-  let records_status = cache.bucket_status(shared.cache, records_key)
+  let records_loading = cache.bucket_loading_more(shared.cache, records_key)
   let records_has_more = cache.bucket_has_more(shared.cache, records_key)
 
   html.div([attribute.class("container")], [
@@ -98,7 +98,7 @@ fn render_detail(shared: Shared, stat: RecordTypeStats) -> Element(Msg) {
     stats_cards(stat),
     records_section(
       type_records,
-      records_status,
+      records_loading,
       records_has_more,
       shared.translate,
     ),
@@ -161,7 +161,7 @@ fn stat_card(label: String, value: String) -> Element(Msg) {
 
 fn records_section(
   records: List(Record),
-  status: bucket.BucketStatus,
+  loading: Bool,
   has_more: Bool,
   translate: fn(Key) -> String,
 ) -> Element(Msg) {
@@ -173,10 +173,6 @@ fn records_section(
           html.text("No records found for this type."),
         ])
       _ -> {
-        let loading = case status {
-          bucket.LoadingMore(_) -> True
-          _ -> False
-        }
         element.fragment([
           html.div([attribute.class("table-responsive")], [
             html.table([attribute.class("table")], [

@@ -248,6 +248,7 @@ fn list_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
     show_modality: True,
     empty_message: shared.translate(i18n.RecordsNoFound),
     has_more: cache.bucket_has_more(shared.cache, key),
+    loading_more: cache.bucket_loading_more(shared.cache, key),
     on_add_filter: AddFilter,
     on_remove_filter: RemoveFilter,
     on_clear_filters: ClearFilters,

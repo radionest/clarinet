@@ -198,6 +198,26 @@ pub fn study_page_renders_records_in_server_order_test() {
   assert_record_links_in_order(html, [30, 20, 10])
 }
 
+pub fn study_page_keeps_load_more_spinner_during_stale_next_page_test() {
+  let key = bucket.Records(bucket.query_with_study("1.2.3"))
+  let c =
+    cache.init()
+    |> cache.put_study(make_study(Some("CT Chest")))
+    |> with_bucket(key, [make_record(7)], Some("c"))
+  let #(fetching, _e1, _o1) = cache.update(c, cache.FetchMoreMsg(key))
+  let #(stale_fetching, _e2, _o2) =
+    cache.update(fetching, cache.InvalidateBucketMsg(key))
+  let ctx = make_shared(stale_fetching)
+  let html =
+    study_detail.view(
+      study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
+      ctx,
+    )
+    |> element.to_string
+  html |> string.contains("Loading...") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
+
 // --- Record type page ---
 
 pub fn record_type_page_renders_records_in_server_order_test() {
@@ -485,6 +505,7 @@ fn with_bucket(
       items: items,
       next_cursor: next_cursor,
       total: None,
+      loading_more: False,
     )
   cache.Model(
     ..c,

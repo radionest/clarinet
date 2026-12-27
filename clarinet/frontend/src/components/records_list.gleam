@@ -46,6 +46,7 @@ pub type Config(msg) {
     empty_message: String,
     // Pagination
     has_more: Bool,
+    loading_more: Bool,
     // Filter-bar callbacks
     on_add_filter: fn(String, String) -> msg,
     on_remove_filter: fn(String) -> msg,
@@ -86,10 +87,11 @@ pub fn view(
             html.text(config.empty_message),
           ])
         _ -> {
-          let loading = case status {
+          let status_loading = case status {
             bucket.LoadingMore(_) -> True
             _ -> False
           }
+          let loading = config.loading_more || status_loading
           element.fragment([
             records_table(records, active_filters, shared, config),
             load_more.control(

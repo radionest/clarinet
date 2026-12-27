@@ -109,6 +109,7 @@ fn with_total(
       items: items,
       next_cursor: Some("c"),
       total: total,
+      loading_more: False,
     )
   let updated_cache =
     cache.Model(
