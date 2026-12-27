@@ -101,6 +101,10 @@ pub type Model {
     // (rapid filter changes / typing fire overlapping requests).
     events_gen: Int,
     runs_gen: Int,
+    // Separate load-more tokens so a silent refresh (which bumps `*_gen`) does
+    // not invalidate an in-flight page; filter changes / retry still bump them.
+    events_more_gen: Int,
+    runs_more_gen: Int,
     // SSE live-refresh state (armed only for the global admin feed — the lone
     // source main.delegate_sse routes pushes to; record/patient feeds keep the
     // timers None and the highlight sets empty). `refresh_timer` throttles the
@@ -175,6 +179,8 @@ pub fn init(source: Source) -> #(Model, Effect(Msg), List(OutMsg)) {
       runs_offset: 0,
       events_gen: 1,
       runs_gen: 1,
+      events_more_gen: 1,
+      runs_more_gen: 1,
       refresh_timer: None,
       new_event_ids: set.new(),
       new_run_ids: set.new(),
@@ -246,45 +252,50 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
     LoadMore(EventsTab) ->
       case model.events_loading_more {
         True -> #(model, effect.none(), [])
-        False -> #(
-          Model(..model, events_loading_more: True),
-          load_more_events(model, model.events_gen),
-          [],
-        )
+        False -> {
+          let more_gen = model.events_more_gen + 1
+          let updated =
+            Model(..model, events_loading_more: True, events_more_gen: more_gen)
+          #(updated, load_more_events(updated, more_gen), [])
+        }
       }
 
     LoadMore(RunsTab) ->
       case model.runs_loading_more {
         True -> #(model, effect.none(), [])
-        False -> #(
-          Model(..model, runs_loading_more: True),
-          load_more_runs(model, model.runs_gen),
-          [],
-        )
+        False -> {
+          let more_gen = model.runs_more_gen + 1
+          let updated =
+            Model(..model, runs_loading_more: True, runs_more_gen: more_gen)
+          #(updated, load_more_runs(updated, more_gen), [])
+        }
       }
 
-    MoreLoaded(EventsTab, gen, result) ->
-      case gen == model.events_gen {
+    MoreLoaded(EventsTab, more_gen, result) ->
+      case more_gen == model.events_more_gen {
         False -> #(model, effect.none(), [])
         True -> apply_more_events(model, result)
       }
 
     MoreLoaded(RunsTab, _, _) -> #(model, effect.none(), [])
 
-    MoreRunsLoaded(gen, result) ->
-      case gen == model.runs_gen {
+    MoreRunsLoaded(more_gen, result) ->
+      case more_gen == model.runs_more_gen {
         False -> #(model, effect.none(), [])
         True -> apply_more_runs(model, result)
       }
 
     Retry(EventsTab) -> {
       let gen = model.events_gen + 1
+      let more_gen = model.events_more_gen + 1
       #(
         Model(
           ..model,
           events_status: load_status.Loading,
           events_gen: gen,
+          events_more_gen: more_gen,
           events_loading_more: False,
+          events_offset: 0,
         ),
         load_events(model.source, model.filters, gen, list.length(model.events)),
         [],
@@ -292,12 +303,15 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
     }
     Retry(RunsTab) -> {
       let gen = model.runs_gen + 1
+      let more_gen = model.runs_more_gen + 1
       #(
         Model(
           ..model,
           runs_status: load_status.Loading,
           runs_gen: gen,
+          runs_more_gen: more_gen,
           runs_loading_more: False,
+          runs_offset: 0,
         ),
         load_runs(model.source, model.filters, gen, list.length(model.runs)),
         [],
@@ -361,7 +375,9 @@ fn reload_events(
       filters: filters,
       events_status: load_status.Loading,
       events_gen: gen,
+      events_more_gen: model.events_more_gen + 1,
       events_loading_more: False,
+      events_offset: 0,
       new_event_ids: set.new(),
     )
   #(model, load_events(model.source, filters, gen, list.length(model.events)), [])
@@ -379,7 +395,9 @@ fn reload_runs(
       filters: filters,
       runs_status: load_status.Loading,
       runs_gen: gen,
+      runs_more_gen: model.runs_more_gen + 1,
       runs_loading_more: False,
+      runs_offset: 0,
       new_run_ids: set.new(),
     )
   #(model, load_runs(model.source, filters, gen, list.length(model.runs)), [])
@@ -595,7 +613,7 @@ fn silent_refresh(
     EventsTab -> {
       let gen = model.events_gen + 1
       #(
-        Model(..model, events_gen: gen, events_loading_more: False),
+        Model(..model, events_gen: gen),
         load_events(model.source, model.filters, gen, list.length(model.events)),
         [],
       )
@@ -603,7 +621,7 @@ fn silent_refresh(
     RunsTab -> {
       let gen = model.runs_gen + 1
       #(
-        Model(..model, runs_gen: gen, runs_loading_more: False),
+        Model(..model, runs_gen: gen),
         load_runs(model.source, model.filters, gen, list.length(model.runs)),
         [],
       )
@@ -686,7 +704,7 @@ fn load_events(
   Nil
 }
 
-fn load_more_events(model: Model, gen: Int) -> Effect(Msg) {
+fn load_more_events(model: Model, more_gen: Int) -> Effect(Msg) {
   use dispatch <- effect.from
   events_promise(
     model.source,
@@ -694,7 +712,7 @@ fn load_more_events(model: Model, gen: Int) -> Effect(Msg) {
     model.events_offset,
     list_paging.page_size + 1,
   )
-  |> promise.tap(fn(result) { dispatch(MoreLoaded(EventsTab, gen, result)) })
+  |> promise.tap(fn(result) { dispatch(MoreLoaded(EventsTab, more_gen, result)) })
   Nil
 }
 
@@ -737,7 +755,7 @@ fn load_runs(
   Nil
 }
 
-fn load_more_runs(model: Model, gen: Int) -> Effect(Msg) {
+fn load_more_runs(model: Model, more_gen: Int) -> Effect(Msg) {
   use dispatch <- effect.from
   runs_promise(
     model.source,
@@ -745,7 +763,7 @@ fn load_more_runs(model: Model, gen: Int) -> Effect(Msg) {
     model.runs_offset,
     list_paging.page_size + 1,
   )
-  |> promise.tap(fn(result) { dispatch(MoreRunsLoaded(gen, result)) })
+  |> promise.tap(fn(result) { dispatch(MoreRunsLoaded(more_gen, result)) })
   Nil
 }
 

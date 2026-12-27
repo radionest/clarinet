@@ -131,7 +131,7 @@ pub fn all_duplicate_page_advances_server_offset_test() {
       model,
       activity_feed.MoreLoaded(
         activity_feed.EventsTab,
-        model.events_gen,
+        model.events_more_gen,
         Ok(raw),
       ),
     )
@@ -159,7 +159,7 @@ pub fn top_insert_burst_advances_offset_by_fetched_page_test() {
       model,
       activity_feed.MoreLoaded(
         activity_feed.EventsTab,
-        model.events_gen,
+        model.events_more_gen,
         Ok(raw),
       ),
     )
@@ -185,7 +185,7 @@ pub fn runs_page_advances_runs_offset_test() {
   let #(updated, _eff, _out) =
     activity_feed.update(
       model,
-      activity_feed.MoreRunsLoaded(model.runs_gen, Ok(raw)),
+      activity_feed.MoreRunsLoaded(model.runs_more_gen, Ok(raw)),
     )
 
   updated.runs_offset |> should.equal(200)
@@ -229,4 +229,168 @@ pub fn first_page_and_silent_refresh_set_server_offset_test() {
       activity_feed.RunsLoaded(initial.runs_gen, Ok(#(run_rows, True))),
     )
   runs_loaded.runs_offset |> should.equal(75)
+}
+
+pub fn silent_refresh_keeps_in_flight_page_and_page_still_applies_test() {
+  let model0 =
+    activity_feed.Model(
+      ..make_model(),
+      events: [make_event(1), make_event(2)],
+      events_status: load_status.Loaded,
+      events_has_more: True,
+      events_offset: 2,
+    )
+  let #(loading_model, _eff, _out) =
+    activity_feed.update(model0, activity_feed.LoadMore(activity_feed.EventsTab))
+  loading_model.events_loading_more |> should.be_true
+  let dispatched_more_gen = loading_model.events_more_gen
+
+  let #(after_refresh, _eff2, _out2) =
+    activity_feed.update(
+      loading_model,
+      activity_feed.RefreshTick(activity_feed.EventsTab),
+    )
+  // The in-flight page keeps `loading_more` True across a silent refresh...
+  after_refresh.events_loading_more |> should.be_true
+  after_refresh.events_gen |> should.equal(model0.events_gen + 1)
+
+  // ...so a second LoadMore while it is still in flight is ignored.
+  let #(second_model, _eff3, _out3) =
+    activity_feed.update(
+      after_refresh,
+      activity_feed.LoadMore(activity_feed.EventsTab),
+    )
+  second_model |> should.equal(after_refresh)
+
+  // Even if the silent refresh result lands first, the page is not stale.
+  let refreshed_rows = [make_event(1), make_event(2), make_event(99)]
+  let #(after_events_loaded, _eff4, _out4) =
+    activity_feed.update(
+      second_model,
+      activity_feed.EventsLoaded(
+        after_refresh.events_gen,
+        Ok(#(refreshed_rows, True)),
+      ),
+    )
+  after_events_loaded.events_loading_more |> should.be_true
+
+  let #(completed, _eff5, _out5) =
+    activity_feed.update(
+      after_events_loaded,
+      activity_feed.MoreLoaded(
+        activity_feed.EventsTab,
+        dispatched_more_gen,
+        Ok([make_event(100), make_event(99)]),
+      ),
+    )
+  completed.events_loading_more |> should.be_false
+  completed.events
+  |> list.map(fn(event) { event.id })
+  |> should.equal([1, 2, 99, 100])
+}
+
+pub fn filter_change_invalidates_in_flight_events_page_test() {
+  let model0 =
+    activity_feed.Model(
+      ..make_model(),
+      events: [make_event(1)],
+      events_status: load_status.Loaded,
+      events_has_more: True,
+      events_offset: 1,
+    )
+  let #(loading_model, _eff, _out) =
+    activity_feed.update(model0, activity_feed.LoadMore(activity_feed.EventsTab))
+  loading_model.events_loading_more |> should.be_true
+  loading_model.events_more_gen
+  |> should.equal(model0.events_more_gen + 1)
+  let old_more_gen = loading_model.events_more_gen
+
+  let #(after_filter, _eff2, _out2) =
+    activity_feed.update(
+      loading_model,
+      activity_feed.EventKindSelected("created"),
+    )
+  after_filter.events_loading_more |> should.be_false
+  after_filter.events_offset |> should.equal(0)
+  after_filter.events_more_gen |> should.not_equal(old_more_gen)
+
+  let #(after_late, _eff3, _out3) =
+    activity_feed.update(
+      after_filter,
+      activity_feed.MoreLoaded(
+        activity_feed.EventsTab,
+        old_more_gen,
+        Ok([make_event(50)]),
+      ),
+    )
+  after_late |> should.equal(after_filter)
+
+  let #(restarted, _eff4, _out4) =
+    activity_feed.update(after_filter, activity_feed.LoadMore(activity_feed.EventsTab))
+  restarted.events_loading_more |> should.be_true
+  restarted.events_more_gen |> should.equal(after_filter.events_more_gen + 1)
+}
+
+pub fn runs_filter_change_invalidates_in_flight_page_test() {
+  let model0 =
+    activity_feed.Model(
+      ..make_model(),
+      runs: [make_run("r1")],
+      runs_status: load_status.Loaded,
+      runs_has_more: True,
+      runs_offset: 1,
+    )
+  let #(loading_model, _eff, _out) =
+    activity_feed.update(model0, activity_feed.LoadMore(activity_feed.RunsTab))
+  loading_model.runs_loading_more |> should.be_true
+  loading_model.runs_more_gen |> should.equal(model0.runs_more_gen + 1)
+  let old_more_gen = loading_model.runs_more_gen
+
+  let #(after_filter, _eff2, _out2) =
+    activity_feed.update(loading_model, activity_feed.RunStatusSelected("done"))
+  after_filter.runs_loading_more |> should.be_false
+  after_filter.runs_offset |> should.equal(0)
+  after_filter.runs_more_gen |> should.not_equal(old_more_gen)
+
+  let #(after_late, _eff3, _out3) =
+    activity_feed.update(
+      after_filter,
+      activity_feed.MoreRunsLoaded(old_more_gen, Ok([make_run("old")])),
+    )
+  after_late |> should.equal(after_filter)
+  after_late.runs |> list.map(fn(r) { r.id }) |> should.equal(["r1"])
+
+  let #(restarted, _eff4, _out4) =
+    activity_feed.update(after_filter, activity_feed.LoadMore(activity_feed.RunsTab))
+  restarted.runs_loading_more |> should.be_true
+  restarted.runs_more_gen |> should.equal(after_filter.runs_more_gen + 1)
+}
+
+pub fn retry_resets_offset_and_more_gen_test() {
+  let model =
+    activity_feed.Model(
+      ..make_model(),
+      events: [make_event(1)],
+      events_loading_more: True,
+      events_offset: 1,
+    )
+  let old_more_gen = model.events_more_gen
+  let #(retried, _eff, _out) =
+    activity_feed.update(model, activity_feed.Retry(activity_feed.EventsTab))
+
+  retried.events_offset |> should.equal(0)
+  retried.events_loading_more |> should.be_false
+  retried.events_more_gen |> should.not_equal(old_more_gen)
+  retried.events_gen |> should.equal(model.events_gen + 1)
+
+  let #(after_late, _eff2, _out2) =
+    activity_feed.update(
+      retried,
+      activity_feed.MoreLoaded(
+        activity_feed.EventsTab,
+        old_more_gen,
+        Ok([make_event(9)]),
+      ),
+    )
+  after_late |> should.equal(retried)
 }
