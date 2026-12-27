@@ -96,6 +96,7 @@ pub fn view(
               loading,
               config.has_more,
               list.length(records),
+              False,
               config.on_load_more,
               shared.translate,
             ),

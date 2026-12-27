@@ -350,6 +350,7 @@ fn records_section(
             loading,
             has_more,
             list.length(records),
+            False,
             LoadMore,
             translate,
           ),
