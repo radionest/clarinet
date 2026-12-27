@@ -80,16 +80,18 @@ async def delete_run_resources(queue_names: Iterable[str], exchange_name: str) -
     and everything after it stayed on the broker (#834).
 
     Silent when RabbitMQ is unreachable: a dead broker has nothing to delete.
+    Each delete catches its own ``httpx.TransportError`` so one slow or dropped
+    request does not skip the remaining queues or the exchange.
     """
     queues = [f"{name}{suffix}" for name in queue_names for suffix in ("", ".delay")]
-    try:
-        async with httpx.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
-            for kind, names in (("queues", queues), ("exchanges", (exchange_name,))):
-                for name in names:
-                    path = f"/api/{kind}/%2F/{quote(name, safe='')}"
+    async with httpx.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
+        for kind, names in (("queues", queues), ("exchanges", (exchange_name,))):
+            for name in names:
+                path = f"/api/{kind}/%2F/{quote(name, safe='')}"
+                try:
                     await client.delete(f"{RABBITMQ_MANAGEMENT_URL}{path}")
-    except httpx.TransportError:
-        pass  # Broker unreachable — nothing to delete
+                except httpx.TransportError:
+                    continue  # Unreachable or timed out — still delete the rest
 
 
 def _selection_covers_broker_suite(config: pytest.Config) -> bool:

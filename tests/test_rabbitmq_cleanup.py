@@ -312,3 +312,33 @@ async def test_session_finalizer_is_silent_when_the_broker_is_unreachable(
     )
 
     await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")
+
+
+async def test_session_finalizer_continues_after_a_transport_error_on_one_resource(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A timeout deleting one queue must not skip the remaining queues or the exchange."""
+    attempted: list[str] = []
+    timed_out = "/api/queues/%2F/e2e_default_0b58adf2"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.raw_path.decode().partition("?")[0]
+        attempted.append(path)
+        if path == timed_out:
+            raise httpx.ReadTimeout("timed out", request=request)
+        return httpx.Response(204)
+
+    client_cls = httpx.AsyncClient
+    monkeypatch.setattr(
+        rabbitmq_utils.httpx,
+        "AsyncClient",
+        lambda **kwargs: client_cls(transport=httpx.MockTransport(handler), **kwargs),
+    )
+
+    await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")
+
+    assert attempted == [
+        "/api/queues/%2F/e2e_default_0b58adf2",
+        "/api/queues/%2F/e2e_default_0b58adf2.delay",
+        "/api/exchanges/%2F/clarinet_e2e_0b58adf2",
+    ]
