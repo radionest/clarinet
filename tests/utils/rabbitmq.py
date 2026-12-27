@@ -3,8 +3,11 @@
 import asyncio
 import os
 import socket
+from collections.abc import Iterable
 from pathlib import Path
+from urllib.parse import quote
 
+import httpx
 import pytest
 
 from clarinet.services.pipeline.rabbitmq_cleanup import cleanup_test_resources
@@ -63,6 +66,30 @@ def sweep_orphaned_test_resources(config: pytest.Config) -> None:
     if result["queues_deleted"] or result["exchanges_deleted"]:
         queues, exchanges = result["queues_deleted"], result["exchanges_deleted"]
         logger.info(f"Cleaned orphaned RabbitMQ resources: {queues} queues, {exchanges} exchanges")
+
+
+async def delete_run_resources(queue_names: Iterable[str], exchange_name: str) -> None:
+    """Delete this worker's own test queues (with their ``.delay`` twins) and exchange.
+
+    The session-finalizer counterpart of the sweep: exact names only, so a
+    worker never touches a sibling's resources (#828). It goes through the
+    Management HTTP API, where a 404 only means "nothing to delete". Over AMQP
+    the old loop passively declared each name and called ``Queue.delete()`` on
+    one shared channel: a queue that still held messages (aio-pika deletes only
+    empty, unused queues) or one the run never requested closed the channel,
+    and everything after it stayed on the broker (#834).
+
+    Silent when RabbitMQ is unreachable: a dead broker has nothing to delete.
+    """
+    queues = [f"{name}{suffix}" for name in queue_names for suffix in ("", ".delay")]
+    try:
+        async with httpx.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
+            for kind, names in (("queues", queues), ("exchanges", (exchange_name,))):
+                for name in names:
+                    path = f"/api/{kind}/%2F/{quote(name, safe='')}"
+                    await client.delete(f"{RABBITMQ_MANAGEMENT_URL}{path}")
+    except httpx.TransportError:
+        pass  # Broker unreachable — nothing to delete
 
 
 def _selection_covers_broker_suite(config: pytest.Config) -> bool:

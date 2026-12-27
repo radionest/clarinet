@@ -1,10 +1,13 @@
-"""RabbitMQ test-resource cleanup: the once-per-invocation sweep and its safety valve.
+"""RabbitMQ test-resource cleanup: the once-per-invocation sweep and the per-run teardown.
 
 The sweep deletes every test-prefixed queue and exchange on the broker, so
-where it runs is as important as what it deletes (#828).
+where it runs is as important as what it deletes (#828); the session
+finalizers delete one worker's own resources, by exact name (#834).
 """
 
 import ast
+import importlib
+import inspect
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,9 +31,15 @@ AUTH = ("user", "pass")
 
 
 def _mock_management_api(
-    monkeypatch: pytest.MonkeyPatch, queues: list[dict[str, Any]], exchanges: list[str]
+    monkeypatch: pytest.MonkeyPatch,
+    queues: list[dict[str, Any]],
+    exchanges: list[str],
+    missing: frozenset[str] = frozenset(),
 ) -> list[str]:
-    """Serve the Management API from memory; return the log of deleted paths."""
+    """Serve the Management API from memory; return the log of deleted paths.
+
+    Paths in *missing* answer 404, like a queue the run never declared.
+    """
     deleted: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -42,7 +51,7 @@ def _mock_management_api(
             return httpx.Response(200, json=[{"name": name} for name in exchanges])
         assert request.method == "DELETE"
         deleted.append(path)
-        return httpx.Response(204)
+        return httpx.Response(404 if path in missing else 204)
 
     client_cls = httpx.AsyncClient
     monkeypatch.setattr(
@@ -242,3 +251,64 @@ def test_sweep_is_reachable_only_from_the_top_level_pytest_configure() -> None:
     ]
 
     assert offenders == []
+
+
+# ─── Session finalizers: this worker's own resources, by exact name ─────────
+
+
+@pytest.mark.parametrize(
+    ("module_name", "finalizer_name"),
+    [
+        ("tests.e2e.conftest", "_delete_e2e_test_resources"),
+        ("tests.integration.conftest", "_delete_test_resources"),
+    ],
+)
+async def test_session_finalizer_deletes_every_run_resource_even_when_one_is_missing(
+    monkeypatch: pytest.MonkeyPatch, module_name: str, finalizer_name: str
+) -> None:
+    """A queue the run never requested must not stop the teardown (#834).
+
+    The old loop passively declared every name on one AMQP channel: the first
+    missing queue closed it, and the DLQ, the delay queues and the exchange
+    were left on the broker. A 404 from the Management API is only "nothing to
+    delete", so the remaining names still go.
+    """
+    queues = {
+        "default": "e2e_default_0b58adf2",
+        "gpu": "e2e_gpu_0b58adf2",
+        "dicom": "e2e_dicom_0b58adf2",
+        "dlq": "e2e_dlq_0b58adf2",
+    }
+    exchange = "clarinet_e2e_0b58adf2"
+    deleted = _mock_management_api(
+        monkeypatch, queues=[], exchanges=[], missing={"/api/queues/%2F/e2e_gpu_0b58adf2"}
+    )
+    finalizer = inspect.unwrap(getattr(importlib.import_module(module_name), finalizer_name))
+
+    teardown = finalizer(test_exchange=exchange, test_queues=queues)
+    await anext(teardown)
+    with pytest.raises(StopAsyncIteration):
+        await anext(teardown)
+
+    names = [f"{name}{suffix}" for name in queues.values() for suffix in ("", ".delay")]
+    assert sorted(deleted) == sorted(
+        [f"/api/queues/%2F/{name}" for name in names] + [f"/api/exchanges/%2F/{exchange}"]
+    )
+
+
+async def test_session_finalizer_is_silent_when_the_broker_is_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dead broker at teardown must not turn a green session into an error."""
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused")
+
+    client_cls = httpx.AsyncClient
+    monkeypatch.setattr(
+        rabbitmq_cleanup.httpx,
+        "AsyncClient",
+        lambda **kwargs: client_cls(transport=httpx.MockTransport(unreachable), **kwargs),
+    )
+
+    await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")
