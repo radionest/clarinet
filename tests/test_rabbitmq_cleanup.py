@@ -6,6 +6,7 @@ finalizers delete one worker's own resources, by exact name (#834).
 """
 
 import ast
+import asyncio
 import importlib
 import inspect
 import logging
@@ -337,8 +338,38 @@ async def test_session_finalizer_continues_after_a_transport_error_on_one_resour
 
     await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")
 
-    assert attempted == [
-        "/api/queues/%2F/e2e_default_0b58adf2",
-        "/api/queues/%2F/e2e_default_0b58adf2.delay",
-        "/api/exchanges/%2F/clarinet_e2e_0b58adf2",
-    ]
+    assert sorted(attempted) == sorted(
+        [
+            "/api/queues/%2F/e2e_default_0b58adf2",
+            "/api/queues/%2F/e2e_default_0b58adf2.delay",
+            "/api/exchanges/%2F/clarinet_e2e_0b58adf2",
+        ]
+    )
+
+
+async def test_delete_run_resources_overlaps_in_flight_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """All deletes must overlap so N dead-broker connects cost one timeout, not N."""
+    expected = 3  # one queue + its .delay twin + the exchange
+    arrived = 0
+    all_arrived = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal arrived
+        arrived += 1
+        if arrived == expected:
+            all_arrived.set()
+        await asyncio.wait_for(all_arrived.wait(), timeout=2)
+        return httpx.Response(204)
+
+    client_cls = httpx.AsyncClient
+    monkeypatch.setattr(
+        rabbitmq_utils.httpx,
+        "AsyncClient",
+        lambda **kwargs: client_cls(transport=httpx.MockTransport(handler), **kwargs),
+    )
+
+    await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")
+
+    assert arrived == expected

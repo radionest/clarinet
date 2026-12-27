@@ -1,6 +1,7 @@
 """Shared RabbitMQ helpers for the pipeline tests against a live broker."""
 
 import asyncio
+import contextlib
 import os
 import socket
 from collections.abc import Iterable
@@ -80,18 +81,27 @@ async def delete_run_resources(queue_names: Iterable[str], exchange_name: str) -
     and everything after it stayed on the broker (#834).
 
     Silent when RabbitMQ is unreachable: a dead broker has nothing to delete.
-    Each delete catches its own ``httpx.TransportError`` so one slow or dropped
-    request does not skip the remaining queues or the exchange.
+    Deletes run concurrently via ``asyncio.gather`` and each suppresses
+    ``httpx.TransportError`` so one slow or dropped request neither skips nor
+    serially delays the rest. Concurrency matters on Windows CI unit runs
+    (no broker listening): one dead ``localhost`` connect takes ~4 s there,
+    so 9 sequential connects exceed pytest's 30 s timeout during session
+    teardown and get workers killed, whereas 9 parallel ones take ~4 s total.
     """
     queues = [f"{name}{suffix}" for name in queue_names for suffix in ("", ".delay")]
+    targets = [
+        (kind, name)
+        for kind, names in (("queues", queues), ("exchanges", (exchange_name,)))
+        for name in names
+    ]
+
+    async def _delete_one(client: httpx.AsyncClient, kind: str, name: str) -> None:
+        path = f"/api/{kind}/%2F/{quote(name, safe='')}"
+        with contextlib.suppress(httpx.TransportError):
+            await client.delete(f"{RABBITMQ_MANAGEMENT_URL}{path}")
+
     async with httpx.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
-        for kind, names in (("queues", queues), ("exchanges", (exchange_name,))):
-            for name in names:
-                path = f"/api/{kind}/%2F/{quote(name, safe='')}"
-                try:
-                    await client.delete(f"{RABBITMQ_MANAGEMENT_URL}{path}")
-                except httpx.TransportError:
-                    continue  # Unreachable or timed out — still delete the rest
+        await asyncio.gather(*(_delete_one(client, kind, name) for kind, name in targets))
 
 
 def _selection_covers_broker_suite(config: pytest.Config) -> bool:
