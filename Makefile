@@ -226,7 +226,16 @@ test-all-stages: ## Full pipeline: lint → unit → schema‖VM → fast → PG
 	@timeout 2400 $(MAKE) _test-all-stages-impl
 
 .PHONY: _test-all-stages-impl
+# Pre-sync .venv once (including the e2e group for stage 7), then disable implicit
+# `uv run` syncs for the whole pipeline: concurrent `uv run` jobs in stage 1
+# otherwise race on installing/removing packages in .venv, and plain `uv run`
+# between stages would prune the e2e group again. Target-scoped export reaches
+# sub-makes (lint, typecheck, test-slicer) and scripts (run_tests.sh,
+# vm-run-tests.sh), while standalone `make lint` / `make test` still auto-sync.
+_test-all-stages-impl: export UV_NO_SYNC := 1
 _test-all-stages-impl:
+	@echo "Syncing .venv from uv.lock (dev + e2e groups) once before parallel stages..."
+	@uv sync --frozen --group e2e
 	@echo ""
 	@echo "=========================================="
 	@echo "  Stage 1/8: lint + typecheck + frontend + headless Slicer  "

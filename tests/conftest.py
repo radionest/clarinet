@@ -25,6 +25,7 @@ from clarinet.utils.database import get_async_session
 from clarinet.utils.db_manager import _pydantic_json_serializer
 from clarinet.utils.logger import logger
 from tests.utils.cookies import patch_cookie_forwarding
+from tests.utils.rabbitmq import sweep_orphaned_test_resources
 
 # Disable version gating on the module singleton before any test module is imported.
 # This is the single, load-bearing disable: the queue-name properties and warn_if_stale
@@ -33,6 +34,20 @@ from tests.utils.cookies import patch_cookie_forwarding
 # time — before any fixture runs — so the flag must already be off here. Individual
 # fingerprint tests opt back in explicitly via monkeypatch.setattr.
 settings.pipeline_version_check_enabled = False
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Sweep leftover RabbitMQ test resources before the session starts.
+
+    xdist spawns its workers in the controller's ``pytest_sessionstart``, so
+    ``pytest_configure`` is the last hook that strictly precedes every worker;
+    the ``workerinput`` guard inside keeps the workers themselves out of it.
+    The hook has to live in this top-level conftest: the controller never
+    collects, so a suite-level conftest reaches it only when the selection
+    descends into that suite — a bare ``pytest`` / ``make test-fast`` would
+    skip the sweep.
+    """
+    sweep_orphaned_test_resources(config)
 
 
 @pytest.hookimpl(tryfirst=True)

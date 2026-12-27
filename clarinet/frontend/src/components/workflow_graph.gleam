@@ -67,16 +67,11 @@ pub fn render(
       dict.insert(acc, n.id, n)
     })
   let label_offsets = compute_edge_label_offsets(graph.edges)
-  let viewbox =
-    "0 0 "
-    <> float.to_string(graph.width)
-    <> " "
-    <> float.to_string(graph.height)
   svg.svg(
     [
       attribute.class("workflow-svg"),
-      attribute.attribute("viewBox", viewbox),
-      attribute.attribute("preserveAspectRatio", "xMidYMid meet"),
+      attribute.view_box(0.0, 0.0, graph.width, graph.height),
+      attribute.preserve_aspect_ratio("xMidYMid meet"),
       // Ctrl+wheel zooms (with preventDefault to suppress browser zoom);
       // plain wheel falls through so the user can scroll the surrounding
       // page past the canvas.
@@ -88,7 +83,7 @@ pub fn render(
     ],
     [
       defs_block(),
-      svg.g([attribute.attribute("transform", transform_attr(view))], [
+      svg.g([attribute.transform(transform_attr(view))], [
         svg.g(
           [attribute.class("workflow-edges")],
           list.map(graph.edges, fn(e) {
@@ -140,16 +135,16 @@ fn defs_block() -> Element(msg) {
     svg.marker(
       [
         attribute.id("workflow-arrow"),
-        attribute.attribute("viewBox", "0 -5 10 10"),
-        attribute.attribute("refX", "9"),
-        attribute.attribute("refY", "0"),
-        attribute.attribute("markerWidth", "8"),
-        attribute.attribute("markerHeight", "8"),
-        attribute.attribute("orient", "auto"),
+        attribute.view_box(0.0, -5.0, 10.0, 10.0),
+        attribute.ref_x("9"),
+        attribute.ref_y("0"),
+        attribute.marker_width("8"),
+        attribute.marker_height("8"),
+        attribute.orient("auto"),
       ],
       [
         svg.path([
-          attribute.attribute("d", "M0,-5L10,0L0,5Z"),
+          attribute.d("M0,-5L10,0L0,5Z"),
           attribute.class("workflow-edge-arrow"),
         ]),
       ],
@@ -180,18 +175,18 @@ fn node_view(
   svg.g([attribute.class(cls), event.on_click(on_click(node.id))], [
     svg.title([], [element.text(node.id)]),
     svg.rect([
-      attribute.attribute("x", float.to_string(node.position.x)),
-      attribute.attribute("y", float.to_string(node.position.y)),
+      attribute.x(float.to_string(node.position.x)),
+      attribute.y(float.to_string(node.position.y)),
       attribute.attribute("width", float.to_string(node_width)),
       attribute.attribute("height", float.to_string(node_height)),
-      attribute.attribute("rx", "6"),
-      attribute.attribute("ry", "6"),
+      attribute.rx("6"),
+      attribute.ry("6"),
     ]),
     svg.text(
       [
-        attribute.attribute("x", float.to_string(label_x)),
-        attribute.attribute("y", float.to_string(label_y)),
-        attribute.attribute("text-anchor", "middle"),
+        attribute.x(float.to_string(label_x)),
+        attribute.y(float.to_string(label_y)),
+        attribute.text_anchor("middle"),
       ],
       label,
     ),
@@ -241,12 +236,12 @@ fn render_edge(
     // Invisible hit target — расширяет click-area без визуального утолщения.
     // marker-end не ставим, иначе будет двойной arrowhead.
     svg.path([
-      attribute.attribute("d", d),
+      attribute.d(d),
       attribute.class("workflow-edge-hitbox"),
     ]),
     svg.path([
-      attribute.attribute("d", d),
-      attribute.attribute("marker-end", "url(#workflow-arrow)"),
+      attribute.d(d),
+      attribute.marker_end("url(#workflow-arrow)"),
     ]),
     edge_labels(edge, from, to, label_offset),
   ])
@@ -275,8 +270,8 @@ fn edge_labels(
         t ->
           svg.text(
             [
-              attribute.attribute("x", float.to_string(mid_x)),
-              attribute.attribute("y", float.to_string(base_y)),
+              attribute.x(float.to_string(mid_x)),
+              attribute.y(float.to_string(base_y)),
               attribute.class("workflow-edge-label"),
             ],
             t,
@@ -293,8 +288,8 @@ fn edge_labels(
         Some(c) ->
           svg.text(
             [
-              attribute.attribute("x", float.to_string(mid_x)),
-              attribute.attribute("y", float.to_string(condition_y)),
+              attribute.x(float.to_string(mid_x)),
+              attribute.y(float.to_string(condition_y)),
               attribute.class(
                 "workflow-edge-label workflow-edge-label--condition",
               ),

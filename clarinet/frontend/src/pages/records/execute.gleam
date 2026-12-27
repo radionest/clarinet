@@ -175,6 +175,7 @@ pub type Msg {
   SchemaLoaded(Result(String, ApiError))
   // Navigation & actions
   NavigateBack
+  RequestRestart
   Restart
   RestartResult(Result(Record, ApiError))
   RequestFail
@@ -613,7 +614,11 @@ pub fn update(
       shared.Navigate(back_target(shared)),
     ])
 
-    // Restart
+    // Restart — confirm via modal first (mirrors RequestUnassign/RequestDelete)
+    RequestRestart -> #(model, effect.none(), [
+      shared.OpenDeleteConfirm("record-restart", model.record_id),
+    ])
+
     Restart -> {
       let eff = {
         use dispatch <- effect.from
@@ -1534,7 +1539,7 @@ fn render_record_execution(
           html.button(
             [
               attribute.class("btn btn-warning"),
-              event.on_click(Restart),
+              event.on_click(RequestRestart),
             ],
             [html.text("Restart")],
           )
@@ -1566,7 +1571,7 @@ fn activity_section(model: Model, shared: Shared) -> Element(Msg) {
   use <- bool.guard(!is_admin_user(shared), element.none())
   html.details([attribute.class("card")], [
     html.summary([], [
-      html.h3([], [html.text(shared.translate(i18n.NavActivity))]),
+      html.h2([], [html.text(shared.translate(i18n.NavActivity))]),
     ]),
     element.map(
       activity_feed.view(model.activity, shared.translate, [], []),
@@ -1614,7 +1619,7 @@ fn render_slicer_toolbar(
 
   html.div([attribute.class("slicer-toolbar card")], [
     html.div([attribute.class("slicer-toolbar-header")], [
-      html.h4([], [html.text("3D Slicer")]),
+      html.h2([], [html.text("3D Slicer")]),
       slicer_badge,
     ]),
     html.div([attribute.class("slicer-toolbar-actions")], [
@@ -1662,7 +1667,7 @@ fn render_output_files(record: Record) -> Element(Msg) {
     [] -> element.none()
     defs ->
       html.div([attribute.class("output-files card")], [
-        html.h4([], [html.text("Output Files")]),
+        html.h2([], [html.text("Output Files")]),
         html.ul(
           [attribute.class("output-files-list")],
           list.map(defs, fn(file_def) {
@@ -1689,11 +1694,6 @@ fn render_output_file_item(
 
   let action = case link_lookup, record.id {
     Ok(file_link), Some(id) ->
-      // target="_blank" — modem.init's global click handler treats this
-      // anchor as external and skips preventDefault, letting the browser
-      // perform the native download. Without it, modem routes the API URL
-      // through the SPA router, which renders 404. The `download`
-      // attribute keeps the file saving — no new tab actually opens.
       html.a(
         [
           attribute.class("btn btn-sm btn-outline"),
@@ -1701,7 +1701,6 @@ fn render_output_file_item(
             int.to_string(id),
             file_def.name,
           )),
-          attribute.target("_blank"),
           attribute.attribute("download", file_link.filename),
         ],
         [html.text("Download")],
@@ -2063,7 +2062,7 @@ fn render_record_metadata(record: Record, shared: Shared) -> Element(Msg) {
 
 fn render_raw_data(data: String) -> Element(Msg) {
   html.div([attribute.class("raw-data")], [
-    html.h4([], [html.text("Record Data:")]),
+    html.h2([], [html.text("Record Data:")]),
     html.pre([attribute.class("json-display")], [
       html.code([], [html.text(data)]),
     ]),
@@ -2158,7 +2157,7 @@ fn render_workflow_section(model: Model, shared: Shared) -> Element(Msg) {
   // Collapsed like activity_section.
   html.details([attribute.class("card")], [
     html.summary([], [
-      html.h3([], [html.text(shared.translate(i18n.NavWorkflow))]),
+      html.h2([], [html.text(shared.translate(i18n.NavWorkflow))]),
     ]),
     html.p([attribute.class("workflow-hint text-muted")], [
       html.text(
@@ -2261,7 +2260,7 @@ fn workflow_side_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
   }
   html.aside([attribute.class("workflow-side-panel")], [
     html.div([attribute.class("workflow-side-panel-header")], [
-      html.h4([], [html.text("Details")]),
+      html.h3([], [html.text("Details")]),
       case model.workflow_selected_node, model.workflow_selected_edge {
         Some(_), _ | _, Some(_) ->
           html.button(
@@ -2363,7 +2362,7 @@ fn dry_run_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
     NoPlan -> element.none()
   }
   html.div([attribute.class("workflow-side-panel-body workflow-plan-panel")], [
-    html.h5([], [html.text("Dry-run: " <> label_text)]),
+    html.h4([], [html.text("Dry-run: " <> label_text)]),
     body,
     html.div(
       [attribute.class("workflow-plan-actions")],
@@ -2393,7 +2392,7 @@ fn render_picker_panel(model: Model, graph: WorkflowGraph) -> Element(Msg) {
       html.div(
         [attribute.class("workflow-side-panel-body workflow-trigger-picker")],
         [
-          html.h5([], [html.text("Fire trigger for " <> node_label)]),
+          html.h4([], [html.text("Fire trigger for " <> node_label)]),
           html.div(
             [attribute.class("workflow-picker-kinds")],
             list.map(kinds, fn(k) { trigger_kind_radio(k, current_kind) }),
@@ -2480,7 +2479,7 @@ fn status_override_dropdown(current: Option(String)) -> Element(Msg) {
     html.label([], [html.text("Status override")]),
     html.select(
       [
-        attribute.class("form-control"),
+        attribute.class("form-input"),
         event.on_change(fn(value) {
           case value {
             "" -> PickerStatusOverrideChanged(None)
@@ -2584,7 +2583,7 @@ fn dispatch_picker_panel(model: Model) -> Element(Msg) {
       html.div(
         [attribute.class("workflow-side-panel-body workflow-picker-panel")],
         [
-          html.h5([], [
+          html.h4([], [
             html.text(
               "Dispatch "
               <> workflow_models.dispatch_kind_label(pending.kind)
@@ -2654,7 +2653,7 @@ fn dispatch_panel(model: Model) -> Element(Msg) {
   html.div(
     [attribute.class("workflow-side-panel-body workflow-dispatch-panel")],
     [
-      html.h5([], [html.text(header)]),
+      html.h4([], [html.text(header)]),
       body,
       html.div(
         [attribute.class("workflow-plan-actions")],
