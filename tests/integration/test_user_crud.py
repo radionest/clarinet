@@ -152,13 +152,41 @@ async def test_list_all_users(test_session, test_user, admin_user):
 
 
 @pytest.mark.asyncio
-async def test_list_all_users_accepts_the_cap_limit(client: AsyncClient):
+async def test_list_all_users_accepts_the_cap_limit(test_session, client: AsyncClient):
+    """Test that limit=1000 returns users beyond the default 100-row page."""
+    hashed = get_password_hash("password123")
+    users = [
+        User(
+            id=uuid4(),
+            email=f"cap-user-{i}-{uuid4().hex[:8]}@example.com",
+            hashed_password=hashed,
+            is_active=True,
+            is_verified=False,
+            is_superuser=False,
+        )
+        for i in range(120)
+    ]
+    seeded_ids = {str(user.id) for user in users}
+    for user in users:
+        test_session.add(user)
+    await test_session.commit()
+
     baseline = await client.get(f"{USERS_BASE}/")
     assert baseline.status_code == 200, baseline.text
+    baseline_list = baseline.json()
+    assert len(baseline_list) == 100, f"expected default page size 100, got {len(baseline_list)}"
 
     capped = await client.get(f"{USERS_BASE}/?limit=1000")
     assert capped.status_code == 200, capped.text
-    assert len(capped.json()) == len(baseline.json())
+    capped_list = capped.json()
+    capped_ids = {row["id"] for row in capped_list}
+    assert len(capped_list) > len(baseline_list), (
+        f"expected more than {len(baseline_list)} users with limit=1000, got {len(capped_list)}"
+    )
+    assert len(capped_ids) == len(capped_list)
+    assert seeded_ids.issubset(capped_ids), (
+        f"missing {len(seeded_ids - capped_ids)} seeded users in capped response"
+    )
 
 
 @pytest.mark.asyncio
