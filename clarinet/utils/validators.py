@@ -8,6 +8,7 @@ import math
 import re
 from collections.abc import Iterable, Sequence
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from pydicom.datadict import tag_for_keyword
@@ -66,27 +67,36 @@ def _pointer_key(key: object) -> str:
 
 
 def find_non_finite_paths(value: Any, limit: int = MAX_NON_FINITE_PATHS) -> list[str]:
-    """Return JSON Pointer paths of up to *limit* non-finite floats in *value*.
+    """Return JSON Pointer paths of up to *limit* non-finite numbers in *value*.
 
-    Uses ``""`` for the document root, matching ``FieldError.path``. Only
-    ``float`` (and its subclasses) is checked: those are what ``json.loads``
-    produces from ``NaN``/``Infinity`` tokens.
+    Uses ``""`` for the document root, matching ``FieldError.path``. Checks
+    ``float`` and ``Decimal`` values and dict keys (non-finite keys report the
+    path of the entry they key).
     """
     found: list[str] = []
     _collect_non_finite(value, "", found, limit)
     return found
 
 
+def _is_non_finite(value: Any) -> bool:
+    return isinstance(value, (float, Decimal)) and not math.isfinite(value)
+
+
 def _collect_non_finite(value: Any, path: str, found: list[str], limit: int) -> None:
     if len(found) >= limit:
         return
-    if isinstance(value, float):
-        if not math.isfinite(value):
+    if isinstance(value, (float, Decimal)):
+        if _is_non_finite(value):
             found.append(path)
         return
     if isinstance(value, dict):
         for key, item in value.items():
-            _collect_non_finite(item, f"{path}/{_pointer_key(key)}", found, limit)
+            child = f"{path}/{_pointer_key(key)}"
+            if _is_non_finite(key):
+                found.append(child)
+                if len(found) >= limit:
+                    return
+            _collect_non_finite(item, child, found, limit)
             if len(found) >= limit:
                 return
     elif isinstance(value, (list, tuple)):

@@ -929,6 +929,20 @@ class TestJSONSerialization:
         message = warn.call_args[0][0]
         assert "/a" in message and "/items/1" in message and "/items/2" in message
 
+    def test_json_dumps_bytes_null_non_finite_handles_decimal_and_keys(self) -> None:
+        """Decimal NaN/Infinity and non-finite dict keys also become JSON-safe."""
+        from decimal import Decimal
+
+        from clarinet.utils.logger import logger
+
+        with patch.object(logger, "warning") as warn:
+            raw = json_dumps_bytes(
+                {"d": Decimal("NaN"), "e": Decimal("Infinity"), float("nan"): 7},
+                null_non_finite=True,
+            )
+        assert json.loads(raw) == {"d": None, "e": None, "null": 7}
+        warn.assert_called_once()
+
     def test_json_dumps_bytes_null_non_finite_quiet_when_all_finite(self) -> None:
         """Finite payloads take the fast path without a warning."""
         from clarinet.utils.logger import logger

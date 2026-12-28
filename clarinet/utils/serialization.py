@@ -5,6 +5,7 @@ DLQ. Change here if encoder options need tuning.
 """
 
 import math
+from decimal import Decimal
 from typing import Any
 
 import jiter
@@ -13,15 +14,22 @@ from clarinet.utils.validators import MAX_NON_FINITE_PATHS, find_non_finite_path
 
 
 def _replace_non_finite(value: Any) -> Any:
-    """Return *value* with non-finite floats replaced by ``None``.
+    """Return *value* with non-finite floats/Decimals replaced by ``None``.
 
     Used only after ``jiter.dumps(..., allow_inf_nan=False)`` rejects the input,
     so containers are rebuilt once per offending payload, not per log line.
+    Non-finite object keys become the string ``"null"`` (JSON keys are strings).
     """
-    if isinstance(value, float):
+    if isinstance(value, (float, Decimal)):
         return value if math.isfinite(value) else None
     if isinstance(value, dict):
-        return {key: _replace_non_finite(item) for key, item in value.items()}
+        out: dict[Any, Any] = {}
+        for key, item in value.items():
+            new_key = key
+            if isinstance(key, (float, Decimal)) and not math.isfinite(key):
+                new_key = "null"
+            out[new_key] = _replace_non_finite(item)
+        return out
     if isinstance(value, (list, tuple)):
         return [_replace_non_finite(item) for item in value]
     return value

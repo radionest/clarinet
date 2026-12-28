@@ -224,10 +224,12 @@ class RecordTypeService:
         return merged
 
     async def validate_record_data(self, record: Record, data: RecordData) -> RecordData:
-        """Validate record data against schema + registered Python validators.
+        """Validate record data: non-finite guard, schema, then Python validators.
 
-        Two-stage pipeline:
+        Pipeline:
 
+        0. Non-finite float guard (`validate_finite_record_data`) — always runs,
+           even when ``data_schema`` is ``None``; names offending JSON Pointer paths.
         1. JSON Schema validation against ``record.record_type.data_schema``
            (hydrated to resolve ``x-options`` → ``oneOf``). Failures yield a
            structured :class:`RecordDataValidationError`.
@@ -247,8 +249,8 @@ class RecordTypeService:
             Validated data (unchanged — validators do not mutate).
 
         Raises:
-            RecordDataValidationError: If schema or validator checks fail
-                (structured ``errors`` list in 422 payload).
+            RecordDataValidationError: If non-finite floats, schema or validator
+                checks fail (structured ``errors`` list in 422 payload).
             ValidationError: If the schema itself is invalid.
         """
         validate_finite_record_data(data)
@@ -336,7 +338,8 @@ class RecordTypeService:
             Validated data.
 
         Raises:
-            RecordDataValidationError: If schema or validator checks fail.
+            RecordDataValidationError: If non-finite floats, schema or validator
+                checks fail (non-finite check also runs when ``data_schema`` is None).
             ValidationError: If the schema itself is invalid.
         """
         validate_finite_record_data(data)

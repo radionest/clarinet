@@ -258,6 +258,9 @@ class RecordService:
 
         Returns:
             Created record with relations loaded.
+
+        Raises:
+            RecordDataValidationError: If ``record.data`` contains non-finite floats.
         """
         # Fetch parent up front: validates existence and same-patient
         # membership, drives opt-in user_id inheritance, and feeds fallback
@@ -522,6 +525,7 @@ class RecordService:
             Tuple of (updated record, old status).
 
         Raises:
+            RecordDataValidationError: If ``data`` contains non-finite floats.
             RecordConstraintViolationError: If unique_by is violated on auto-assign.
             CustomHTTPException: 422 if an OUTPUT pattern cannot be safely resolved
                 (see ``_validate_output_paths``) — raised before anything is persisted.
@@ -673,6 +677,7 @@ class RecordService:
             Tuple of (updated record, old status).
 
         Raises:
+            RecordDataValidationError: If ``data`` contains non-finite floats.
             RecordEditLockedError: If the record is finished and its type
                 locks submitted records for *acting_user*.
         """

@@ -42,7 +42,10 @@ class RecordDataValidationErrorResponse(BaseModel):
     """OpenAPI schema for structured 422 record-data validation responses.
 
     Emitted by JSON-Schema failures and custom Python validators on
-    submit/update/prefill record-data endpoints. Legacy plain
+    submit/update/prefill record-data endpoints, and by the non-finite float
+    guard (``code="non_finite_float"``) on all of those endpoints (including
+    schema-less types and ``?status=failed`` submissions) plus ``POST /records/``
+    via ``RecordService.create_record``. Legacy plain
     ``ValidationError("text")`` still yields ``{"detail": "text"}`` (no
     ``errors`` field) — frontend should treat ``errors`` as optional.
     """
