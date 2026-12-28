@@ -67,3 +67,12 @@ def test_each_node_kind_keeps_a_style_rule() -> None:
     selectors = _blank_comments(_read(_WORKFLOW))
     missing = sorted(kind for kind in kinds if f".workflow-node--{kind}" not in selectors)
     assert not missing, f"node kinds rendered without a rule in pages/workflow.css: {missing}"
+
+
+def test_root_declares_the_light_color_scheme() -> None:
+    variables = _read(_VARIABLES)
+    root = variables[variables.index(":root {") : variables.index("\n}")]
+    assert re.search(r"^\s*color-scheme:\s*light\s*;$", root, re.MULTILINE), (
+        "base/variables.css :root does not declare `color-scheme: light` — a dark OS "
+        "theme paints native controls and scrollbars dark inside the light-only UI"
+    )

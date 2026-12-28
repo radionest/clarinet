@@ -90,4 +90,8 @@
 
     /* Focus ring */
     --focus-ring: 0 0 0 3px rgba(15, 111, 102, 0.25);
+
+    /* Light-only UI: keep native controls, scrollbars and the canvas light
+       even when the OS prefers dark (#769). */
+    color-scheme: light;
 }
