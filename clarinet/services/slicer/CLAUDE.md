@@ -48,8 +48,9 @@ storage_path_client: str | None  # Legacy global fallback for the prefix
 Slicer-bound endpoints (`/slicer/records/{id}/open`, `/slicer/records/{id}/validate`,
 `/records/{id}/submit`) accept an optional `X-Clarinet-Storage-Path-Client` header.
 The frontend stores the value in per-project `localStorage`
-(`utils/client_settings.gleam`) and injects the header on every request via
-`api/http_client.build_request`; it also mirrors the value into a
+(`utils/client_settings.gleam`) and injects the header only on the
+Slicer-bound requests (open/validate, submit) via
+`api/http_client.build_slicer_request`; it also mirrors the value into a
 deployment-scoped cookie (`clarinet_storage_path_client` on root,
 `clarinet_storage_path_client_<lowercase hex of the base path>` under a
 sub-path) — the mirror exists only for header-less formosh submits of

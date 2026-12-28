@@ -181,9 +181,9 @@ letter and `smb://…` are all legitimate, and Slicer on the client machine is
 the authority on what works locally. The frontend keeps the value in
 localStorage under a key namespaced by the app's base path
 (`storage.prefix_for`), so apps under different sub-paths of one host keep
-separate values; it re-mirrors the stored value into the scoped cookie at
-startup, so saves made after #653 migrate automatically — only a sub-path
-browser that last saved before #653 (only the old unscoped cookie, no
+separate values; on a sub-path it re-mirrors the stored value into the scoped
+cookie at startup, so saves made after #653 migrate automatically — only a
+sub-path browser that last saved before #653 (only the old unscoped cookie, no
 path-scoped localStorage) may see an empty Settings field once until an
 explicit Save. The session cookie is scoped to `root_url` for the same reason.
 
