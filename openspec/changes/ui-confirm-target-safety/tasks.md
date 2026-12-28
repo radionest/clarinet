@@ -1,0 +1,23 @@
+## 1. OpenSpec artifacts
+
+- [x] 1.1 Write `openspec/changes/ui-confirm-target-safety/proposal.md`, `design.md`, `specs/ui-confirmation-modals/spec.md`, and `tasks.md` capturing D-1 through D-6 and non-goals. Verify from worktree root: `openspec validate ui-confirm-target-safety --strict --no-interactive`. Commit with `docs(openspec): propose ui confirm target safety`.
+
+## 2. Issue #840 modal lifetime and confirm guard (TDD)
+
+- [ ] 2.1 Create `clarinet/frontend/test/dispatch_capture.gleam`, `clarinet/frontend/test/dispatch_capture.ffi.mjs`, and `clarinet/frontend/test/confirm_modal_test.gleam` with failing tests for route-change closing of all 5 `ConfirmDelete` resources, restart confirm Back to `/records`, post-route `ConfirmModalAction` inertness, closed-modal stale `ConfirmDelete` guard, `FailRecordPrompt` route close + `fail_reason` reset, and `CloseModal` regression control. Run WSL `make frontend-test` and save the RED log proving `should.equal` assertion failures (not compile errors). Touch no production files in this step.
+- [ ] 2.2 In `clarinet/frontend/src/main.gleam` implement D-1 (`should_close_modal` including `ConfirmDelete` and `FailRecordPrompt`, paired `modal_open`/`modal_content` update, `fail_reason` reset, updated comment) and D-2 (`modal_open == True` guard in `ConfirmModalAction`, non-matching branches return `#(model, effect.none())`), without D-4 changes. Run WSL `make frontend-test` and `make frontend-check` to GREEN. Commit `clarinet/frontend/src/main.gleam` and the new test/FFI files with `fix(ui): close confirm and fail prompts on route change`.
+
+## 3. Issue #841 shared restart confirmation by id (TDD)
+
+- [ ] 3.1 Append restart tests to `clarinet/frontend/test/confirm_modal_test.gleam` covering `list.RequestRestart` confirm `OutMsg` without loading/network, confirm from `RecordsListPage` dispatching `[store.ConfirmRestartRecord("200")]`, confirm on mounted execute `"100"` with modal id `"200"`, duplicate confirm no-op, execute `RequestRestart` compatibility, `RestartRecordResult(Ok)` cache/`loading`/toast update off origin page, `RestartRecordResult(Error)` loading/error handling, and `render_confirm_modal` `"Restart Record"` / `"Restart"` label rendering. Run WSL `make frontend-test` and save the RED log (compile-time unknown constructors or assertion failure before HTTP effect implementation).
+- [ ] 3.2 Implement D-4, D-5, D-6 in `clarinet/frontend/src/store.gleam` (`ConfirmRestartRecord`, `RestartRecordResult`), `clarinet/frontend/src/main.gleam` (`"record-restart"` confirm branch via `dispatch_msg`, root `ConfirmRestartRecord` HTTP effect, `RestartRecordResult` via `apply_out_msgs` and `handle_api_error`), `clarinet/frontend/src/pages/records/list.gleam` (`RequestRestart`, button binding, remove `Restart`/`RestartResult` after grep check), and `clarinet/frontend/src/pages/records/execute.gleam` (remove `Restart`/`RestartResult` after grep check, keep `RequestRestart`). Run WSL `make frontend-check` and `make frontend-test` to GREEN and commit only these source and test files with `fix(records): confirm list restart and run confirmed restart by id`.
+
+## 4. Docs, changelog and final gates
+
+- [ ] 4.1 Update `.claude/rules/frontend-page-contract.md` `OpenDeleteConfirm`/`ConfirmDelete` description (route close, root `"record-restart"` by stored id with cache update, other Delete/Unassign delegated to page) and check `clarinet/frontend/CLAUDE.md`, `.claude/rules/`, `docs/kb/` for stale `ConfirmDelete` claims. Add two entries under `CHANGELOG.md` `## Unreleased` `### Fixed` referencing #840 and #841.
+- [ ] 4.2 Sync OpenSpec files with actual code names and tick items in groups 1–4 of `tasks.md` (leave group 5 unticked). Run WSL `make frontend-check`, WSL `make frontend-test`, `openspec validate ui-confirm-target-safety --strict --no-interactive`, whitespace/EOF checks on all changed files, and verify `git diff --name-only origin/main...HEAD` contains only allowed files. Commit docs and task ticks with `docs(ui): document restart confirm flow and changelog`.
+
+## 5. Operator-only manual browser smoke
+
+- [ ] 5.1 In a running dev stack, open Restart confirm on record #200 and press browser Back to another record or `/records`: confirm the modal is closed and confirming again is impossible. Open row Restart on `/records`, cancel once (no network request), then confirm and verify a single `POST /records/{id}/invalidate` with toast and refreshed row.
+- [ ] 5.2 Trigger record delete, unassign, and manual fail prompts, navigate away before confirming, and verify each prompt closes without issuing a request; verify normal Cancel still works.
