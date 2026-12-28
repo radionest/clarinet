@@ -254,8 +254,9 @@ def test_fileref_positional_file_argument_is_unchanged(
 
 def test_fileref_file_given_twice_is_a_type_error() -> None:
     # Regression control (passes before and after #508): `file` by position
-    # AND by keyword is an ambiguous call that Python itself rejects. A
-    # positional-only `file` would let one side win silently instead.
+    # AND by keyword is an ambiguous call that raises TypeError - before the
+    # fix from pydantic's own `__init__`, where the keyword collided with the
+    # explicitly forwarded `file=`; now Python rejects it at this signature.
     with pytest.raises(TypeError, match="multiple values"):
         FileRef(_seg(), file=_seg())
 
