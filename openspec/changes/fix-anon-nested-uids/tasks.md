@@ -177,40 +177,43 @@ set `PatientID` and `PatientName`.
 
 ## 4. Documentation, CHANGELOG and whole-branch verification (non-TDD)
 
-- [ ] 4.1 `CHANGELOG.md`: one bold-lead entry under `## Unreleased` → `### Fixed`
+- [x] 4.1 `CHANGELOG.md`: one bold-lead entry under `## Unreleased` → `### Fixed`
   (line 569) for #631 — nested reference UIDs in unhandled sequences are remapped
   and `ReferencedImageSequence` / `SourceImageSequence` keep valid items — with the
   operational note: deploying does not re-anonymize studies already marked done
   (skip-guard), and already-exported leaked series must be purged from the
   destination PACS before a forced re-run (a re-C-STORE of the same
   `SOPInstanceUID` may otherwise be rejected as a duplicate)
-- [ ] 4.2 `clarinet/services/dicom/CLAUDE.md`: the anonymizer module-map line
+- [x] 4.2 `clarinet/services/dicom/CLAUDE.md`: the anonymizer module-map line
   (line 19) and the `anon_retain_tags` settings row (line 185) gain the nested
   remap — reference `U` UIDs are remapped at any depth in sequences the post-pass
   handles, while verbatim retention stays top-level only
-- [ ] 4.3 `clarinet/docs/agent/claude/anonymization.md`: extend the
+- [x] 4.3 `clarinet/docs/agent/claude/anonymization.md`: extend the
   `## Retention policy` bullets (around line 204) — retention is top-level only
   (bullet exists) and a new bullet stating that reference `U` UIDs are remapped at
   any depth in sequences the post-pass handles, so nested references stay
   consistent with the anonymized targets
-- [ ] 4.4 `examples/project_template/.claude/rules/anonymization.md`: mirror the
-  packaged doc byte-for-byte (grep `Reserved tags are rejected` finds both files;
-  the archived change refreshed this template the same way)
-- [ ] 4.5 `docs/kb/files-and-anonymization.md`: the anonymization paragraph ending
+- [x] 4.4 `examples/project_template/.claude/rules/anonymization.md`: apply the
+  same edits to the template twin of the packaged doc (the twins intentionally
+  differ in three unrelated formatting lines — leave those alone;
+  `tests/test_agent_scaffold.py` asserts the twin's presence, not parity)
+- [x] 4.5 `docs/kb/files-and-anonymization.md`: the anonymization paragraph ending
   with the `→ D30–D32` pointer (around line 131) — add the nested reference UID
-  remap and extend the pointer to `→ D30–D32, D38`
-- [ ] 4.6 Verify docs: `timeout 120 uv run pytest tests/test_agent_scaffold.py -q > /tmp/test-anon-nested-uids-t4-docs.txt 2>&1`
-  — 17 passed (the template must mirror the packaged doc)
-- [ ] 4.7 Gates: `timeout 600 make check > /tmp/check-anon-nested-uids.txt 2>&1`
+  remap and extend the pointer to `→ D30–D32, D38`; `docs/kb/log.md` gains the
+  dated `Update` entry
+- [x] 4.6 Verify docs: `timeout 120 uv run pytest tests/test_agent_scaffold.py -q > /tmp/test-anon-nested-uids-t4-docs.txt 2>&1`
+  — 17 passed (the template twin is still shipped)
+- [x] 4.7 Gates: `timeout 600 make check > /tmp/check-anon-nested-uids.txt 2>&1`
   (its legs — `ruff format`, `ruff check`, `mypy clarinet/` — may be run from the
   project venv directly); re-`Read` every edited file before any further edit (ruff
   format may have rewritten them). Final:
   `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-final.txt 2>&1`
   — 90 passed
-- [ ] 4.8 `(cd "C:/Users/radio/Projects/clarinet/.claude/worktrees/anon-nested-uids-631" && openspec validate fix-anon-nested-uids --strict --no-interactive)`
+- [x] 4.8 `(cd "C:/Users/radio/Projects/clarinet/.claude/worktrees/anon-nested-uids-631" && openspec validate fix-anon-nested-uids --strict --no-interactive)`
   exits 0; also `(cd "C:/Users/radio/Projects/clarinet/.claude/worktrees/anon-nested-uids-631" && openspec validate --specs --strict --no-interactive)`
   exits 0; tick the boxes in this tasks.md
-- [ ] 4.9 Commit `docs(anon): document nested reference UID remapping and D38`, then
-  `chore: openspec task status for anon nested reference UIDs`; push + PR with
-  why-bullets and `Closes #631` ONLY — never close #735 or #737; run
-  `Agent(pr-diff-reviewer)` / `/pr-diff-review` BEFORE the first `gh pr create`
+- [x] 4.9 Commit `docs(anon): document nested reference UID remapping and D38`,
+  then the openspec task-status commit
+- [ ] 4.10 Push + PR with why-bullets and `Closes #631` ONLY — never close #735
+  or #737; run the pre-PR review (`/pr-diff-review` in zcode, or
+  `Agent(pr-diff-reviewer)`) BEFORE the first `gh pr create`

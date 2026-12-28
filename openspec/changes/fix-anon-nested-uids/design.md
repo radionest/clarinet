@@ -174,7 +174,7 @@ tests; T3 pins the boundaries; T4 docs and gates (tasks.md).
   nested UIDs keep the same `SOPInstanceUID`, so a re-C-STORE may be rejected as a
   duplicate → Mitigation: operators purge the leaked anonymized series from the
   destination PACS and force a re-run (notably SEG / multi-frame objects sent to
-  `extra_pacs`).
+  `anon_extra_pacs_nodes`).
 - [Trade-off] The key sets derive from `initialize_actions()` at runtime instead of
   hardcoding the sequences of #631: about 300 unhandled SQ tags carry `U` UIDs, so
   hardcoding would fix only the reported leaks. A library upgrade that changes the

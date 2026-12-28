@@ -66,11 +66,13 @@ reserved-tag rejection (#737) stay as they are.
 - Dependency: `pyproject.toml` (`dicom-anonymizer>=2.1.0`), `uv.lock` (locked at
   2.1.0).
 - Tests: `tests/test_anonymizer.py` — three new classes after `TestDateReplacement`
-  (66 passing tests today).
+  (66 passing tests at the base, 90 after this change; every remap assertion is
+  an exact `generate_anon_uid` equality).
 - Docs: `clarinet/services/dicom/CLAUDE.md`,
   `clarinet/docs/agent/claude/anonymization.md`,
-  `examples/project_template/.claude/rules/anonymization.md` (its byte-for-byte
-  mirror), `docs/kb/files-and-anonymization.md` (`→ D38` pointer), `CHANGELOG.md`.
+  `examples/project_template/.claude/rules/anonymization.md` (its template twin),
+  `docs/kb/files-and-anonymization.md` (`→ D38` pointer), `docs/kb/log.md`,
+  `CHANGELOG.md`.
 - No DB migration, no HTTP schema change, no change to the skip-guard: deploying
   does not re-anonymize studies already marked done; already-exported leaked series
   need a destination-PACS purge plus a forced re-run (design.md, Migration Plan).
