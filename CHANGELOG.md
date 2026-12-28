@@ -568,6 +568,23 @@
 
 ### Fixed
 
+- **Sub-path deployments read their own Slicer storage-path cookie.** The
+  per-client storage path rode on one shared `clarinet_storage_path_client`
+  cookie for every project on a host: the `Cookie` header carries no `Path`
+  attribute, Starlette resolves same-name cookies last-wins, and browsers send
+  longer-path cookies first — so a header-less form submit could hand a
+  sub-path deployment the root project's value. The cookie name is now derived
+  per deployment (`clarinet_storage_path_client` on root,
+  `clarinet_storage_path_client_<hex of the base path>` under a sub-path), so
+  each deployment reads its own cookie and the value no longer depends on
+  cookie order. The frontend mirrors saves from path-scoped localStorage into
+  the scoped cookie and re-syncs it at startup, so paths saved after #653
+  migrate automatically with no manual re-save; the stale legacy cookie is
+  expired at `Path={base_path}/` without touching the root `Path=/` cookie.
+  Narrow pre-#653 case: a sub-path browser holding only the old unscoped
+  cookie (no path-scoped localStorage) may show an empty Settings field once —
+  save Settings once, mirroring the #653 advice to check Settings once per
+  project (#654).
 - **Confirm and fail prompts close on navigation.** Confirm delete/unassign/
   restart and fail-record modals no longer stay open after a route change
   (including browser Back), so confirming a stale prompt can no longer

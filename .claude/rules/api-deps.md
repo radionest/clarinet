@@ -47,10 +47,12 @@ DicomWebCacheDep, DicomWebProxyServiceDep
 ProjectFileRegistryDep  # dict | None from app.state
 
 # Slicer per-client override — read header-first (X-Clarinet-Storage-Path-Client),
-# then the clarinet_storage_path_client cookie (URL-decoded; rides on formosh
-# form-submits that strip custom headers). Both set by the frontend from
-# localStorage; None when absent, blank, or rejected. Consumed by
-# build_slicer_context_async to override settings.storage_path_client.
+# then the deployment-scoped cookie: clarinet_storage_path_client for root,
+# clarinet_storage_path_client_<lowercase hex of utf8 base_path> for a sub-path
+# (storage_cookie_name_for_base_path); URL-decoded with unquote once. On a
+# sub-path the old unscoped cookie is NOT read. Both transports are set by the
+# frontend from per-project localStorage; None when absent, blank, or rejected.
+# Consumed by build_slicer_context_async to override settings.storage_path_client.
 ClientStoragePathDep    # Annotated[str | None, Depends(get_client_storage_path)]
 ```
 

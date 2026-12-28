@@ -165,7 +165,15 @@ QSettings. **A deployment that configured PACS only in Slicer must still set
 The storage prefix visible to the user's Slicer is per-client: the
 `X-Clarinet-Storage-Path-Client` header (with a cookie fallback that survives
 form submits stripping custom headers), then `settings.storage_path_client`,
-then no translation at all. `get_client_storage_path` enforces ≤512 bytes and
+then no translation at all. The fallback cookie is per-deployment —
+`clarinet_storage_path_client` on root,
+`clarinet_storage_path_client_<lowercase hex of the base path>` under a
+sub-path (`storage_cookie_name_for_base_path`; `base_path` is the same
+`root_path` value used by `create_app` and `<base href>`) — and a sub-path
+backend never reads the root's `Path=/` cookie: the `Cookie` header carries no
+`Path` attribute and same-name cookies resolve last-wins server-side, so
+cookie order cannot be relied upon (RFC 6265 §4.2.2).
+`get_client_storage_path` enforces ≤512 bytes and
 printable ASCII (0x20–0x7E), rejecting silently rather than raising so a bad
 header cannot break the unrelated endpoints that share the dependency. The path
 *content* is deliberately not parsed — UNC, a mounted POSIX path, a drive
@@ -173,7 +181,11 @@ letter and `smb://…` are all legitimate, and Slicer on the client machine is
 the authority on what works locally. The frontend keeps the value in
 localStorage under a key namespaced by the app's base path
 (`storage.prefix_for`), so apps under different sub-paths of one host keep
-separate values; the session cookie is scoped to `root_url` for the same reason.
+separate values; it re-mirrors the stored value into the scoped cookie at
+startup, so saves made after #653 migrate automatically — only a sub-path
+browser that last saved before #653 (only the old unscoped cookie, no
+path-scoped localStorage) may see an empty Settings field once until an
+explicit Save. The session cookie is scoped to `root_url` for the same reason.
 
 ### `__execResult` — how a validator writes into a record
 
