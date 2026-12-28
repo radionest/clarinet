@@ -46,7 +46,7 @@
 }
 
 .workflow-node rect {
-    fill: white;
+    fill: var(--surface);
     stroke: var(--border-color);
     stroke-width: 1;
     transition: stroke 120ms ease, stroke-width 120ms ease;
@@ -60,38 +60,38 @@
 }
 
 .workflow-node:hover rect {
-    stroke: var(--primary-color);
+    stroke: var(--teal-deep);
 }
 
 .workflow-node--record-type rect {
-    fill: #eef2ff;
-    stroke: #6366f1;
+    fill: var(--blue-wash);
+    stroke: var(--blue);
 }
 
 .workflow-node--entity rect {
-    fill: #ecfeff;
-    stroke: #06b6d4;
+    fill: var(--teal-wash);
+    stroke: var(--teal);
 }
 
 .workflow-node--file rect {
-    fill: #fef3c7;
-    stroke: #ca8a04;
+    fill: var(--amber-wash);
+    stroke: var(--amber);
 }
 
 .workflow-node--pipeline rect {
-    fill: #f5f3ff;
-    stroke: #7c3aed;
+    fill: var(--plum-wash);
+    stroke: var(--plum);
 }
 
 .workflow-node--pipeline-step rect {
-    fill: #faf5ff;
-    stroke: #7c3aed;
+    fill: var(--plum-wash);
+    stroke: var(--plum);
     stroke-dasharray: 4 2;
 }
 
 .workflow-node--call-function rect {
-    fill: #f0fdf4;
-    stroke: #16a34a;
+    fill: var(--green-wash);
+    stroke: var(--green);
 }
 
 .workflow-node--expanded rect {
@@ -140,11 +140,11 @@
 }
 
 .workflow-edge--pipeline-step-chain path {
-    stroke: #7c3aed;
+    stroke: var(--plum);
 }
 
 .workflow-edge--call-function path {
-    stroke: #16a34a;
+    stroke: var(--green);
 }
 
 .workflow-edge--selected path {
@@ -191,7 +191,7 @@
 /* --- Side panel (schema + instance) --- */
 
 .workflow-side-panel {
-    background: white;
+    background: var(--surface);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     padding: var(--spacing-md);

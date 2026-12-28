@@ -3,7 +3,7 @@
    ============================ */
 
 .slicer-toolbar {
-    background: white;
+    background: var(--surface);
     border: 1px solid var(--border-color);
     border-left: 4px solid var(--accent-color);
     border-radius: var(--radius-md);

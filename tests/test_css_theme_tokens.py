@@ -51,3 +51,19 @@ def test_every_var_reference_resolves_to_a_defined_token() -> None:
         if m.group(1) not in defined
     ]
     assert not unresolved, f"var() references undefined design tokens: {unresolved}"
+
+
+@pytest.mark.parametrize("stylesheet", _PAGE_STYLESHEETS)
+def test_page_stylesheet_uses_only_tokens_for_colours(stylesheet: str) -> None:
+    css = _blank_comments(_read(_CSS / stylesheet))
+    raw = [f"line {_line(css, m.start())}: {m.group(0).strip()}" for m in _RAW_COLOUR.finditer(css)]
+    assert not raw, f"{stylesheet} hard-codes colours instead of design tokens: {raw}"
+
+
+def test_each_node_kind_keeps_a_style_rule() -> None:
+    """Regression control (green before and after the fix): a colour edit must not drop a rule."""
+    kinds = set(re.findall(r'workflow-node--([a-z-]+)"', _read(_GRAPH_GLEAM)))
+    assert kinds, "no workflow-node--* class literal found in workflow_graph.gleam"
+    selectors = _blank_comments(_read(_WORKFLOW))
+    missing = sorted(kind for kind in kinds if f".workflow-node--{kind}" not in selectors)
+    assert not missing, f"node kinds rendered without a rule in pages/workflow.css: {missing}"
