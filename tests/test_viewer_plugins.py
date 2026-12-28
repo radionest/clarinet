@@ -447,7 +447,11 @@ async def _viewer_uris(client, record_id, via):
     if via == "list":
         resp = await client.get(f"{RECORDS_BASE}/{record_id}/viewers")
         assert resp.status_code == 200
-        return resp.json(), resp.text
+        uris = resp.json()
+        # build_all_uris swallows a failing adapter, so pin the full key set:
+        # a dropped adapter must fail the list case, not silently skip asserts.
+        assert set(uris) == {"radiant", "weasis", "ohif", "tmpl"}
+        return uris, resp.text
     resp = await client.get(f"{RECORDS_BASE}/{record_id}/viewers/{via}")
     assert resp.status_code == 200
     return {via: resp.json()["uri"]}, resp.text
@@ -461,12 +465,12 @@ def _assert_identifiers(uris, pid, study, series):
         expected = {"studyUID": [study], "patientID": [pid]}
         if series is not None:
             expected["seriesUID"] = [series]
-        assert parse_qs(urlsplit(uris["weasis"]).query) == expected
+        assert parse_qs(urlsplit(uris["weasis"]).query, keep_blank_values=True) == expected
     if "ohif" in uris:
         expected = {"StudyInstanceUIDs": [study]}
         if series is not None:
             expected["SeriesInstanceUIDs"] = [series]
-        assert parse_qs(urlsplit(uris["ohif"]).query) == expected
+        assert parse_qs(urlsplit(uris["ohif"]).query, keep_blank_values=True) == expected
     if "tmpl" in uris:
         assert uris["tmpl"] == f"viewer://{pid}/{study}/{series or ''}"
 
@@ -611,10 +615,10 @@ async def test_opt_out_access_is_audit_logged_once(
     record = await _seed_anon_record(
         test_session,
         "VWM_AUDIT_PID",
-        "1.2.840.922.1",
-        "1.2.840.922.1.1",
-        "2.25.922.1",
-        "2.25.922.2",
+        "1.2.840.928.1",
+        "1.2.840.928.1.1",
+        "2.25.928.1",
+        "2.25.928.2",
         mask_patient_data=False,
     )
 
