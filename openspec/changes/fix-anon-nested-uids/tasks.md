@@ -81,7 +81,7 @@ Fixture items carry `ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"`,
 (`CodeValue="12145"`, `CodingSchemeDesignator="DCM"`, `CodeMeaning="Image"`) and
 `ReferencedFrameNumber = 1`; helpers set `PatientID` and `PatientName`.
 
-- [ ] 2.1 Write the failing tests: `test_referenced_image_sequence_kept_with_remapped_uids`
+- [x] 2.1 Write the failing tests: `test_referenced_image_sequence_kept_with_remapped_uids`
   and `test_source_image_sequence_kept_with_remapped_uids` (top-level SQ with 2
   items each → SQ present with the same item count; each `ReferencedSOPInstanceUID
   == H(orig)`, never `""`, never `H(H(orig))`; class UID, code values and frame
@@ -96,18 +96,18 @@ Fixture items carry `ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"`,
   `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t2-red.txt 2>&1`
   — the 4 kept-sequence tests FAIL because `ReferencedSOPInstanceUID` reads `""`
   (blanked item) instead of `H(orig)`; `test_profile_deleted_sequences_still_absent`
-  passes (79 collected, 74 pass)
-- [ ] 2.2 Implement: pass `base_rules_gen` to the library call in
+  passes (79 collected, 75 pass)
+- [x] 2.2 Implement: pass `base_rules_gen` to the library call in
   `anonymize_dataset` — the closure mapping every key in `self._xzu_sq_keys` to
   `sda.keep` over a fresh `sda.initialize_actions()` (design.md algorithm step 2),
   so the `X/Z/U*` sequences are no longer blanked and the T1 walker remaps their
   contained `U` UIDs; `extra_rules` still win because the library updates the base
   output with them. The floor bump that makes the argument available landed as
   task 0.1
-- [ ] 2.3 Verify GREEN: `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t2-green.txt 2>&1`
+- [x] 2.3 Verify GREEN: `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t2-green.txt 2>&1`
   — 79 passed (74 + 5); `timeout 120 uv run pytest tests/test_anonymization_task.py -q > /tmp/test-anon-nested-uids-t2-task.txt 2>&1`
   — all pass (the library call signature changed)
-- [ ] 2.4 Commit `fix(anon): remap X/Z/U* reference sequences instead of blanking items`
+- [x] 2.4 Commit `fix(anon): remap X/Z/U* reference sequences instead of blanking items`
 
 ## 3. Boundaries, anti-double-hash, retention and non-goal guards
 
