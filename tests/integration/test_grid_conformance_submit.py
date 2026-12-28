@@ -15,7 +15,11 @@ import numpy as np
 import pytest
 import pytest_asyncio
 
-from clarinet.exceptions.domain import BusinessRuleViolationError
+from clarinet.exceptions.domain import (
+    BusinessRuleViolationError,
+    OutputGridMismatchError,
+    UnsafePathError,
+)
 from clarinet.files import Files
 from clarinet.models.base import DicomQueryLevel, RecordStatus
 from clarinet.models.file_schema import FileDefinition, FileRole, RecordTypeFileLink
@@ -68,6 +72,14 @@ async def make_record(test_session, patient_with_anon, study_with_anon, series_w
     INPUT with no grid declaration of its own — for tests pinning the
     INPUT-before-OUTPUT ordering (Finding 2), never written to disk so it is
     always "missing".
+    ``level`` sets the record type's level and the default level of both
+    definitions; a non-SERIES record is created with ``series_uid=None``.
+    ``finer`` (``"seg"`` or ``"volume"``) declares that definition at SERIES
+    instead of ``level``; ``collection`` (``"seg"`` or ``"volume"``) declares
+    it ``multiple=True``. ``finer`` and ``collection`` reproduce the two
+    shapes ``validate_grid_conformance`` rejects at config load; because this
+    factory inserts the rows directly, they reach the database exactly the
+    way a stray row does — with no ``RecordTypeCreate`` validator in between.
     """
 
     async def _make(
@@ -76,12 +88,21 @@ async def make_record(test_session, patient_with_anon, study_with_anon, series_w
         seg_role: FileRole = FileRole.OUTPUT,
         status: RecordStatus = RecordStatus.inwork,
         extra_required_input: str | None = None,
+        level: DicomQueryLevel = DicomQueryLevel.SERIES,
+        finer: str | None = None,
+        collection: str | None = None,
     ) -> Record:
-        volume = FileDefinition(name="volume", pattern="volume.nii", level=DicomQueryLevel.SERIES)
+        volume = FileDefinition(
+            name="volume",
+            pattern="volume.nii",
+            level=DicomQueryLevel.SERIES if finer == "volume" else level,
+            multiple=collection == "volume",
+        )
         seg = FileDefinition(
             name="seg",
             pattern="seg.nii",
-            level=DicomQueryLevel.SERIES,
+            level=DicomQueryLevel.SERIES if finer == "seg" else level,
+            multiple=collection == "seg",
             grid_conform_to="volume",
             on_grid_mismatch=on_grid_mismatch,
         )
@@ -93,7 +114,7 @@ async def make_record(test_session, patient_with_anon, study_with_anon, series_w
         test_session.add_all(defs)
         await test_session.flush()
 
-        rt = RecordType(name="grid-submit-task", level=DicomQueryLevel.SERIES)
+        rt = RecordType(name="grid-submit-task", level=level)
         test_session.add(rt)
         await test_session.flush()
         links = [
@@ -126,7 +147,7 @@ async def make_record(test_session, patient_with_anon, study_with_anon, series_w
             record_type_name=rt.name,
             patient_id=patient_with_anon.id,
             study_uid=study_with_anon.study_uid,
-            series_uid=series_with_anon.series_uid,
+            series_uid=series_with_anon.series_uid if level is DicomQueryLevel.SERIES else None,
             status=status,
         )
         test_session.add(record)
@@ -135,6 +156,14 @@ async def make_record(test_session, patient_with_anon, study_with_anon, series_w
         return record
 
     return _make
+
+
+def _study_dir(patient_with_anon, study_with_anon) -> Path:
+    """STUDY-level working directory of the shared fixtures — what a STUDY-level
+    record's files resolve into (``series_dir`` is the SERIES-level one)."""
+    return Files.working_dirs(patient=patient_with_anon, study=study_with_anon, series=None)[
+        DicomQueryLevel.STUDY
+    ]
 
 
 # ===========================================================================
@@ -500,6 +529,124 @@ async def test_unreadable_output_is_a_conflict_not_a_500(
 
 
 # ===========================================================================
+# Unresolvable declarations reach the DB outside RecordTypeCreate (#528)
+# ===========================================================================
+
+
+async def test_study_level_grid_pair_submits_normally(
+    client, test_session, series_dir, patient_with_anon, study_with_anon, make_record
+):
+    """Regression control (green before the fix): proves the STUDY-level harness
+    is sound — a well-declared pair under a STUDY-level record submits with
+    200 — so the finer-level tests below fail for the declaration's level
+    alone, not for some harness artifact.
+    """
+    study_files = _study_dir(patient_with_anon, study_with_anon)
+    _write(study_files / "volume.nii")
+    _write(study_files / "seg.nii")  # same grid
+    record = await make_record(on_grid_mismatch="reject", level=DicomQueryLevel.STUDY)
+
+    response = await client.post(record_submit_url(record.id), json={})
+    assert response.status_code == 200
+
+
+async def test_unsafe_path_error_from_resolve_still_propagates(
+    test_session, series_dir, make_record, monkeypatch
+):
+    """Regression control (green before and after the fix): the net around
+    ``Files.resolve`` must stay ``(KeyError, ValueError)`` — ``UnsafePathError``
+    is a ``ConfigurationError`` sibling whose PII-guard contract requires it to
+    reach ``handle_unsafe_path_error`` uncaught, so widening the net would turn
+    a path traversal into a 409.
+    """
+    _write(series_dir / "volume.nii")
+    _write(series_dir / "seg.nii")
+    record = await make_record(on_grid_mismatch="reject")
+    loaded = await RecordRepository(test_session).get_with_relations(record.id)
+    record_read = RecordRead.model_validate(loaded)
+
+    def _refuse(self, file_def, **overrides):
+        raise UnsafePathError("rendered name escapes the working dir")
+
+    monkeypatch.setattr(Files, "resolve", _refuse)
+
+    with pytest.raises(UnsafePathError):
+        await enforce_output_grids(record_read)
+
+
+async def test_unresolvable_grid_declaration_is_a_conflict_not_a_500(
+    client, test_session, series_dir, patient_with_anon, study_with_anon, make_record
+):
+    """A declaration at a level finer than the record's own reaches the DB only
+    outside ``RecordTypeCreate``; ``Files.resolve`` answers it with a bare
+    ``KeyError``, which escaped the guard as a generic 500. The guard must
+    fold it into the same 409 as every other unclassifiable pair.
+    """
+    _write(_study_dir(patient_with_anon, study_with_anon) / "volume.nii")
+    record = await make_record(on_grid_mismatch="reject", level=DicomQueryLevel.STUDY, finer="seg")
+
+    response = await client.post(record_submit_url(record.id), json={})
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "GRID_MISMATCH"
+    detail = response.json()["detail"]
+    assert "'seg'" in detail and "'volume'" in detail
+
+
+@pytest.mark.parametrize(
+    ("misdeclared", "shape"),
+    [("seg", "finer"), ("volume", "finer"), ("seg", "collection"), ("volume", "collection")],
+)
+async def test_unresolvable_grid_pair_raises_the_grid_mismatch_error(
+    test_session, series_dir, patient_with_anon, study_with_anon, make_record, misdeclared, shape
+):
+    """The four shapes ``tests/test_grid_conformance_config.py`` rejects at
+    config load (``test_finer_level_declaring_file_rejected``,
+    ``test_finer_level_reference_rejected``, ``test_collection_subject_rejected``,
+    ``test_collection_reference_rejected``) are the four the runtime must
+    classify as unclassifiable — the guard mirrors the config validator 1:1.
+    The reference-side collection is exercised here and not through an
+    endpoint because a required collection INPUT is answered 422 by
+    ``FileValidator.validate`` before the guard runs (issue #562).
+    """
+    level = DicomQueryLevel.STUDY if shape == "finer" else DicomQueryLevel.SERIES
+    target_dir = (
+        _study_dir(patient_with_anon, study_with_anon)
+        if level is DicomQueryLevel.STUDY
+        else series_dir
+    )
+    _write(target_dir / "volume.nii")
+    _write(target_dir / "seg.nii")  # the subject must exist for the reference to be resolved at all
+    record = await make_record(on_grid_mismatch="reject", level=level, **{shape: misdeclared})
+
+    loaded = await RecordRepository(test_session).get_with_relations(record.id)
+    record_read = RecordRead.model_validate(loaded)
+
+    with pytest.raises(OutputGridMismatchError) as excinfo:
+        await enforce_output_grids(record_read)
+
+    assert "'seg'" in str(excinfo.value) and "'volume'" in str(excinfo.value)
+
+
+async def test_collection_grid_declaration_is_a_conflict_not_a_422(
+    client, test_session, series_dir, make_record
+):
+    """``multiple=True`` has no single path — ``Files.resolve`` raises
+    ``ValueError``, and the registered ``ValueError`` handler turned that into
+    a 422 quoting an internal message and carrying no ``code``.
+    """
+    _write(series_dir / "volume.nii")
+    _write(series_dir / "seg.nii")
+    record = await make_record(on_grid_mismatch="reject", collection="seg")
+
+    response = await client.post(record_submit_url(record.id), json={})
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "GRID_MISMATCH"
+    assert "Files.glob" not in response.json()["detail"]
+
+
+# ===========================================================================
 # Read-only preview: POST /records/{id}/validate-files reports OUTPUT pairs
 # ===========================================================================
 
@@ -581,6 +728,25 @@ async def test_validate_files_reports_an_unrepairable_conform_pair_with_its_reas
     [error] = [e for e in body["errors"] if e["file_name"] == "seg"]
     assert "8-bit" in error["message"]
     assert "on_grid_mismatch=conform" in error["message"]
+
+
+async def test_validate_files_reports_an_unresolvable_grid_declaration(
+    client, test_session, series_dir, make_record
+):
+    """``validate-files`` is the read-only preview of the guard and shares
+    ``_resolve_pair``: the same unresolvable declaration used to crash the
+    report with a 500 and must be reported like any other refusal instead.
+    """
+    record = await make_record(on_grid_mismatch="reject", level=DicomQueryLevel.STUDY, finer="seg")
+
+    response = await client.post(record_validate_files_url(record.id))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["valid"] is False
+    [error] = [e for e in body["errors"] if e["file_name"] == "seg"]
+    assert error["error_type"] == "grid_mismatch"
+    assert "'seg'" in error["message"] and "'volume'" in error["message"]
 
 
 # ===========================================================================
