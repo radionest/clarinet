@@ -743,7 +743,7 @@ def conform_seg_to_grid(
     # Resolve target format up front so an unsupported extension fails before
     # reading two images off disk.
     target = Path(out_path) if out_path is not None else seg_path
-    suffixes = target.suffixes
+    suffixes = [s.lower() for s in target.suffixes]
     if ".nrrd" in suffixes:
         filetype = FileType.NRRD
     elif ".nii" in suffixes:

@@ -3041,6 +3041,68 @@ class TestConformSegToGrid:
         with pytest.raises(ImageError, match="NRRD"):
             conform_seg_to_grid(seg_path, vol_path, out_path=out_path)
 
+    @pytest.mark.parametrize("name", ["MASK_UPPER.NRRD", "mask_mixed.Seg.NRRD"])
+    def test_conform_repairs_an_uppercase_nrrd_in_place(self, tmp_path: Path, name: str) -> None:
+        shape = (10, 8, 6)
+        vol_path = tmp_path / "volume.nii.gz"
+        self._write_volume(vol_path, shape)
+        seg_data = np.random.default_rng(20260728).integers(0, 4, size=shape).astype(np.uint8)
+        seg_path = tmp_path / name
+        _make_seg(
+            shape=shape,
+            origin=(0.0, 0.0, float(shape[2] - 1)),
+            direction=np.diag([1.0, 1.0, -1.0]),
+            data=seg_data,
+        ).save_as(seg_path, FileType.NRRD)
+
+        assert conform_seg_to_grid(seg_path, vol_path) is True
+
+        # Raw pynrrd read on purpose: the oracle must not go through clarinet's dispatch.
+        conformed, _ = nrrd.read(str(seg_path))
+        np.testing.assert_array_equal(conformed, np.flip(seg_data, axis=2))
+        # No rename, no leftover temp file: the uppercase name is kept as written.
+        assert {p.name for p in tmp_path.iterdir()} == {name, "volume.nii.gz"}
+
+    def test_conform_writes_to_an_uppercase_out_path(self, tmp_path: Path) -> None:
+        shape = (10, 8, 6)
+        vol_path = tmp_path / "volume.nii.gz"
+        self._write_volume(vol_path, shape)
+        seg_data = np.random.default_rng(20260729).integers(0, 4, size=shape).astype(np.uint8)
+        seg_path = tmp_path / "seg.seg.nrrd"
+        _make_seg(
+            shape=shape,
+            origin=(0.0, 0.0, float(shape[2] - 1)),
+            direction=np.diag([1.0, 1.0, -1.0]),
+            data=seg_data,
+        ).save_as(seg_path, FileType.NRRD)
+        out_path = tmp_path / "FIXED.SEG.NRRD"
+
+        assert conform_seg_to_grid(seg_path, vol_path, out_path=out_path) is True
+
+        assert out_path.is_file()
+        conformed, _ = nrrd.read(str(out_path))
+        np.testing.assert_array_equal(conformed, np.flip(seg_data, axis=2))
+        source, _ = nrrd.read(str(seg_path))
+        np.testing.assert_array_equal(source, seg_data)  # source left on its own grid
+
+    def test_conform_accepts_an_uppercase_nifti_reference(self, tmp_path: Path) -> None:
+        shape = (10, 8, 6)
+        vol_path = tmp_path / "VOLUME.NII.GZ"
+        self._write_volume(vol_path, shape)
+        seg_data = np.random.default_rng(20260730).integers(0, 4, size=shape).astype(np.uint8)
+        seg_path = tmp_path / "seg.seg.nrrd"
+        _make_seg(
+            shape=shape,
+            origin=(0.0, 0.0, float(shape[2] - 1)),
+            direction=np.diag([1.0, 1.0, -1.0]),
+            data=seg_data,
+        ).save_as(seg_path, FileType.NRRD)
+
+        assert conform_seg_to_grid(seg_path, vol_path) is True
+
+        conformed, _ = nrrd.read(str(seg_path))
+        np.testing.assert_array_equal(conformed, np.flip(seg_data, axis=2))
+
 
 class TestConformLayeredSegToGrid:
     """4-D layer-preserving repair — the reason conform_seg_to_grid must not go
@@ -3157,6 +3219,47 @@ class TestConformLayeredSegToGrid:
         )
 
         assert is_conform_repairable(seg_path) is True
+
+    def test_conform_4d_layered_uppercase_keeps_layers_and_dtype(self, tmp_path: Path) -> None:
+        """#570: a 4-D ``.SEG.NRRD`` takes the layer-preserving path whatever the
+        extension's case — the 3-D path would force uint8 and collapse the stack."""
+        shape = (6, 7, 5)  # spatial (X, Y, Z)
+        vol_path = tmp_path / "volume.nii.gz"
+        vol = Image()
+        vol.img = np.zeros(shape, dtype=np.uint8)
+        vol.save_as(vol_path, FileType.NIFTI)
+
+        rng = np.random.default_rng(20260723)
+        layer0 = np.where(rng.integers(0, 2, size=shape) == 1, 1, 0).astype(np.uint16)
+        layer1 = np.where(rng.integers(0, 2, size=shape) == 1, 2, 0).astype(np.uint16)
+        mirrored_dir = np.diag([1.0, 1.0, -1.0])  # Z-mirror, same physical volume
+        seg_path = tmp_path / "LAYERED_UPPER.SEG.NRRD"
+        nrrd.write(
+            str(seg_path),
+            np.stack([layer0, layer1]),
+            {
+                "space": "left-posterior-superior",
+                "kinds": ["list", "domain", "domain", "domain"],
+                "space directions": np.vstack([np.full(3, np.nan), mirrored_dir]),
+                "space origin": np.array([0.0, 0.0, float(shape[2] - 1)]),
+                "encoding": "raw",
+                "Segment0_Name": "cortex",
+                "Segment0_LabelValue": "1",
+                "Segment0_Layer": "0",
+                "Segment1_Name": "lesion",
+                "Segment1_LabelValue": "2",
+                "Segment1_Layer": "1",
+            },
+        )
+
+        assert conform_seg_to_grid(seg_path, vol_path) is True
+
+        out_data, out_header = nrrd.read(str(seg_path))
+        assert out_data.shape == (2, *shape)  # both layers survive
+        assert out_data.dtype == np.uint16  # not the 3-D path's forced uint8
+        np.testing.assert_array_equal(out_data[0], np.flip(layer0, axis=2))
+        np.testing.assert_array_equal(out_data[1], np.flip(layer1, axis=2))
+        assert _label_to_name(out_header) == {1: "cortex", 2: "lesion"}
 
     def test_conform_4d_layered_relabels_space_to_lps(self, tmp_path: Path) -> None:
         """A layered source whose header carries a foreign `space` (RAS) must still
