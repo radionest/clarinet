@@ -534,6 +534,24 @@ class TestReadGrid:
         assert grid.shape == expected.shape == shape
         assert np.allclose(grid.affine, expected.affine, atol=1e-6)
 
+    def test_uppercase_layered_seg_reads_spatial_grid_not_list_axis(self, tmp_path: Path) -> None:
+        shape = (6, 7, 5)
+        path = _write_layered_seg(
+            tmp_path / "SEG_UPPER.SEG.NRRD",
+            shape=shape,
+            spacing=(0.5, 0.6, 0.7),
+            origin=(1.0, 2.0, 3.0),
+            direction=_OBLIQUE_DIRECTION,
+        )
+
+        grid = read_grid(path)
+
+        # NOT the (L, X, Y, Z) row read naively off the header — the spatial grid only.
+        seg = LayeredSegmentation.read_header(path)
+        assert grid.shape == seg.shape == shape
+        expected = Grid.from_components(seg.shape, seg.spacing, seg.origin, seg.direction)
+        assert np.allclose(grid.affine, expected.affine, atol=1e-6)
+
     def test_unsupported_extension_raises(self, tmp_path: Path) -> None:
         path = tmp_path / "vol.mha"
 

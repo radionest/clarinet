@@ -39,7 +39,7 @@ def read_grid(path: Path | str) -> Grid:
         ImageError: unsupported extension (delegated to ``Image.read``).
     """
     path = Path(path)
-    if ".nrrd" in path.suffixes:
+    if ".nrrd" in [s.lower() for s in path.suffixes]:
         try:
             sizes = nrrd.read_header(str(path))["sizes"]
         except Exception as e:
