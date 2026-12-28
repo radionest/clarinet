@@ -139,7 +139,7 @@ location = {base_path}/_clarinet_authz {
     proxy_pass http://127.0.0.1:8000{base_path}/api/auth/dicomweb-access;
     proxy_pass_request_body off;
     proxy_set_header Content-Length "";
-    proxy_set_header X-Internal-Token "";                    # verdict is cached per cookie: cookie auth only
+    proxy_set_header X-Internal-Token "";                    # verdict is cached per (cookie, client IP): cookie auth only
     proxy_set_header X-Real-IP        $remote_addr;          # preserve client IP (ip-binding)
     proxy_set_header X-Forwarded-For  $proxy_add_x_forwarded_for;
     proxy_cache authz;
@@ -160,7 +160,7 @@ Notes:
   router — an admin, or a user holding at least one role — so a role-less account (e.g.
   self-registered) cannot read the PACS. Deployments set up before this endpoint existed
   must update the `proxy_pass` line above.
-- **Cookie-only by design.** The verdict is cached per session cookie, so the
+- **Cookie-only by design.** The verdict is cached per session cookie and client IP, so the
   endpoint ignores `X-Internal-Token`: a cookie-less, token-authenticated 200 would be cached
   under the cookie-less key (`{base_path}:|$remote_addr`) and admit cookie-less callers from
   that address for the cache TTL. The `proxy_set_header X-Internal-Token ""` line is the same
