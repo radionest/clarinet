@@ -77,22 +77,50 @@ async def get_client_ip(request: Request) -> str:
 
 
 _CLIENT_STORAGE_PATH_MAX_LEN = 512
+_LEGACY_STORAGE_COOKIE_NAME = "clarinet_storage_path_client"
+
+
+def storage_cookie_name_for_base_path(base_path: str) -> str:
+    """Cookie name carrying the per-client storage path for one deployment.
+
+    The name embeds the deployment base path (lowercase hex of its UTF-8
+    bytes) so several deployments served under one origin get distinct
+    cookies: Starlette resolves same-name cookies last-wins and the
+    ``Cookie`` header carries no ``Path`` attribute, so a shared name makes
+    a sub-path deployment read the root deployment's value. The root
+    deployment keeps the legacy name; the Gleam frontend mirrors this
+    contract byte-for-byte.
+    """
+    normalized = base_path.rstrip("/")
+    if not normalized:
+        return _LEGACY_STORAGE_COOKIE_NAME
+    return f"{_LEGACY_STORAGE_COOKIE_NAME}_{normalized.encode('utf-8').hex()}"
 
 
 async def get_client_storage_path(request: Request) -> str | None:
     """Extract per-client storage path override from request header or cookie.
 
-    Reads ``X-Clarinet-Storage-Path-Client`` first; when absent, falls back to
-    the ``clarinet_storage_path_client`` cookie (URL-decoded — the frontend
-    stores it ``encodeURIComponent``-escaped). Both are set by the frontend
-    from ``localStorage`` (managed via the ``/settings`` page). The cookie
-    transport exists so the value survives form-submits that strip custom
-    headers (formosh ``rsvp.post`` on records with a Slicer result validator).
-    Header-first preserves the working ``/slicer/.../open`` path and any
-    not-yet-updated client. Returns ``None`` when neither is present, blank,
-    or rejected by validation — callers then fall back to
-    ``settings.storage_path_client`` (legacy global) inside
-    ``build_slicer_context_async``.
+    Reads ``X-Clarinet-Storage-Path-Client`` first; when absent or empty,
+    falls back to the deployment's own storage-path cookie (URL-decoded —
+    the frontend stores it ``encodeURIComponent``-escaped, decoded here with
+    a single ``unquote``). The cookie name is derived from the deployment
+    base path via ``storage_cookie_name_for_base_path``: the base path is
+    resolved as ``scope["app"].root_path``, then ``scope["root_path"]``, then
+    ``settings.root_url``. Root deployments read the legacy
+    ``clarinet_storage_path_client`` cookie; a sub-path deployment reads only
+    its hex-suffixed ``clarinet_storage_path_client_<hex>`` and NEVER the
+    legacy name — on hosts serving several deployments under one origin the
+    shared legacy name collides (Starlette resolves same-name cookies
+    last-wins and the ``Cookie`` header carries no ``Path`` attribute), so
+    cookie order must not decide the value either (RFC 6265 Section 4.2.2).
+    Both transports are set by the frontend from ``localStorage`` (managed
+    via the ``/settings`` page). The cookie transport exists so the value
+    survives form-submits that strip custom headers (formosh ``rsvp.post``
+    on records with a Slicer result validator). Header-first preserves the
+    working ``/slicer/.../open`` path and any not-yet-updated client.
+    Returns ``None`` when neither is present, blank, or rejected by
+    validation — callers then fall back to ``settings.storage_path_client``
+    (legacy global) inside ``build_slicer_context_async``.
 
     Validation (silent rejection, never raises — a bad header must not
     break unrelated endpoints that all share this Depends):
@@ -109,10 +137,18 @@ async def get_client_storage_path(request: Request) -> str | None:
     raw = request.headers.get("X-Clarinet-Storage-Path-Client")
     source = "X-Clarinet-Storage-Path-Client header"
     if not raw:
-        cookie_raw = request.cookies.get("clarinet_storage_path_client")
+        app_root_path = getattr(request.scope.get("app"), "root_path", None)
+        if app_root_path is not None:
+            base_path = app_root_path
+        elif request.scope.get("root_path"):
+            base_path = request.scope["root_path"]
+        else:
+            base_path = settings.root_url
+        cookie_name = storage_cookie_name_for_base_path(base_path)
+        cookie_raw = request.cookies.get(cookie_name)
         if cookie_raw:
             raw = unquote(cookie_raw)
-            source = "clarinet_storage_path_client cookie"
+            source = f"{cookie_name} cookie"
     if not raw:
         return None
     stripped = raw.strip()

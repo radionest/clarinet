@@ -875,31 +875,50 @@ def test_reset_scene_script_drops_stored_record_id(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def _make_request_with_header(header_value: str | None, *, cookie_value: str | None = None):
-    """Build a minimal Starlette Request carrying the header and/or cookie.
+def _make_request_with_header(
+    header_value: str | None,
+    *,
+    cookie_value: str | None = None,
+    cookie_name: str = "clarinet_storage_path_client",
+    cookie_header: str | None = None,
+    extra_cookie_lines: list[str] | None = None,
+    root_path: str | None = None,
+    app_root_path: str | None = None,
+):
+    """Build a minimal Starlette Request carrying the header and/or cookie(s).
 
     We bypass FastAPI's full request pipeline and construct an ASGI scope by
     hand — `get_client_storage_path` only reads `request.headers.get(...)` and
-    `request.cookies.get(...)`, so the scope just needs a headers list (the
-    `Cookie` header is parsed into `request.cookies` by Starlette). `cookie_value`
-    is the raw stored form, i.e. already `encodeURIComponent`-escaped as the
-    frontend writes it.
+    `request.cookies.get(...)`, so the scope just needs a headers list (each
+    `Cookie` header line is parsed into `request.cookies` by Starlette).
+    `cookie_value` is the raw stored form under `cookie_name`, i.e. already
+    `encodeURIComponent`-escaped as the frontend writes it. `cookie_header`
+    replaces it with a complete raw `Cookie` header line (several `name=value`
+    pairs allowed) and `extra_cookie_lines` appends further separate `Cookie`
+    header lines. `root_path`/`app_root_path` populate the ASGI scope the way
+    a sub-path deployment's does (`scope["root_path"]` / `scope["app"].root_path`).
     """
     from starlette.requests import Request
 
     headers: list[tuple[bytes, bytes]] = []
     if header_value is not None:
         headers.append((b"x-clarinet-storage-path-client", header_value.encode("latin-1")))
-    if cookie_value is not None:
-        headers.append(
-            (b"cookie", f"clarinet_storage_path_client={cookie_value}".encode("latin-1"))
-        )
+    if cookie_header is not None:
+        headers.append((b"cookie", cookie_header.encode("latin-1")))
+    elif cookie_value is not None:
+        headers.append((b"cookie", f"{cookie_name}={cookie_value}".encode("latin-1")))
+    for line in extra_cookie_lines or []:
+        headers.append((b"cookie", line.encode("latin-1")))
     scope = {
         "type": "http",
         "method": "POST",
         "path": "/",
         "headers": headers,
     }
+    if root_path is not None:
+        scope["root_path"] = root_path
+    if app_root_path is not None:
+        scope["app"] = SimpleNamespace(root_path=app_root_path)
     return Request(scope)
 
 
@@ -1031,6 +1050,330 @@ async def test_get_client_storage_path_cookie_oversize_rejected():
 
     request = _make_request_with_header(None, cookie_value="a" * 600)
     assert await get_client_storage_path(request) is None
+
+
+# ---------------------------------------------------------------------------
+# get_client_storage_path — per-deployment scoped cookie name (sub-path)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_subpath_reads_scoped_cookie():
+    """A /sub deployment reads its scoped cookie; an empty header falls to it."""
+    from clarinet.api.dependencies import get_client_storage_path
+
+    request = _make_request_with_header(
+        None,
+        cookie_name="clarinet_storage_path_client_2f737562",
+        cookie_value="%2Fmnt%2Fsub",
+        root_path="/sub",
+    )
+    assert await get_client_storage_path(request) == "/mnt/sub"
+
+    empty_header = _make_request_with_header(
+        "",
+        cookie_name="clarinet_storage_path_client_2f737562",
+        cookie_value="%2Fmnt%2Fsub",
+        root_path="/sub",
+    )
+    assert await get_client_storage_path(empty_header) == "/mnt/sub"
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_subpath_beats_legacy_cookie_first_on_wire():
+    """Legacy root cookie before the scoped one on one line is ignored."""
+    from clarinet.api.dependencies import get_client_storage_path
+
+    request = _make_request_with_header(
+        None,
+        cookie_header=(
+            "clarinet_storage_path_client_2f737562=%2Fsub%2Fpath;"
+            " clarinet_storage_path_client=%2Froot%2Fpath"
+        ),
+        root_path="/sub",
+    )
+    assert await get_client_storage_path(request) == "/sub/path"
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_subpath_beats_legacy_cookie_last_on_wire():
+    """Legacy root cookie after the scoped one cannot win (no last-wins)."""
+    from clarinet.api.dependencies import get_client_storage_path
+
+    request = _make_request_with_header(
+        None,
+        cookie_header=(
+            "clarinet_storage_path_client=%2Froot%2Fpath;"
+            " clarinet_storage_path_client_2f737562=%2Fsub%2Fpath"
+        ),
+        root_path="/sub",
+    )
+    assert await get_client_storage_path(request) == "/sub/path"
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_subpath_ignores_root_only_legacy_cookie():
+    """Only the root legacy cookie present → None on a /sub deployment."""
+    from clarinet.api.dependencies import get_client_storage_path
+
+    request = _make_request_with_header(
+        None,
+        cookie_header="clarinet_storage_path_client=%2Froot%2Fpath",
+        root_path="/sub",
+    )
+    assert await get_client_storage_path(request) is None
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_subpath_scans_all_cookie_header_lines():
+    """The scoped cookie is found even on a separate Cookie header line."""
+    from clarinet.api.dependencies import get_client_storage_path
+
+    request = _make_request_with_header(
+        None,
+        cookie_header="clarinet_storage_path_client=%2Froot%2Fpath",
+        extra_cookie_lines=["clarinet_storage_path_client_2f737562=%2Fsub%2Fpath"],
+        root_path="/sub",
+    )
+    assert await get_client_storage_path(request) == "/sub/path"
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_app_root_path_wins_over_scope_and_settings(monkeypatch):
+    """scope["app"].root_path names the cookie, beating scope["root_path"]."""
+    from clarinet.api.dependencies import get_client_storage_path
+    from clarinet.settings import settings
+
+    monkeypatch.setattr(settings, "root_url", "/third")
+    request = _make_request_with_header(
+        None,
+        cookie_name="clarinet_storage_path_client_2f737562",
+        cookie_value="%2Fsub%2Fpath",
+        root_path="/other",
+        app_root_path="/sub",
+    )
+    assert await get_client_storage_path(request) == "/sub/path"
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_scope_root_path_used_without_app():
+    """Without scope["app"], a trailing-slash scope root_path is normalized."""
+    from clarinet.api.dependencies import get_client_storage_path
+
+    request = _make_request_with_header(
+        None,
+        cookie_name="clarinet_storage_path_client_2f737562",
+        cookie_value="%2Fsub%2Fpath",
+        root_path="/sub/",
+    )
+    assert await get_client_storage_path(request) == "/sub/path"
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_settings_root_url_used_when_scope_has_no_root_path(
+    monkeypatch,
+):
+    """No app and no scope root_path: settings.root_url names the cookie."""
+    from clarinet.api.dependencies import get_client_storage_path
+    from clarinet.settings import settings
+
+    monkeypatch.setattr(settings, "root_url", "/sub")
+    request = _make_request_with_header(
+        None,
+        cookie_name="clarinet_storage_path_client_2f737562",
+        cookie_value="%2Fsub%2Fpath",
+    )
+    assert await get_client_storage_path(request) == "/sub/path"
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_invalid_scoped_cookie_never_falls_back_to_root():
+    """Invalid scoped cookie → None even with a valid legacy root cookie present."""
+    from clarinet.api.dependencies import get_client_storage_path
+
+    for bad_value in ["%C3%A9-share", "", "a" * 600]:
+        request = _make_request_with_header(
+            None,
+            cookie_header=(
+                "clarinet_storage_path_client=%2Froot%2Fok;"
+                f" clarinet_storage_path_client_2f737562={bad_value}"
+            ),
+            root_path="/sub",
+        )
+        assert await get_client_storage_path(request) is None, bad_value
+
+
+@pytest.mark.asyncio
+async def test_get_client_storage_path_header_wins_over_scoped_cookie():
+    """Regression control: header-first already holds; root ignores scoped cookies.
+
+    Passes on the unmodified code too — a non-empty header shadows any cookie,
+    and a root request (empty settings.root_url) never reads the hex-suffixed
+    cookie name.
+    """
+    from clarinet.api.dependencies import get_client_storage_path
+
+    request = _make_request_with_header(
+        "/from/header",
+        cookie_name="clarinet_storage_path_client_2f737562",
+        cookie_value="%2Fsub%2Fpath",
+        root_path="/sub",
+    )
+    assert await get_client_storage_path(request) == "/from/header"
+
+    root_request = _make_request_with_header(
+        None,
+        cookie_name="clarinet_storage_path_client_2f737562",
+        cookie_value="%2Fsub%2Fpath",
+    )
+    assert await get_client_storage_path(root_request) is None
+
+
+# ---------------------------------------------------------------------------
+# get_client_storage_path — ASGI cookie transport (real FastAPI at /sub)
+# ---------------------------------------------------------------------------
+
+
+def _make_subpath_asgi_app():
+    """Build a real mini FastAPI app at root_path="/sub" (no DB, no lifespan).
+
+    The seed routes set the cookies the way the frontend would — the legacy
+    root cookie at ``Path=/`` and the scoped cookie at ``Path=/sub/`` — and
+    the probe route runs `get_client_storage_path` on the incoming request,
+    echoing the raw ``Cookie`` header back for assertions.
+    """
+    from urllib.parse import quote
+
+    from fastapi import FastAPI, Request, Response
+
+    from clarinet.api.dependencies import get_client_storage_path
+
+    app = FastAPI(root_path="/sub")
+
+    @app.get("/seed-both")
+    async def seed_both():
+        response = Response()
+        response.set_cookie(
+            "clarinet_storage_path_client",
+            quote("//root-client/share", safe=""),
+            path="/",
+            samesite="lax",
+        )
+        response.set_cookie(
+            "clarinet_storage_path_client_2f737562",
+            quote("//sub-client/share", safe=""),
+            path="/sub/",
+            samesite="lax",
+        )
+        return response
+
+    @app.get("/seed-root-only")
+    async def seed_root_only():
+        response = Response()
+        response.set_cookie(
+            "clarinet_storage_path_client",
+            quote("//root-client/share", safe=""),
+            path="/",
+            samesite="lax",
+        )
+        return response
+
+    @app.get("/api/probe")
+    async def probe(request: Request):
+        val = await get_client_storage_path(request)
+        return {"val": val, "cookie_header": request.headers.get("cookie")}
+
+    return app
+
+
+@pytest.mark.asyncio
+@pytest.mark.filterwarnings("ignore:The `root_path` parameter is deprecated")
+async def test_storage_cookie_asgi_subpath_scoped_cookie_wins_over_root_jar_cookie():
+    """Both cookies travel in one jar; the scoped one wins on the /sub probe."""
+    import httpx
+
+    app = _make_subpath_asgi_app()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://testserver"
+    ) as client:
+        await client.get("/sub/seed-both")
+        response = await client.get("/sub/api/probe")
+
+    data = response.json()
+    assert "%2F%2Froot-client%2Fshare" in data["cookie_header"]
+    assert "clarinet_storage_path_client_2f737562" in data["cookie_header"]
+    assert data["val"] == "//sub-client/share"
+
+
+@pytest.mark.asyncio
+@pytest.mark.filterwarnings("ignore:The `root_path` parameter is deprecated")
+async def test_storage_cookie_asgi_root_only_cookie_yields_none_on_subpath():
+    """Only the root Path=/ cookie arrived → the /sub probe yields None."""
+    import httpx
+
+    app = _make_subpath_asgi_app()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://testserver"
+    ) as client:
+        await client.get("/sub/seed-root-only")
+        response = await client.get("/sub/api/probe")
+
+    data = response.json()
+    assert "clarinet_storage_path_client=" in data["cookie_header"]
+    assert data["val"] is None
+
+
+# ---------------------------------------------------------------------------
+# storage_cookie_name_for_base_path — pure helper contract (pinned vectors)
+# ---------------------------------------------------------------------------
+
+
+def test_storage_cookie_name_for_base_path_root_keeps_legacy():
+    """Root deployment keeps the legacy cookie name."""
+    from clarinet.api.dependencies import storage_cookie_name_for_base_path
+
+    assert storage_cookie_name_for_base_path("") == "clarinet_storage_path_client"
+
+
+def test_storage_cookie_name_for_base_path_matches_pinned_hex_vectors():
+    """Pinned cross-language vectors (Gleam mirror must produce the same bytes)."""
+    from clarinet.api.dependencies import storage_cookie_name_for_base_path
+
+    expected = {
+        "/sub": "clarinet_storage_path_client_2f737562",
+        "/liver": "clarinet_storage_path_client_2f6c69766572",
+        "/nir/lung-ct.v2": "clarinet_storage_path_client_2f6e69722f6c756e672d63742e7632",
+        "/a-b": "clarinet_storage_path_client_2f612d62",
+        "/a_b": "clarinet_storage_path_client_2f615f62",
+    }
+    for base_path, name in expected.items():
+        assert storage_cookie_name_for_base_path(base_path) == name, base_path
+
+
+def test_storage_cookie_name_for_base_path_normalizes_trailing_slash():
+    """A trailing slash must not change the cookie name; "/" normalizes to root."""
+    from clarinet.api.dependencies import storage_cookie_name_for_base_path
+
+    assert (
+        storage_cookie_name_for_base_path("/sub/")
+        == storage_cookie_name_for_base_path("/sub")
+        == "clarinet_storage_path_client_2f737562"
+    )
+    assert storage_cookie_name_for_base_path("/") == "clarinet_storage_path_client"
+
+
+def test_storage_cookie_name_for_base_path_is_injective_and_token_safe():
+    """Distinct base paths never collide; every name is a valid cookie token."""
+    import re
+
+    from clarinet.api.dependencies import storage_cookie_name_for_base_path
+
+    inputs = ["", "/a", "/a_b", "/a-b", "/a/b", "/sub", "/nir/lung-ct.v2"]
+    names = [storage_cookie_name_for_base_path(base_path) for base_path in inputs]
+    assert len(set(names)) == len(inputs)
+    for name in names:
+        assert re.fullmatch(r"[A-Za-z0-9!#$%&'*+\-.^_`|~]+", name), name
+    assert storage_cookie_name_for_base_path("/a-b") != storage_cookie_name_for_base_path("/a_b")
 
 
 def test_validate_record_id_no_open():
