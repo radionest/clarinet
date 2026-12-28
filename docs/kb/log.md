@@ -1,5 +1,9 @@
 # Update Log
 
+## 2026-12-28
+
+* **Migration**: the eighteen operational rule pages moved from the harness-specific rules directory into the knowledge base, content verbatim — [api-deps](./api-deps.md), [api-urls](./api-urls.md), [ci-debugging](./ci-debugging.md), [custom-code-loading](./custom-code-loading.md), [e2e-tests](./e2e-tests.md), [frontend-page-contract](./frontend-page-contract.md), [frontend-reference](./frontend-reference.md), [frontend-routing-forms](./frontend-routing-forms.md), [logging-pii](./logging-pii.md), [pr-review-checklist](./pr-review-checklist.md), [record-data-api](./record-data-api.md), [record-data-validator](./record-data-validator.md), [record-repo](./record-repo.md), [release](./release.md), [schema-hydration](./schema-hydration.md), [schemathesis](./schemathesis.md), [slicer-context](./slicer-context.md), [test-debugging](./test-debugging.md); `AGENTS.md` now routes every harness to these pages, and the new guard `tests/test_kb_integrity.py` checks the index and the routing stay complete.
+
 ## 2026-12-03
 
 * **Update**: [Files and anonymization](./files-and-anonymization.md) — the anonymizer's retention policy is operator-configurable through two default-off settings: `anon_retain_tags` keeps listed tags verbatim (top-level only; identity and private tags rejected) and `anon_date_replacement` overwrites the profile's date sentinels recursively (→ D30–D32).
