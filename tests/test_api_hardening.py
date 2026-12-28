@@ -1,4 +1,4 @@
-"""Regression tests for three unauthenticated attack surfaces.
+"""Regression tests for unauthenticated attack surfaces and API bounds.
 
 - ``/ohif/*`` static serving escaped its directory via ``..`` segments
 - CORS reflected any origin with credentials allowed
@@ -16,7 +16,18 @@ from pydantic import ValidationError
 from clarinet.api.app import app, create_app
 from clarinet.settings import Settings, settings
 from tests.conftest import create_authenticated_client, create_mock_superuser
-from tests.utils.urls import HEALTH, PIPELINES_SYNC
+from tests.utils.urls import (
+    ADMIN_RECORD_OUTPUT_FILES,
+    ADMIN_RECORD_STATUS,
+    ADMIN_RECORD_USER,
+    ADMIN_RECORDS,
+    HEALTH,
+    PIPELINE_RUNS,
+    PIPELINES_SYNC,
+    RECORDS_BASE,
+    RECORDS_BULK_STATUS,
+    WORKFLOW_GRAPH,
+)
 
 EVIL_ORIGIN = "https://evil.example"
 UI_ORIGIN = "https://ui.example"
@@ -127,16 +138,16 @@ def _assert_int32_bounds(schema: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     ("method", "path", "location"),
     [
-        ("get", "/api/pipelines/runs", "query"),
-        ("get", "/api/admin/workflow/graph", "query"),
-        ("patch", "/api/admin/records/{record_id}/assign", "path"),
-        ("patch", "/api/admin/records/{record_id}/status", "path"),
-        ("delete", "/api/admin/records/{record_id}/user", "path"),
-        ("delete", "/api/admin/records/{record_id}", "path"),
-        ("delete", "/api/admin/records/{record_id}/output-files", "path"),
-        ("get", "/api/records/{record_id}/output-files/{file_name}", "path"),
-        ("patch", "/api/records/{record_id}", "path"),
-        ("patch", "/api/records/{record_id}/status", "path"),
+        ("get", PIPELINE_RUNS, "query"),
+        ("get", WORKFLOW_GRAPH, "query"),
+        ("patch", f"{ADMIN_RECORDS}/{{record_id}}/assign", "path"),
+        ("patch", f"{ADMIN_RECORD_STATUS}/{{record_id}}/status", "path"),
+        ("delete", f"{ADMIN_RECORD_USER}/{{record_id}}/user", "path"),
+        ("delete", f"{ADMIN_RECORDS}/{{record_id}}", "path"),
+        ("delete", f"{ADMIN_RECORD_OUTPUT_FILES}/{{record_id}}/output-files", "path"),
+        ("get", f"{RECORDS_BASE}/{{record_id}}/output-files/{{file_name}}", "path"),
+        ("patch", f"{RECORDS_BASE}/{{record_id}}", "path"),
+        ("patch", f"{RECORDS_BASE}/{{record_id}}/status", "path"),
     ],
 )
 def test_record_id_parameter_openapi_bounds(method: str, path: str, location: str):
@@ -152,7 +163,7 @@ def test_record_id_parameter_openapi_bounds(method: str, path: str, location: st
 
 def test_record_id_body_openapi_bounds():
     spec = app.openapi()
-    bulk = spec["paths"]["/api/records/bulk/status"]["patch"]["requestBody"]["content"][
+    bulk = spec["paths"][RECORDS_BULK_STATUS]["patch"]["requestBody"]["content"][
         "application/json"
     ]["schema"]
     _assert_int32_bounds(bulk["items"])
