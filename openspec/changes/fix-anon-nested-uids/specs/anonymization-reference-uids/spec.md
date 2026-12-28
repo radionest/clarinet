@@ -123,6 +123,9 @@ inside a sequence the post-pass handles.
   unhandled sequence is remapped to `generate_anon_uid(value)`
 - **AND** a `ReferencedSeriesSequence` nested inside that unrelated sequence is
   remapped the same way — retention exempts the top-level element only
+- **AND** the same holds for a retained top-level `ReferencedImageSequence`: it is
+  kept verbatim although the profile now keeps it too, while its nested namesake
+  inside a functional-group item is remapped
 
 #### Scenario: Retained top-level leaf does not exempt a nested occurrence
 

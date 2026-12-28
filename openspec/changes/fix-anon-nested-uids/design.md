@@ -1,6 +1,8 @@
 ## Context
 
-`DicomAnonymizer.anonymize_dataset` (`clarinet/services/dicom/anonymizer.py:238-297`)
+At the branch base, `DicomAnonymizer.anonymize_dataset`
+(`clarinet/services/dicom/anonymizer.py:238-297`; line numbers in this section refer
+to that base)
 removes private tags (`:272`), swaps the library's `get_UID` for the salted hash in a
 `try/finally` (`:280-289`), calls `simpledicomanonymizer.anonymize_dataset` without
 `base_rules_gen` (`:283-287`), then replaces date sentinels (`:291-292`). UIDs go
@@ -20,7 +22,7 @@ Facts verified 2026-12-28 against the locked versions (`dicom-anonymizer` 2.1.0,
 | `initialize_actions()` | the `dicomfields_2023` tables: 609 rules (606 two-tuples, 3 masks); the `U` table maps 54 tags to `replace_UID`; `X/Z/U*` holds exactly `ReferencedImageSequence` (0008,1140) and `SourceImageSequence` (0008,2112) |
 | `delete_or_empty_or_replace_UID` on an SQ | calls `empty_element`, which blanks every item leaf by VR (`UI` → `""`) |
 | Tags in no rule table (2023) | `ReferencedSeriesSequence` (0008,1115), `ReferencedInstanceSequence` (0008,114A), `PerFrameFunctionalGroupsSequence` (5200,9230), `SharedFunctionalGroupsSequence` (5200,9229), `DerivationImageSequence` (0008,9124), `SourceInstanceSequence` (0042,0013), `ReferencedSOPClassUID` (0008,1150), `PurposeOfReferenceCodeSequence` (0040,A170), `SOPInstanceUIDOfConcatenationSource` (0020,0242) |
-| Library-handled examples | `ReferencedPerformedProcedureStepSequence` (0008,1111) is `X/Z/D*` → `replace`, which recurses and hashes nested `UI` values through `get_UID`; `ContentSequence` (0040,A730) is `D`; `OriginalAttributesSequence` (0400,0561), `OtherPatientIDsSequence` (0010,1002), `ModifiedAttributesSequence` (0400,0550) are `X` (deleted) |
+| Library-handled examples | `ReferencedPerformedProcedureStepSequence` (0008,1111) is `X/Z/D*`, whose action (`delete_or_empty_or_replace`) resolves to `replace`, which recurses and hashes nested `UI` values through `get_UID`; `ContentSequence` (0040,A730) is `D`; `OriginalAttributesSequence` (0400,0561), `OtherPatientIDsSequence` (0010,1002), `ModifiedAttributesSequence` (0400,0550) are `X` (deleted) |
 | Multi-valued `U` tag | only `IrradiationEventUID` (0008,3010) in the 2023 table; `InstanceCreatorUID` (0008,0014) is a `U` tag |
 | pydicom raw elements | `remove_private_tags()` walks recursively and converts every `RawDataElement` at every depth, so the post-pass sees `str` / `DicomSequence` values even for a dataset read with `dcmread` |
 

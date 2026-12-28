@@ -66,7 +66,7 @@ reserved-tag rejection (#737) stay as they are.
 - Dependency: `pyproject.toml` (`dicom-anonymizer>=2.1.0`), `uv.lock` (locked at
   2.1.0).
 - Tests: `tests/test_anonymizer.py` — three new classes after `TestDateReplacement`
-  (66 passing tests at the base, 90 after this change; every remap assertion is
+  (66 passing tests at the base, 91 after this change; every remap assertion is
   an exact `generate_anon_uid` equality).
 - Docs: `clarinet/services/dicom/CLAUDE.md`,
   `clarinet/docs/agent/claude/anonymization.md`,

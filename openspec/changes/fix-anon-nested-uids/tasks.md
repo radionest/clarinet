@@ -137,7 +137,12 @@ set `PatientID` and `PatientName`.
   `test_retained_top_level_leaf_does_not_exempt_nested_occurrence`
   (`retain_tags=["InstanceCreatorUID"]` keeps the top-level `InstanceCreatorUID`
   verbatim, while an `InstanceCreatorUID` nested inside an unhandled SQ item is
-  remapped to `H(orig)`); `test_nested_empty_and_standard_uids_unchanged` (a nested
+  remapped to `H(orig)`); `test_retained_reference_sequence_kept_verbatim`
+  (`retain_tags=["ReferencedImageSequence"]`: the retain rule wins over the
+  neutralized `keep`, so the top-level sequence stays verbatim — D30 as it stands —
+  while a nested `ReferencedImageSequence` inside a functional-group item is
+  remapped to `H(orig)`; added after the final code review);
+  `test_nested_empty_and_standard_uids_unchanged` (a nested
   `U` leaf that is `""` stays `""`; a nested `FrameOfReferenceUID =
   "1.2.840.10008.1.4.1.1"` stays unchanged); `test_non_uid_leaves_inside_unhandled_sequence_untouched`
   (a US leaf `SegmentNumber`, an LO leaf `CodeMeaning` and a DS leaf planted inside
@@ -162,17 +167,18 @@ set `PatientID` and `PatientName`.
   that sequence and one with `SourceImageSequence` / `ReferencedImageSequence` at
   a non-root position of its path, and a repeated original). Verify:
   `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t3.txt 2>&1`
-  — all 8 new test functions pass immediately (11 collected items —
-  `test_top_level_uids_hashed_once` contributes 4), 90 passed total (79 + 11).
+  — all 9 new test functions pass immediately (12 collected items —
+  `test_top_level_uids_hashed_once` contributes 4), 91 passed total (79 + 12).
   Evidence that the pins bite, kept outside the repository: run against the base
-  commit `43577861`, 4 of the 11 fail (`test_library_handled_sequence_nested_in_unhandled_parent_is_remapped`,
-  `test_random_tree_no_leak_and_consistent_mapping`, the two retention tests);
-  against four single-line mutants of the post-pass (drop `not is_root`; skip
+  commit `43577861`, 5 of the 12 fail (`test_library_handled_sequence_nested_in_unhandled_parent_is_remapped`,
+  `test_random_tree_no_leak_and_consistent_mapping`, the three retention tests);
+  against single-line mutants of the post-pass (drop `not is_root`; skip
   library-handled sequences at every depth; apply `retain_tags` at every depth,
-  leaf and SQ flavours) each mutant is caught by at least one of these tests
+  leaf and SQ flavours; drop the top-level `retain_tags` sequence skip) each
+  mutant is caught by at least one of these tests
 - [x] 3.2 Verify the whole suite stays green:
   `timeout 300 uv run pytest tests/test_anonymizer.py tests/test_settings.py -q > /tmp/test-anon-nested-uids-t3-suite.txt 2>&1`
-  — all pass, `tests/test_anonymizer.py` contributing 90
+  — all pass, `tests/test_anonymizer.py` contributing 91
 - [x] 3.3 Commit `test(anon): pin anti-double-hash, retention and deletion invariants`
 
 ## 4. Documentation, CHANGELOG and whole-branch verification (non-TDD)
@@ -208,7 +214,7 @@ set `PatientID` and `PatientName`.
   project venv directly); re-`Read` every edited file before any further edit (ruff
   format may have rewritten them). Final:
   `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-final.txt 2>&1`
-  — 90 passed
+  — 91 passed
 - [x] 4.8 `(cd "C:/Users/radio/Projects/clarinet/.claude/worktrees/anon-nested-uids-631" && openspec validate fix-anon-nested-uids --strict --no-interactive)`
   exits 0; also `(cd "C:/Users/radio/Projects/clarinet/.claude/worktrees/anon-nested-uids-631" && openspec validate --specs --strict --no-interactive)`
   exits 0; tick the boxes in this tasks.md
