@@ -176,15 +176,17 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         effect.map(preload.cleanup(model.preload), store.PreloadMsg)
       let cleanup_effect = effect.batch([page_cleanup, preload_cleanup])
       let was_preloading = preload.is_active(model.preload)
-      // Force-close the create-record modal on navigation: it carries a live
-      // record_new MVU instance with in-flight HTTP and is bound to the
-      // page that opened it. ConfirmDelete / FailRecordPrompt are stateless
-      // markers and are handled by the existing preload-only branch.
-      let has_create_record_modal = case model.modal_content {
+      // Force-close the create-record and confirm/fail modals on navigation:
+      // create-record carries a live record_new MVU instance with in-flight
+      // HTTP; ConfirmDelete and FailRecordPrompt carry a target id and reason
+      // that must not stay open over a new route.
+      let has_target_modal = case model.modal_content {
         store.CreateRecord(_) -> True
+        store.ConfirmDelete(_, _) -> True
+        store.FailRecordPrompt(_) -> True
         _ -> False
       }
-      let should_close_modal = was_preloading || has_create_record_modal
+      let should_close_modal = was_preloading || has_target_modal
       // Track where the user came from so detail pages can navigate back.
       // Skip: echoes of the same route (redirect_to push-backs), auth/404
       // pages, the transient create-record form, and record→record hops
@@ -211,6 +213,10 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           modal_content: case should_close_modal {
             True -> store.NoModal
             False -> model.modal_content
+          },
+          fail_reason: case should_close_modal {
+            True -> ""
+            False -> model.fail_reason
           },
         )
 
@@ -499,28 +505,28 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     store.ConfirmModalAction -> {
       let close_model =
         store.Model(..model, modal_open: False, modal_content: store.NoModal)
-      case model.modal_content {
-        store.ConfirmDelete("patient", _id) -> #(
+      case model.modal_open, model.modal_content {
+        True, store.ConfirmDelete("patient", _id) -> #(
           close_model,
           dispatch_msg(store.PatientDetailMsg(patient_detail.Delete)),
         )
-        store.ConfirmDelete("study", _uid) -> #(
+        True, store.ConfirmDelete("study", _uid) -> #(
           close_model,
           dispatch_msg(store.StudyDetailMsg(study_detail.Delete)),
         )
-        store.ConfirmDelete("record", _id) -> #(
+        True, store.ConfirmDelete("record", _id) -> #(
           close_model,
           dispatch_msg(store.RecordExecuteMsg(record_execute.Delete)),
         )
-        store.ConfirmDelete("record-user", _id) -> #(
+        True, store.ConfirmDelete("record-user", _id) -> #(
           close_model,
           dispatch_msg(store.RecordExecuteMsg(record_execute.UnassignUser)),
         )
-        store.ConfirmDelete("record-restart", _id) -> #(
+        True, store.ConfirmDelete("record-restart", _id) -> #(
           close_model,
           dispatch_msg(store.RecordExecuteMsg(record_execute.Restart)),
         )
-        _ -> #(close_model, effect.none())
+        _, _ -> #(model, effect.none())
       }
     }
 
