@@ -50,7 +50,7 @@ Remember `$BRANCH`, `$HEAD`, `$BASE`, `$FILES`. **Do NOT read the full diff your
 
 ## Phase 2 — Load project extension
 
-Check `$PWD/.claude/rules/pr-review.md` (fallback `$PWD/.claude/pr-review-checklist.md`). If present → remember as `$RULES_PATH`. A1 will read it; falls back to `$PWD/CLAUDE.md` if absent.
+Check `$PWD/docs/kb/pr-review-checklist.md` (fallback `$PWD/.claude/pr-review-checklist.md`). If present → remember as `$RULES_PATH`. A1 will read it; falls back to `$PWD/CLAUDE.md` if absent.
 
 ## Phase 3 — Spawn 6 parallel reviewers
 
@@ -75,7 +75,7 @@ Common preamble to prepend to every reviewer prompt:
 > For each file in `$FILES`, read it. Extract directive comments (`TODO`, `NOTE`, `IMPORTANT`, `FIXME`, `WARNING`, "do not", "must", "never", "always", "invariant"). For each diff hunk in the same file, check whether the change violates a nearby directive. Format: `[INLINE] <file>:<line> — change at L<X> violates guidance at L<Y>: "<quote>"`. Skip generic comments and copyright headers.
 
 ### A6 — Documentation / rules consistency
-> Read `git diff $BASE..HEAD`. Identify changes with a documentation surface: renamed/removed public symbols (functions/classes/exports), changed signatures, new/changed **CLI flags/commands, config keys, env vars, HTTP endpoints**, moved/renamed files. For each, check whether the places that describe it were updated in **this same diff**: `docs/**`, `README*`, `CHANGELOG*`, `CLAUDE.md`, `.claude/rules/**`. Flag a stale reference (rules/CLAUDE.md name a removed/renamed symbol or file), a new config key/env var with no entry in example config / rules / CLAUDE.md, or a behavior change that contradicts rule text. Format: `[DOCS] <file>:<line> — <desc> (stale ref: <target>)`. Be conservative — only concrete, verifiable mismatches.
+> Read `git diff $BASE..HEAD`. Identify changes with a documentation surface: renamed/removed public symbols (functions/classes/exports), changed signatures, new/changed **CLI flags/commands, config keys, env vars, HTTP endpoints**, moved/renamed files. For each, check whether the places that describe it were updated in **this same diff**: `docs/**`, `README*`, `CHANGELOG*`, `CLAUDE.md`, `docs/kb/**`. Flag a stale reference (rules/CLAUDE.md name a removed/renamed symbol or file), a new config key/env var with no entry in example config / rules / CLAUDE.md, or a behavior change that contradicts rule text. Format: `[DOCS] <file>:<line> — <desc> (stale ref: <target>)`. Be conservative — only concrete, verifiable mismatches.
 
 ## Phase 4 — Aggregate & dedupe
 

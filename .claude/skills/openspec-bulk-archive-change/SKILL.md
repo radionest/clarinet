@@ -107,7 +107,7 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
 
    c. **Determine resolution**:
       - **Two or more changes declaring it is already contested (D164)** —
-        implementation status does not enter the test. D164, `.claude/rules/pr-review.md`
+        implementation status does not enter the test. D164, `docs/kb/pr-review-checklist.md`
         and the single-change skill all key on the declaration; keying on
         implementation here would let the motivating case through, since
         `metrics-computation` had one implemented owner and two more declaring it.
