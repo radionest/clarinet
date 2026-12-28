@@ -2,7 +2,7 @@
 
 A host can serve several Clarinet deployments under one origin: a root deployment (`Path=/`) and sub-path deployments (for example `Path=/sub/`). Both today write and read the same cookie name `clarinet_storage_path_client`. Starlette 1.10.0 `cookie_parser` builds one dict with last-wins overwrite and `Request.cookies` `update()`s across every `cookie` header line, and browsers send longer-`Path` cookies first — so on a header-less formosh submit the sub-path deployment parses the root deployment's value last and wins with it. RFC 6265 Section 4.2.2 says servers SHOULD NOT rely upon the serialization order, and `Path`/`Domain` are not returned in the `Cookie` header, so a server cannot tell same-name cookies apart. The only consumer is `get_client_storage_path` (`clarinet/api/dependencies.py`) feeding `_translate_paths_for_client`'s `effective_client_base` (`clarinet/services/slicer/context.py:294-296`).
 
-All decisions below were approved by the operator (`.superpowers/sdd/sdd-plan-storage-cookie-name-isolation/approved-decisions.md`) and are binding.
+All decisions below were approved by the operator and are binding.
 
 ## Decisions
 
