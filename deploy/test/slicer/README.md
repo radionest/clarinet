@@ -66,11 +66,12 @@ make test-all-stages
 ```
 
 Both PACS variables apply to the slicer stage (5b) only — stage 5 always tests
-against the pipeline's own VM Orthanc. Leave `CLARINET_TEST_PACS_HOST` unset and
+against the pipeline's own VM Orthanc. `CLARINET_TEST_PACS_HOST` is read from
+the environment or from `.env.test` (the environment wins); with neither set,
 5b uses that VM too. With an explicit PACS host, also set
-`CLARINET_TEST_PACS_SSH`: the C-MOVE tests probe reachability over that SSH
-alias (default `klara`) and **skip** when it does not answer; `""` skips the
-probe and assumes the PACS can connect back.
+`CLARINET_TEST_PACS_SSH` (either source): the C-MOVE tests probe reachability
+over that SSH alias (default `klara`) and **skip** when it does not answer;
+`""` skips the probe and assumes the PACS can connect back.
 
 ### Config (env vars)
 
