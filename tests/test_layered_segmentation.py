@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from clarinet.exceptions.domain import ImageError, ImageReadError
-from clarinet.services.image import LayeredSegmentation
+from clarinet.services.image import Image, LayeredSegmentation
 
 
 def _overlapping_layers() -> tuple[np.ndarray, np.ndarray]:
@@ -312,3 +312,75 @@ class TestLayeredSegmentationReadHeaderArity:
         path = _write_raw_nrrd(tmp_path / "odd.nrrd", shape, header)
         with pytest.raises(ImageReadError, match=rf"got a {arity}-D header"):
             LayeredSegmentation.read_header(path)
+
+    @pytest.mark.parametrize(
+        ("header", "spacing", "origin", "direction"),
+        [
+            pytest.param(
+                {
+                    "dimension": 4,
+                    "space": _LPS,
+                    "kinds": ["list", "domain", "domain", "domain"],
+                    "space directions": np.vstack([np.full(3, np.nan), _DIRS]),
+                    "space origin": np.array([10.0, 20.0, 30.0]),
+                },
+                (0.5, 0.6, 0.7),
+                (10.0, 20.0, 30.0),
+                np.eye(3),
+                id="space-directions",
+            ),
+            pytest.param(
+                {"dimension": 4, "space": "RAS", "spacings": [1.0, 0.5, 0.6, 0.7]},
+                (0.5, 0.6, 0.7),
+                (0.0, 0.0, 0.0),
+                np.diag([-1.0, -1.0, 1.0]),
+                id="ras-spacings",
+            ),
+            pytest.param(
+                {"dimension": 4},
+                (1.0, 1.0, 1.0),
+                (0.0, 0.0, 0.0),
+                np.eye(3),
+                id="no-geometry",
+            ),
+        ],
+    )
+    def test_read_header_still_reads_4d_layered_headers(
+        self,
+        tmp_path: Path,
+        header: dict[str, Any],
+        spacing: tuple[float, float, float],
+        origin: tuple[float, float, float],
+        direction: np.ndarray,
+    ) -> None:
+        """Valid 4-D (L, X, Y, Z) headers keep reading — same shape, grid and segments."""
+        path = _write_raw_nrrd(
+            tmp_path / "layered.seg.nrrd",
+            (1, 4, 5, 6),
+            {**header, "Segment0_Name": "a", "Segment0_Layer": "0", "Segment0_LabelValue": "1"},
+        )
+        seg = LayeredSegmentation.read_header(path)
+        assert seg.shape == (4, 5, 6)
+        assert seg.spacing == pytest.approx(spacing)
+        assert seg.origin == pytest.approx(origin)
+        np.testing.assert_allclose(seg.direction, direction)
+        assert seg.segments == [("a", 0, 1)]
+
+    @pytest.mark.parametrize(
+        ("header", "spacing"),
+        [
+            pytest.param({"spacings": [0.5, 0.6, 0.7]}, (0.5, 0.6, 0.7), id="spacings-only"),
+            pytest.param({}, (1.0, 1.0, 1.0), id="no-geometry"),
+        ],
+    )
+    def test_3d_headers_without_space_fields_read_through_image_read_nrrd(
+        self, tmp_path: Path, header: dict[str, Any], spacing: tuple[float, float, float]
+    ) -> None:
+        """The reader the arity error recommends must still accept a space-less 3-D header."""
+        path = _write_raw_nrrd(tmp_path / "flat.nrrd", (4, 5, 6), header)
+        img = Image()
+        img.read_nrrd(path, load_data=False)
+        assert img.shape == (4, 5, 6)
+        assert img.spacing == pytest.approx(spacing)
+        assert img.origin == pytest.approx((0.0, 0.0, 0.0))
+        np.testing.assert_allclose(img.direction, np.eye(3))
