@@ -260,6 +260,82 @@ def test_fileref_file_given_twice_is_a_type_error() -> None:
         FileRef(_seg(), file=_seg())
 
 
+def test_fileref_accepts_file_by_keyword() -> None:
+    file_def = _seg()
+    assert FileRef(file=file_def, role="input") == FileRef(file_def, "input")
+
+
+def test_recorddef_accepts_file_dicts_in_files() -> None:
+    file_def = _seg()
+    rd = RecordDef(
+        name="x",
+        files=[
+            {"file": file_def, "role": "input"},
+            {"file": {"name": "seg", "pattern": "seg.nrrd", "level": "SERIES"}, "role": "output"},
+        ],
+    )
+    assert rd.files == [FileRef(file_def, "input"), FileRef(_seg(), "output")]
+
+
+@pytest.mark.parametrize(
+    "round_trip",
+    [
+        pytest.param(lambda rd: RecordDef.model_validate(rd.model_dump()), id="model_dump"),
+        pytest.param(
+            lambda rd: RecordDef.model_validate(rd.model_dump(mode="json")),
+            id="model_dump_json_mode",
+        ),
+        pytest.param(
+            lambda rd: RecordDef.model_validate_json(rd.model_dump_json()),
+            id="model_validate_json",
+        ),
+    ],
+)
+def test_recorddef_round_trips_file_refs(round_trip: Callable[[RecordDef], RecordDef]) -> None:
+    original = RecordDef(name="x", files=[FileRef(_seg(), "input")])
+    restored = round_trip(original)
+    assert restored == original
+    assert restored.files[0].role is FileRole.INPUT
+    assert restored.files[0].file == FileDef(name="seg", pattern="seg.nrrd", level="SERIES")
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_loc", "expected_type"),
+    [
+        pytest.param(
+            lambda: FileRef.model_validate({"file": "not-a-file", "role": "input"}),
+            ("file",),
+            "model_type",
+            id="wrong-file-type",
+        ),
+        pytest.param(
+            lambda: FileRef.model_validate({"file": _seg(), "role": "nope"}),
+            ("role",),
+            "value_error",
+            id="unknown-role",
+        ),
+        pytest.param(
+            lambda: RecordDef.model_validate(
+                {"name": "x", "files": [{"file": _seg(), "role": "nope"}]}
+            ),
+            ("files", 0, "role"),
+            "value_error",
+            id="nested-unknown-role",
+        ),
+    ],
+)
+def test_fileref_invalid_payload_reports_location(
+    payload: Callable[[], object], expected_loc: tuple[int | str, ...], expected_type: str
+) -> None:
+    # "ValidationError with a proper loc" — the issue's ask: the error names
+    # the offending field, also when the FileRef sits inside a RecordDef.
+    with pytest.raises(ValidationError) as exc_info:
+        payload()
+    (error,) = exc_info.value.errors()
+    assert error["loc"] == expected_loc
+    assert error["type"] == expected_type
+
+
 # --- Guard: every mode="before" coercion validator has a matching, correctly-typed,
 # correctly-required __init__ param. Discovery-based so a new coerced field is
 # covered on arrival rather than needing a fourth hand-written test. ---
