@@ -39,8 +39,8 @@ STALE_ALLOWLIST = (
     "tests/test_kb_integrity.py",
 )
 
-_MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
-_FENCE_RE = re.compile(r"^\s*`{3,}")
+_MD_LINK_RE = re.compile(r"\[[^\]]*\]\((?:<([^>]*)>|([^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?)\)")
+_FENCE_RE = re.compile(r"^\s*(?:`{3,}|~{3,})")
 _IGNORED_TARGETS = ("http://", "https://", "mailto:", "#")
 _LIST_ITEM_RE = re.compile(r"^\s+-\s+(.+)$")
 
@@ -68,7 +68,9 @@ def _link_targets(text: str) -> list[str]:
             in_fence = not in_fence
             continue
         if not in_fence:
-            targets.extend(_MD_LINK_RE.findall(line))
+            for match in _MD_LINK_RE.finditer(line):
+                angle_target, plain_target = match.group(1), match.group(2)
+                targets.append(angle_target if angle_target is not None else plain_target)
     return targets
 
 
@@ -128,7 +130,7 @@ def _applies_to_globs(page: Path) -> list[str]:
         return []
     closing = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
     if closing is None:
-        return []
+        pytest.fail(f"{page}: applies_to is not a list of string globs")
     block = lines[1:closing]
     for index, line in enumerate(block):
         if line.strip().startswith("applies_to:") and line.strip() != "applies_to:":
