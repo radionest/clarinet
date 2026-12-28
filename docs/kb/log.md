@@ -1,5 +1,9 @@
 # Update Log
 
+## 2026-12-28
+
+* **Update**: [Files and anonymization](./files-and-anonymization.md) — the anonymizer now remaps reference `U` UIDs nested in sequences the DICOM anonymizer library never visits (`ReferencedSeriesSequence`, per-frame functional groups) with the same salted hash, so a nested reference equals the anonymized UID of the series or instance it points to, and keeps the `X/Z/U*` reference sequences with their items and remapped UIDs instead of blanking them (→ D38).
+
 ## 2026-12-03
 
 * **Update**: [Files and anonymization](./files-and-anonymization.md) — the anonymizer's retention policy is operator-configurable through two default-off settings: `anon_retain_tags` keeps listed tags verbatim (top-level only; identity and private tags rejected) and `anon_date_replacement` overwrites the profile's date sentinels recursively (→ D30–D32).

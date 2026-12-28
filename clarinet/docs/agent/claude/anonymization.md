@@ -209,7 +209,17 @@ the age at the time of the study must be derivable from the file.
   itself, and private tags are removed before the profile pass. Listing either
   fails at startup, as does a keyword that does not resolve.
 - **Top level only.** A listed tag nested inside a sequence the profile
-  processes is still handled by the profile.
+  processes is still handled by the profile, a listed top-level sequence is
+  kept verbatim as a whole, and a nested occurrence of the same tag inside a
+  sequence the nested-reference post-pass handles is still remapped.
+- **References follow their targets.** A reference `U` UID nested anywhere
+  the profile does not reach (`ReferencedSeriesSequence`, per-frame
+  functional groups, ...) is remapped with the same salted hash as the
+  series or instance it points to, so it equals that target's anonymized
+  UID. `ReferencedImageSequence` / `SourceImageSequence` keep their items —
+  class UIDs, code items, frame numbers — with their instance UIDs remapped
+  rather than blanked. Nested dates inside such sequences are not shifted
+  (#735).
 - **It applies to new runs.** Changing the policy never re-anonymizes: the
   skip-guard still skips studies that already carry `anon_uid`.
 

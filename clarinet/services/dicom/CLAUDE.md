@@ -16,7 +16,7 @@ dicom/
   models.py         # Clarinet models (anonymization, PACS import) + dimsechord re-exports
   client.py         # DicomClient — dimsechord's SCU plus dicom_retrieve_mode dispatch
   scp.py            # Storage SCP singleton (dimsechord.StorageSCP) lifecycle
-  anonymizer.py     # DicomAnonymizer — salted-hash UIDs over dicomanonymizer defaults
+  anonymizer.py     # DicomAnonymizer — salted-hash UIDs over dicomanonymizer defaults + nested-reference UID post-pass (→ D38)
   series_filter.py  # Configurable series filter (modality blocklist, instance count, unknown policy)
   orchestrator.py   # AnonymizationOrchestrator — Record-aware skip-guard + Patient + submit
   pipeline.py       # Built-in @pipeline_task anonymize_study_pipeline + run_anonymization helper
@@ -182,7 +182,7 @@ that arrives *partially* every time spends the retries and lands in the DLQ.
 | `pacs_port` | `4242` | Remote PACS port |
 | `anon_extra_pacs_nodes` | `[]` | Extra C-STORE destinations for anonymized instances (TOML `[[anon_extra_pacs_nodes]]` tables with aet/host/port; env as JSON string) |
 | `anon_fail_on_send_error` | `False` | Raise `AnonymizationSendError` on any C-STORE failure, before the study anon_uid persists |
-| `anon_retain_tags` | `[]` | DICOM keywords / `GGGG,EEEE` kept verbatim on the anonymized dataset (env as JSON string) — top-level elements only; identity tags and private tags are rejected at settings load and in `DicomAnonymizer` |
+| `anon_retain_tags` | `[]` | DICOM keywords / `GGGG,EEEE` kept verbatim on the anonymized dataset (env as JSON string) — top-level elements only, and reference `U` UIDs nested in any sequence the nested-reference post-pass handles (→ D38) are remapped even when their tag is listed; identity tags and private tags are rejected at settings load and in `DicomAnonymizer` |
 | `anon_date_replacement` | `None` | `YYYYMMDD` replacing the profile's `00010101` / `00010101010101.000000+0000` date sentinels, recursively, at midnight |
 
 Env vars use `CLARINET_` prefix (e.g. `CLARINET_PACS_HOST`).

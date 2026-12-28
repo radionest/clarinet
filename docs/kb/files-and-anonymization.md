@@ -128,7 +128,20 @@ are rejected, at settings load and again at `DicomAnonymizer` construction), and
 date sentinels after the profile pass — a recursive post-pass, because the
 library's extra rules reach top-level tags only. Both default off, and neither
 re-anonymizes: the skip-guard still skips studies that already carry `anon_uid`.
-→ D30–D32
+That same top-level-only limitation has a second face: sequences absent from
+the library's rule tables were never visited at all, so source
+`SeriesInstanceUID` and `ReferencedSOPInstanceUID` values survived verbatim
+inside `ReferencedSeriesSequence` and per-frame functional groups, linking
+anonymized SEG and enhanced multi-frame objects back to the raw PACS
+instances. A recursive post-pass after the library call now remaps every such
+`U` UID through the same salted hash, so a nested reference equals the
+anonymized UID of the series or instance it points to; the two `X/Z/U*`
+reference sequences the tables do name (`ReferencedImageSequence`,
+`SourceImageSequence`) keep their items with remapped UIDs instead of being
+blanked into hollow ones. The post-pass honours the retention contract: a
+top-level sequence kept verbatim through `anon_retain_tags` is not descended
+into.
+→ D30–D32, D38
 
 ## File definitions
 

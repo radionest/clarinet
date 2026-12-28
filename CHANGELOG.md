@@ -577,6 +577,25 @@
   confirming runs the restart by the modal's stored `record_id` from a
   shared root-level handler that updates the cache and shows toasts even if
   you navigate away before the request finishes (#841).
+- **UIDs nested in DICOM sequences are anonymized instead of leaking raw
+  PACS identifiers.** `dicom-anonymizer` applies its rule tables to
+  top-level tags only, so `ReferencedSeriesSequence` and per-frame
+  functional groups kept raw `SeriesInstanceUID` / `ReferencedSOPInstanceUID`
+  values, linking anonymized SEG and enhanced multi-frame objects back to
+  raw instances, while the two `X/Z/U*` reference sequences were blanked
+  into hollow, IOD-violating items. A recursive post-pass now remaps every
+  `U`-table UID at any depth with the same salted hash — a nested reference
+  equals the anonymized UID of its target — and `ReferencedImageSequence` /
+  `SourceImageSequence` keep their items with remapped UIDs (no double
+  hashing; `dicom-anonymizer` floored at `>=2.1.0` for its
+  `base_rules_gen` hook). Deploying does not re-anonymize studies already
+  marked done (the skip-guard still skips them), and a re-run produces the
+  same top-level UIDs and disk paths — purge the leaked series (notably SEG
+  and multi-frame objects sent to `anon_extra_pacs_nodes`) from the
+  destination PACS before re-running, or the re-C-STORE of the same
+  `SOPInstanceUID` may be rejected as a duplicate. Nested dates inside such
+  sequences are not addressed (#735) — this fixes the nested-UID leak
+  (#631).
 
 ### Security
 
