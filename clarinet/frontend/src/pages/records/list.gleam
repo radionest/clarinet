@@ -1,7 +1,5 @@
 // Records list page — self-contained MVU module
 import api/models.{type Record, type User}
-import api/records
-import api/types.{type ApiError, AuthError}
 import cache
 import cache/bucket
 import clarinet_frontend/i18n
@@ -9,7 +7,6 @@ import components/records_list
 import components/status_badge
 import gleam/dict.{type Dict}
 import gleam/int
-import gleam/javascript/promise
 import gleam/option.{None, Some}
 import lustre/attribute
 import lustre/effect.{type Effect}
@@ -38,8 +35,7 @@ pub type Msg {
   ClearFilters
   ColumnHeaderClicked(column: String)
   RequestFail(record_id: String)
-  Restart(record_id: String)
-  RestartResult(Result(Record, ApiError))
+  RequestRestart(record_id: String)
 }
 
 // --- Init ---
@@ -161,28 +157,9 @@ pub fn update(
       shared.OpenFailPrompt(record_id),
     ])
 
-    Restart(record_id) -> {
-      let eff = {
-        use dispatch <- effect.from
-        records.restart_record(record_id)
-        |> promise.tap(fn(result) { dispatch(RestartResult(result)) })
-        Nil
-      }
-      #(model, eff, [shared.SetLoading(True)])
-    }
-
-    RestartResult(Ok(record)) -> #(model, effect.none(), [
-      shared.SetLoading(False),
-      shared.CacheRecord(record),
-      shared.ShowSuccess(shared.translate(i18n.RecordsMsgRestarted)),
-      shared.InvalidateAllRecordBuckets,
+    RequestRestart(record_id) -> #(model, effect.none(), [
+      shared.OpenDeleteConfirm("record-restart", record_id),
     ])
-
-    RestartResult(Error(err)) -> #(
-      model,
-      effect.none(),
-      handle_error(err, shared.translate(i18n.RecordsMsgRestartFailed)),
-    )
   }
 }
 
@@ -195,13 +172,6 @@ fn sync_filters_effect(filters: Dict(String, String)) -> Effect(Msg) {
     storage_key,
     transient_filter_keys,
   )
-}
-
-fn handle_error(err: ApiError, fallback_msg: String) -> List(OutMsg) {
-  case err {
-    AuthError(_) -> [shared.Logout]
-    _ -> [shared.SetLoading(False), shared.ShowError(fallback_msg)]
-  }
 }
 
 // --- View ---
@@ -319,7 +289,7 @@ fn actions_cell(shared: Shared, record: Record) -> Element(Msg) {
         html.button(
           [
             attribute.class("btn btn-sm btn-warning"),
-            event.on_click(Restart(record_id_str)),
+            event.on_click(RequestRestart(record_id_str)),
           ],
           [html.text(shared.translate(i18n.BtnRestart))],
         )

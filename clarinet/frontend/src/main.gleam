@@ -424,8 +424,10 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     store.NoOp -> #(model, effect.none())
 
     // Navbar omnibox
-    store.GlobalSearchInput(v) ->
-      #(store.Model(..model, global_search: v), effect.none())
+    store.GlobalSearchInput(v) -> #(
+      store.Model(..model, global_search: v),
+      effect.none(),
+    )
 
     store.GlobalSearchSubmit -> {
       let q = string.trim(model.global_search)
@@ -482,6 +484,37 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     store.FailRecordResult(Error(err)) ->
       handle_api_error(model, err, "Failed to mark record as failed")
 
+    // Restart record by id — shared by list and execute confirmations
+    store.ConfirmRestartRecord(record_id) -> {
+      let eff = {
+        use dispatch <- effect.from
+        records.restart_record(record_id)
+        |> promise.tap(fn(result) {
+          dispatch(store.RestartRecordResult(result))
+        })
+        Nil
+      }
+      #(store.set_loading(model, True), eff)
+    }
+
+    store.RestartRecordResult(Ok(record)) ->
+      apply_out_msgs(model, [
+        shared.SetLoading(False),
+        shared.CacheRecord(record),
+        shared.ShowSuccess(i18n.translate(
+          model.locale,
+          i18n.RecordsMsgRestarted,
+        )),
+        shared.InvalidateAllRecordBuckets,
+      ])
+
+    store.RestartRecordResult(Error(err)) ->
+      handle_api_error(
+        model,
+        err,
+        i18n.translate(model.locale, i18n.RecordsMsgRestartFailed),
+      )
+
     // Modal actions
     store.OpenModal(content) -> {
       #(
@@ -522,9 +555,9 @@ fn update_inner(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           close_model,
           dispatch_msg(store.RecordExecuteMsg(record_execute.UnassignUser)),
         )
-        True, store.ConfirmDelete("record-restart", _id) -> #(
+        True, store.ConfirmDelete("record-restart", id) -> #(
           close_model,
-          dispatch_msg(store.RecordExecuteMsg(record_execute.Restart)),
+          dispatch_msg(store.ConfirmRestartRecord(id)),
         )
         _, _ -> #(model, effect.none())
       }
@@ -1259,7 +1292,12 @@ fn init_page_for_route(model: Model, route: Route) -> #(Model, Effect(Msg)) {
         store.SeriesDetailMsg,
       )
     router.Search(q) ->
-      init_page(model, search_page.init(q, _), store.SearchPage, store.SearchMsg)
+      init_page(
+        model,
+        search_page.init(q, _),
+        store.SearchPage,
+        store.SearchMsg,
+      )
     router.AdminRecordTypes(filters) ->
       init_page(
         model,

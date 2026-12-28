@@ -176,8 +176,6 @@ pub type Msg {
   // Navigation & actions
   NavigateBack
   RequestRestart
-  Restart
-  RestartResult(Result(Record, ApiError))
   RequestFail
   RequestPreload(viewer_url: String, study_uids: List(String))
   // Admin delete
@@ -618,29 +616,6 @@ pub fn update(
     RequestRestart -> #(model, effect.none(), [
       shared.OpenDeleteConfirm("record-restart", model.record_id),
     ])
-
-    Restart -> {
-      let eff = {
-        use dispatch <- effect.from
-        records.restart_record(model.record_id)
-        |> promise.tap(fn(result) { dispatch(RestartResult(result)) })
-        Nil
-      }
-      #(model, eff, [shared.SetLoading(True)])
-    }
-
-    RestartResult(Ok(record)) -> #(model, effect.none(), [
-      shared.SetLoading(False),
-      shared.CacheRecord(record),
-      shared.ShowSuccess("Record restarted successfully"),
-      shared.InvalidateAllRecordBuckets,
-    ])
-
-    RestartResult(Error(err)) -> #(
-      model,
-      effect.none(),
-      handle_error(err, "Failed to restart record"),
-    )
 
     // Admin: unassign user — confirm via modal first (mirrors RequestDelete)
     RequestUnassign -> #(model, effect.none(), [

@@ -200,6 +200,10 @@ pub type Msg {
   ConfirmFailRecord(record_id: String)
   FailRecordResult(Result(Record, ApiError))
 
+  // Restart record by id (modal-based)
+  ConfirmRestartRecord(record_id: String)
+  RestartRecordResult(Result(Record, ApiError))
+
   // Preload delegation
   PreloadMsg(preload.Msg)
 
