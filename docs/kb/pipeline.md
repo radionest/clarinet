@@ -153,4 +153,4 @@ each skip work already done, so a retry is cheap; `render_quarto_report` and
 name.
 
 Settings tables, testing with `InMemoryBroker` and RabbitMQ cleanup:
-`.claude/rules/pipeline-ops.md`.
+`clarinet/docs/pipeline-ops.md`.

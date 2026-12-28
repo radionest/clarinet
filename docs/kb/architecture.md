@@ -53,7 +53,7 @@ Business conflicts are part of the API contract: an endpoint that can answer
 "<cause>"}}` — and `tests/test_api_409_declarations.py` rejects a cause-less
 declaration. The record and user routers put a cause-less `409: "Conflict"`
 on every operation, so that default does not count as naming the cause.
-Per-endpoint causes are tabulated in `.claude/rules/api-urls.md`.
+Per-endpoint causes are tabulated in `docs/kb/api-urls.md`.
 
 ## AsyncSession is not concurrency-safe
 
@@ -132,7 +132,7 @@ lifespan. Shut the old resource down, then immediately install a fresh one —
 
 Routers carry no `prefix=` of their own; every prefix is assigned by
 `include_router` in `clarinet/api/app.py`. The full endpoint table lives in
-`.claude/rules/api-urls.md`.
+`docs/kb/api-urls.md`.
 
 JSON responses use FastAPI's default serialization: `create_app` sets no
 `default_response_class`, since a custom class (the deprecated `ORJSONResponse`

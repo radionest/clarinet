@@ -164,7 +164,7 @@ config_validators_file = "validators.py"   # optional, default
 The file must live in `config_tasks_path` (commonly `./plan/`). It is imported
 as the `clarinet_plan.validators` submodule (no `sys.path` mutation) **before**
 `reconcile_config` in the app lifespan (`clarinet/api/app.py`) so that reconcile
-can validate every reference. Loading contract: `.claude/rules/custom-code-loading.md`.
+can validate every reference. Loading contract: `docs/kb/custom-code-loading.md`.
 
 ## Database migration
 

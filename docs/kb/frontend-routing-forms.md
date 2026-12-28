@@ -37,7 +37,7 @@ The app is deployed behind a sub-path (`/liver_nir/`, `/lung_ct/`, ...). `config
 - **Always** build URLs via `router.route_to_path(router.SomeRoute(args))`. It prepends the prefix.
 - **Never** construct anchor hrefs by string concatenation — you'll break sub-path deploys.
 - `parse_route` strips the prefix before matching, so pattern-matching URL segments in `parse_route` uses the **clean** path (no prefix).
-- E2E tests go through `PATH_PREFIX` from `deploy/vm/vm.conf`. If you change routing, update Playwright selectors too — see `.claude/rules/e2e-tests.md`.
+- E2E tests go through `PATH_PREFIX` from `deploy/vm/vm.conf`. If you change routing, update Playwright selectors too — see `docs/kb/e2e-tests.md`.
 
 ### Changing a `Route` variant signature
 
