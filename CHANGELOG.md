@@ -568,6 +568,16 @@
 
 ### Fixed
 
+- **`clarinet quality init` writes the same files on every host.** The payload
+  was read with universal newlines but written with the platform default, so
+  Windows Python turned every LF into CRLF: a project scaffolded there got a
+  `Makefile`, `mypy.ini` and `.ruff.toml` that differed from a Linux scaffold
+  on every line, `clarinet quality update` run from another OS rewrote whole
+  files, and `make help` printed stray carriage returns on Linux. The quality,
+  agent-docs and `deploy systemd` writers now write UTF-8 with LF. A project
+  scaffolded on Windows before this fix gets LF files from one
+  `clarinet quality update` (#831).
+
 - **`LayeredSegmentation.read_header` rejects a non-4-D NRRD with
   `ImageReadError`.** Fed a 3-D volume — the job of `Image.read_nrrd` — the
   4-D layered reader escaped with a bare `IndexError` or numpy `ValueError`
@@ -595,6 +605,7 @@
   Both shapes now take the guard's usual `409` with `code: GRID_MISMATCH`,
   naming the pair; `validate-files` reports them as a `grid_mismatch` error.
   `UnsafePathError` still propagates unchanged.
+
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`
