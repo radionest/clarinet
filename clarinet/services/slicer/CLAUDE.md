@@ -55,9 +55,10 @@ deployment-scoped cookie (`clarinet_storage_path_client` on root,
 `clarinet_storage_path_client_<lowercase hex of the base path>` under a
 sub-path) — the mirror exists only for header-less formosh submits of
 editable forms with a `slicer_result_validator` (`record_types/edit` does not
-use this dependency). Backend reads it through `ClientStoragePathDep`, which
-already picks the non-empty header, else the deployment-scoped cookie, and
-forwards the result as `client_storage_path` to `build_slicer_context_async()`.
+use this dependency). The backend reads it through `ClientStoragePathDep`,
+which already picks the non-empty header, else the deployment-scoped cookie,
+and forwards the result as `client_storage_path` to
+`build_slicer_context_async()`.
 Fallback order inside `build_slicer_context_async`:
 
 1. `client_storage_path` (header or scoped cookie, resolved by the

@@ -34,7 +34,7 @@ None — `openspec/specs/` has no storage-path transport capability today.
 
 - No session-cookie or `_scope_cookie_name` changes; `clarinet/api/auth_config.py` and session-auth files untouched.
 - No `clarinet/settings.py` changes; no global change to how `request.cookies` is parsed elsewhere.
-- No `gleam_formosh`/`rsvp` changes; cookie transport is NOT moved to formosh headers (separate follow-up, not tracked here); `clarinet/frontend/src/utils/http_client.gleam` header path untouched.
+- No `gleam_formosh`/`rsvp` changes; cookie transport is NOT moved to formosh headers (separate follow-up, not tracked here); `clarinet/frontend/src/api/http_client.gleam` header path untouched.
 - No lockfile/manifest changes (`uv.lock`, `pyproject.toml`, `gleam.toml`, `manifest.toml`).
 - No `record_types/edit` (`PATCH /records/types/{name}`) behaviour change — that form does not use `ClientStoragePathDep`.
 - No raw `Cookie` header parsing, no first-match/last-match order heuristics, no `__Host-`/`__Secure-` cookie prefixes.

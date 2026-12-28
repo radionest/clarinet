@@ -888,9 +888,9 @@ def _make_request_with_header(
     """Build a minimal Starlette Request carrying the header and/or cookie(s).
 
     We bypass FastAPI's full request pipeline and construct an ASGI scope by
-    hand — `get_client_storage_path` only reads `request.headers.get(...)` and
-    `request.cookies.get(...)`, so the scope just needs a headers list (each
-    `Cookie` header line is parsed into `request.cookies` by Starlette).
+    hand — `get_client_storage_path` reads `request.headers.get(...)`,
+    `request.cookies.get(...)` (parsed by Starlette from the `Cookie` header
+    lines) and the deployment `root_path` entries of `scope`.
     `cookie_value` is the raw stored form under `cookie_name`, i.e. already
     `encodeURIComponent`-escaped as the frontend writes it. `cookie_header`
     replaces it with a complete raw `Cookie` header line (several `name=value`
@@ -1081,7 +1081,7 @@ async def test_get_client_storage_path_subpath_reads_scoped_cookie():
 
 @pytest.mark.asyncio
 async def test_get_client_storage_path_subpath_beats_legacy_cookie_first_on_wire():
-    """Legacy root cookie before the scoped one on one line is ignored."""
+    """Legacy root cookie after the scoped one cannot win (no last-wins)."""
     from clarinet.api.dependencies import get_client_storage_path
 
     request = _make_request_with_header(
@@ -1097,7 +1097,7 @@ async def test_get_client_storage_path_subpath_beats_legacy_cookie_first_on_wire
 
 @pytest.mark.asyncio
 async def test_get_client_storage_path_subpath_beats_legacy_cookie_last_on_wire():
-    """Legacy root cookie after the scoped one cannot win (no last-wins)."""
+    """Legacy root cookie before the scoped one on one line is ignored."""
     from clarinet.api.dependencies import get_client_storage_path
 
     request = _make_request_with_header(
