@@ -21,11 +21,11 @@ The repository's agent-facing documentation SHALL live under `docs/kb/`, and thi
 
 ### Requirement: Knowledge base links resolve
 
-Every relative markdown link in `docs/kb/*.md` and `AGENTS.md` SHALL resolve to an existing file. Fenced code blocks SHALL be out of scope; absolute URLs, `mailto:` targets and fragment-only links SHALL NOT be checked; a `#fragment` SHALL be stripped before the target is resolved.
+Every relative markdown link in `docs/kb/*.md` and `AGENTS.md` SHALL resolve to a tracked file. Fenced code blocks SHALL be out of scope; absolute URLs, `mailto:` targets and fragment-only links SHALL NOT be checked; a `#fragment` SHALL be stripped before the target is resolved.
 
 #### Scenario: A page links to a missing sibling
 
-- **WHEN** a `docs/kb/` page links to `./missing.md` and no such file exists
+- **WHEN** a `docs/kb/` page links to `./missing.md` and no such file is tracked
 - **THEN** the guard fails and names the page and the link target
 
 #### Scenario: A link carries a fragment

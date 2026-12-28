@@ -57,9 +57,9 @@ Alternative — keep the twins and add redirects: leaves two copies to keep in s
 The test resolves the repository root from `clarinet.__file__` (`parent.parent`) and skips when the checkout is absent (installed wheel), the way `tests/test_agent_scaffold.py:156` does. Tracked files come from `git ls-files -z`; a missing `git` in a checkout fails the test instead of skipping it.
 
 - (a) `git grep -I -l -F '.claude/rules'` must return nothing outside the allowlist: `clarinet/cli/main.py`, `clarinet/utils/agent_scaffold.py`, `clarinet/docs/**`, `clarinet/quality/ruff.toml`, `examples/project_template/**`, `CHANGELOG.md`, `openspec/**`, and the guard file itself. These state where `clarinet agent init` installs docs today — downstream-delivery facts that PR-C rewrites.
-- (b) Relative markdown links in `docs/kb/*.md` and `AGENTS.md` resolve. Fenced code blocks are skipped; `http(s)://`, `mailto:` and fragment-only targets are ignored; a `#fragment` is stripped before resolving.
+- (b) Relative markdown links in `docs/kb/*.md` and `AGENTS.md` resolve to tracked files — a link to a file that exists only on an untracked disk breaks for every other clone. Fenced code blocks are skipped; `http(s)://`, `mailto:` and fragment-only targets are ignored; a `#fragment` is stripped before resolving.
 - (c) Every `applies_to:` glob matches at least one tracked file. A glob is matched with `git ls-files -- ':(glob)<glob>'`, which gives gitignore `**` semantics on every supported Python (the floor is 3.12; `PurePath.full_match` is 3.13+).
-- (d) The set of pages linked from `docs/kb/index.md` equals the set of `docs/kb/*.md` files minus `index.md` and `log.md`.
+- (d) The set of `docs/kb/` pages linked from `docs/kb/index.md` equals the set of `docs/kb/*.md` files minus `index.md` and `log.md`; the index's own links to `log.md` and to `AGENTS.md` are not pages.
 
 The exemption in check (c) is by glob: a glob that names a downstream project directory (a `plan/` or `tasks/` path segment) is not checked; every other glob must match. This covers all eight non-matching globs and keeps the repository-rooted globs of the four affected pages checked. Alternative rejected: exempt by page — `record-data-api`, `record-data-validator`, `schema-hydration`, `slicer-context` — simpler, but a renamed `clarinet/services/slicer/service.py` would no longer be caught.
 
