@@ -45,9 +45,9 @@ The operator approved D1–D6 when commissioning this change; they are recorded 
 
 ### D3: No series means a study-level URI
 
-**Choice.** When the series was filtered out by anonymization (`series.anon_uid is None` under an anonymized study) or the record type has `viewer_mode == "all_series"`, `series_uid` is `None` for every caller and the adapters omit the series parameter.
+**Choice.** The URI carries a series only when the record the caller sees does. `viewer_mode == "all_series"` drops the series for every caller; a series filtered out by anonymization (`series.anon_uid is None` under an anonymized study) is dropped for a caller who sees masked identifiers. A caller who sees real identifiers — a superuser, or a record type with `mask_patient_data=False` — keeps the real series UID of such a record, exactly as `GET /records/{id}` shows it. Whenever the series is dropped, `series_uid` is `None` and the adapters omit the series parameter.
 
-**Rationale.** Both conditions already make `_resolve_series_uid` or `mask_record_patient_data` drop the series from the record the caller sees, and the SPA behaves the same way. For a masked caller the alternative — the original SeriesInstanceUID under an anonymized StudyInstanceUID — is the mismatch the DICOMweb cache guard exists for.
+**Rationale.** `_resolve_series_uid` and `mask_record_patient_data` already decide whether the record the caller sees carries a series, and the SPA behaves the same way. For a masked caller the alternative — the original SeriesInstanceUID under an anonymized StudyInstanceUID — is the mismatch the DICOMweb cache guard exists for.
 
 ### D4: The adapter contract and the registry do not change
 
