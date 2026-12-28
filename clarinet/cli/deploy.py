@@ -133,7 +133,8 @@ def _write_unit(filename: str, content: str, output_dir: Path | None) -> None:
     if output_dir:
         output_dir.mkdir(parents=True, exist_ok=True)
         path = output_dir / filename
-        path.write_text(content)
+        # UTF-8 and LF whatever the host locale and platform are (#831).
+        path.write_text(content, encoding="utf-8", newline="\n")
         logger.info(f"Written: {path}")
     else:
         print(f"# --- {filename} ---")

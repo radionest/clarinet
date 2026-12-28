@@ -11,6 +11,7 @@ from clarinet.cli.main import handle_agent_command
 from clarinet.exceptions.domain import AgentScaffoldError
 from clarinet.utils import agent_scaffold
 from clarinet.utils.agent_scaffold import agent_source_dir, scaffold_agent_docs
+from tests.utils.write_spy import spy_write_text
 
 MANAGED = Path(".claude") / "rules" / "clarinet"
 
@@ -106,6 +107,27 @@ def test_init_preserves_frontmatter_then_header(tmp_path: Path) -> None:
     # header sits AFTER the closing frontmatter delimiter, before the body
     body = text.split("\n---\n", 1)[1]
     assert body.lstrip("\n").startswith("<!-- managed by clarinet v")
+
+
+def test_init_writes_lf_regardless_of_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scaffolded agent docs must not depend on the host's line separator (#831).
+
+    Same split as in ``test_quality_scaffold``: the keyword argument is asserted
+    here because POSIX bytes cannot show the difference.
+    """
+    calls = spy_write_text(monkeypatch)
+    dest = scaffold_agent_docs("claude", project_dir=tmp_path, mode="init")
+    written = sorted(md.name for md in dest.glob("*.md"))
+    assert calls == [(name, "utf-8", "\n") for name in written]
+
+
+def test_written_docs_have_no_carriage_returns(tmp_path: Path) -> None:
+    """Byte-level half of #831; regression control on POSIX, red on Windows Python."""
+    dest = scaffold_agent_docs("claude", project_dir=tmp_path, mode="init")
+    docs = sorted(dest.glob("*.md"))
+    assert docs, "no docs written"
+    with_cr = [md.name for md in docs if b"\r" in md.read_bytes()]
+    assert with_cr == [], f"carriage returns written into: {with_cr}"
 
 
 def test_init_refuses_existing_without_force(tmp_path: Path) -> None:
