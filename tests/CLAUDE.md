@@ -191,4 +191,4 @@ JSON report: `/tmp/clarinet-test-report.json` (written atomically at session end
 
 ## Debugging / Schema Tests
 
-See `.claude/rules/test-debugging.md` and `.claude/rules/schemathesis.md` (auto-loaded for tests/).
+See `.claude/rules/test-debugging.md` and `.claude/rules/schemathesis.md` (read when editing tests/).

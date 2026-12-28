@@ -122,7 +122,7 @@ raises `IntegrityError` at flush — test code must provide it (or use factories
 
 ## File Registry System
 
-Detailed reference: `.claude/rules/file-registry.md` (auto-loaded when editing `file_schema.py`).
+Detailed reference: `.claude/rules/file-registry.md` (read when editing `file_schema.py`).
 
 Key points:
 - M2M: `FileDefinition` ↔ `RecordType` via `RecordTypeFileLink`, and `FileDefinition` ↔ `Record` via `RecordFileLink`

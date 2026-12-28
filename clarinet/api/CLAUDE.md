@@ -2,7 +2,7 @@
 
 Deep reference: [Backend architecture](../../docs/kb/architecture.md) (layers, exception flow, lifespan order).
 
-DI aliases, RBAC deps, factory patterns, DICOMweb endpoints: `.claude/rules/api-deps.md` (auto-loaded for dependencies.py and routers).
+DI aliases, RBAC deps, factory patterns, DICOMweb endpoints: `.claude/rules/api-deps.md` (read when editing dependencies.py and routers).
 
 ### Router Auth Levels
 
@@ -98,6 +98,6 @@ directory before serving — a reverse proxy normalizing the URL is not a guard.
 
 ## URL Reference for Tests
 
-URL constants: `tests/utils/urls.py`. Full endpoint table: `.claude/rules/api-urls.md` (loaded automatically when editing tests or routers).
+URL constants: `tests/utils/urls.py`. Full endpoint table: `.claude/rules/api-urls.md` (read when editing tests or routers).
 
 Status code conventions: 201 = POST create, 204 = DELETE/bulk, 200 = default.

@@ -19,7 +19,7 @@ HTTP-based integration with **3D Slicer** desktop application. Sends Python scri
 
 **Flow:** Router → `build_slicer_context_async(record_read, session)` → sync `build_slicer_context()` + async hydrators → `SlicerService.execute()` → builds script (helper + context + user code) → `SlicerClient.execute()` → HTTP POST to Slicer
 
-Context builder and hydration details: `.claude/rules/slicer-context.md` (auto-loaded for context files).
+Context builder and hydration details: `.claude/rules/slicer-context.md` (read when editing context files).
 
 ## Key Details
 
@@ -74,7 +74,7 @@ Slicer is the authority on what works locally.
 
 Runs inside Slicer Python environment. Has `_Dummy` fallback for testing outside Slicer.
 
-Full method API + VTK pitfalls: `.claude/rules/slicer-helper-api.md` (auto-loaded when editing `helper.py`).
+Full method API + VTK pitfalls: `.claude/rules/slicer-helper-api.md` (read when editing `helper.py`).
 
 Key methods: `SlicerHelper(working_folder)`, `load_volume()`, `create_segmentation()`, `load_segmentation()`, `setup_editor()`, `detect_overlaps()`, `subtract_segmentations()`, `load_study_from_pacs()`, `load_series_from_pacs()`, `set_dual_layout()`, `align_by_center()`, `setup_segment_focus_observer()`.
 

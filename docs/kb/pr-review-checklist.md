@@ -1,6 +1,6 @@
 # Clarinet PR review checklist
 
-Project-specific checklist read by the global `pr-diff-reviewer` subagent — explicitly, by path (the self-scoped `paths:` above keeps this file out of regular sessions). Applied in addition to the universal checklist (C1–C10). Each check below is keyed `P<n>` to avoid collisions.
+Project-specific checklist read by the global `pr-diff-reviewer` subagent — explicitly, by path, before a pull request rather than loaded into regular sessions. Applied in addition to the universal checklist (C1–C10). Each check below is keyed `P<n>` to avoid collisions.
 
 ## Architecture (see CLAUDE.md, `.claude/rules/`)
 
@@ -67,9 +67,9 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
   `Files(record, fallback=True)` or `Files.for_reader(record)`, not
   ad-hoc `try/except` on `AnonPathError`.
 
-## Path-scoped rules to re-read
+## KB pages to re-read
 
-When the diff touches these paths, open the corresponding rule file before finishing the review:
+When the diff touches these paths, open the corresponding page before finishing the review:
 
 - `clarinet/api/routers/**`, `clarinet/api/dependencies.py` → `.claude/rules/api-deps.md`, `.claude/rules/api-urls.md`
 - `clarinet/repositories/record_repository.py`, `clarinet/repositories/record_type_repository.py` → `.claude/rules/record-repo.md`

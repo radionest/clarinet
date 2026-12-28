@@ -50,7 +50,7 @@ Actions are Pydantic models (not dicts). Each has a `type` Literal field:
 
 ## Key Methods
 
-Full DSL API reference: `.claude/rules/recordflow-dsl.md` (auto-loaded when editing recordflow/ or *_flow.py files).
+Full DSL API reference: `.claude/rules/recordflow-dsl.md` (read when editing recordflow/ or *_flow.py files).
 
 Core: `record()`, `file()`, `series()`/`study()`/`patient()` — factory functions.
 Triggers: `.on_status()`, `.on_finished()`, `.on_data_update()`, `.on_created()`.
