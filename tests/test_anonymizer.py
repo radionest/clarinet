@@ -155,7 +155,7 @@ def _leaf_values(ds: Dataset) -> list[str]:
 
 
 def _reference_item(sop_uid: str) -> Dataset:
-    """Reference item with the class UID, code item and frame number the profile blanks."""
+    """Reference item with class UID, code item and frame number default profile rules used to blank."""
     item = Dataset()
     item.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
     item.ReferencedSOPInstanceUID = sop_uid

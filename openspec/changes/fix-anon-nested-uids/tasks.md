@@ -220,6 +220,6 @@ set `PatientID` and `PatientName`.
   exits 0; tick the boxes in this tasks.md
 - [x] 4.9 Commit `docs(anon): document nested reference UID remapping and D38`,
   then the openspec task-status commit
-- [ ] 4.10 Push + PR with why-bullets and `Closes #631` ONLY — never close #735
+- [x] 4.10 Push + PR with why-bullets and `Closes #631` ONLY — never close #735
   or #737; run the pre-PR review (`/pr-diff-review` in zcode, or
   `Agent(pr-diff-reviewer)`) BEFORE the first `gh pr create`

@@ -210,8 +210,9 @@ the age at the time of the study must be derivable from the file.
   fails at startup, as does a keyword that does not resolve.
 - **Top level only.** A listed tag nested inside a sequence the profile
   processes is still handled by the profile, a listed top-level sequence is
-  kept verbatim as a whole, and a nested occurrence of the same tag inside a
-  sequence the nested-reference post-pass handles is still remapped.
+  kept verbatim as a whole, and a listed `U` UID nested inside a sequence the
+  nested-reference post-pass handles is still remapped; non-`U` values (such
+  as dates) are not rewritten by that post-pass.
 - **References follow their targets.** A reference `U` UID nested anywhere
   the profile does not reach (`ReferencedSeriesSequence`, per-frame
   functional groups, ...) is remapped with the same salted hash as the

@@ -80,7 +80,7 @@ left hollow.
 
 A UID already remapped by the profile pass SHALL remain
 `generate_anon_uid(original)`: the post-pass MUST NOT touch top-level `U` leaves
-or `U` leaves inside sequences the library processes recursively.
+or `U` leaves inside sequences the library processes at the top level.
 
 #### Scenario: Library-replaced sequence
 
@@ -158,10 +158,10 @@ capability (#735 stays open).
 
 #### Scenario: Deterministic random tree
 
-- **WHEN** a pseudo-randomly generated dataset (fixed seed, stdlib only) nests
-  the handled sequence types ten to thirty nodes deep with tracked `U` leaves
-  and structural `1.2.840.10008.*` UIDs, is anonymized, and every tracked leaf
-  is compared against its expected hash
+- **WHEN** a pseudo-randomly generated dataset (fixed seed, stdlib only) builds
+  ten to thirty sequence-item nodes of the handled sequence types with tracked
+  `U` leaves and structural `1.2.840.10008.*` UIDs, is anonymized, and every
+  tracked leaf is compared against its expected hash
 - **THEN** no tracked source instance UID survives anywhere outside a deleted
   root `X` sequence
 - **AND** every surviving planted `U` leaf equals
