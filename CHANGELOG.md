@@ -763,11 +763,12 @@
   quarto's output — for a multi-chapter book, the progress lines of its
   opening chapters — while quarto prints the failing traceback last, so the
   cause was lost. The message now carries the last 4000 characters with
-  terminal colour codes removed; when text was dropped, it says how much and
-  where the complete log is, because quarto now also writes its full output
-  to `quarto.<format>.log` in the render directory (removed with it by
-  `clarinet quarto cleanup`). A render that times out reports the last lines
-  quarto had written instead of nothing.
+  terminal colour codes removed, so it can be about twice as long as before
+  and it names the complete log's path on the server: quarto now also writes
+  its full output to `quarto.<format>.log` in the render directory (removed
+  with it by `clarinet quarto cleanup`). A render that times out reports the
+  last lines quarto had written instead of nothing, and a render that left
+  its output pipes empty falls back to that log.
 
 ### Security
 

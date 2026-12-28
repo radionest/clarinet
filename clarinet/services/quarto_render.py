@@ -292,31 +292,28 @@ def _clean_output(text: str) -> str:
     return _ANSI_RE.sub("", text).replace("\r", "")
 
 
-def _failure_tail(text: str, log_path: Path, limit: int = _ERROR_TAIL_CHARS) -> str:
-    """Last ``limit`` characters of quarto output, starting on a line boundary.
+def _failure_tail(text: str, log_path: Path) -> str:
+    """Last ``_ERROR_TAIL_CHARS`` characters of cleaned quarto output, on a line boundary.
 
-    When text is longer than ``limit``, the kept part is preceded by a marker
-    naming how much was dropped and where the complete log lives.
+    ``text`` is output already passed through :func:`_clean_output`. When it is longer,
+    the kept part is preceded by a marker naming how much was dropped and where the
+    complete log lives.
     """
-    cleaned = _clean_output(text).strip()
-    if len(cleaned) <= limit:
+    cleaned = text.strip()
+    if len(cleaned) <= _ERROR_TAIL_CHARS:
         return cleaned
-    window = cleaned[-limit:]
+    window = cleaned[-_ERROR_TAIL_CHARS:]
     rest = window.partition("\n")[2]
     # Drop a partial first line, unless that would leave less than half the window.
-    tail = rest if len(rest) >= limit // 2 else window
+    tail = rest if len(rest) >= _ERROR_TAIL_CHARS // 2 else window
     omitted = len(cleaned) - len(tail)
     return f"[... {omitted} characters omitted; full log: {log_path} ...]\n{tail}"
 
 
-def _read_log_tail(path: Path) -> str:
-    """Last part of quarto's own log file; ``""`` when it is absent or unreadable."""
+def _read_log(path: Path) -> str:
+    """Contents of quarto's own log file; ``""`` when it is absent or unreadable."""
     try:
-        with path.open("rb") as log_file:
-            size = log_file.seek(0, os.SEEK_END)
-            # Four bytes cover every UTF-8 character; one cut at the start is dropped.
-            log_file.seek(max(0, size - 4 * _ERROR_TAIL_CHARS))
-            return log_file.read().decode(errors="replace").lstrip("\ufffd")
+        return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 
@@ -363,15 +360,20 @@ async def _invoke_quarto(
         await proc.wait()
         # The cancelled communicate() took its pipes with it; the log file keeps
         # what quarto had printed so far.
-        tail = _failure_tail(await asyncio.to_thread(_read_log_tail, log_path), log_path)
+        log_text = _clean_output(await asyncio.to_thread(_read_log, log_path))
         message = f"quarto render timed out after {timeout_seconds:.0f}s for format {fmt.value}"
-        raise QuartoRenderError(f"{message}; last output:\n{tail}" if tail else message) from exc
+        tail = _failure_tail(log_text, log_path)
+        if tail:
+            message += f"; last output:\n{tail}"
+        raise QuartoRenderError(message) from exc
 
     if proc.returncode != 0:
-        detail = (
-            _clean_output(stderr.decode(errors="replace")).strip()
-            or _clean_output(stdout.decode(errors="replace")).strip()
-        )
+        captured = stderr.decode(errors="replace") or stdout.decode(errors="replace")
+        if not captured.strip():
+            # A render killed by a signal leaves both pipes empty; quarto's log
+            # still holds the lines it printed before.
+            captured = await asyncio.to_thread(_read_log, log_path)
+        detail = _clean_output(captured).strip()
         message = (
             f"quarto render failed (exit {proc.returncode}) for {fmt.value}: "
             f"{_failure_tail(detail, log_path)}"
