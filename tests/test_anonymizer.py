@@ -1202,6 +1202,26 @@ class TestNestedUidBoundaries:
             "1.2.3.950.1"
         )
 
+    def test_retained_reference_sequence_kept_verbatim(self) -> None:
+        """A retained X/Z/U* sequence is verbatim at the top level only (D30)."""
+        anon = DicomAnonymizer(
+            "test-salt", "CLARINET_1", "AnonName", retain_tags=["ReferencedImageSequence"]
+        )
+        ds = _patient_dataset()
+        ds.ReferencedImageSequence = [_reference_item("1.2.3.960.1")]
+        frame = Dataset()
+        frame.ReferencedImageSequence = [_reference_item("1.2.3.960.1")]
+        ds.PerFrameFunctionalGroupsSequence = [frame]
+
+        anon.anonymize_dataset(ds)
+
+        kept = ds.ReferencedImageSequence[0]
+        assert kept.ReferencedSOPInstanceUID == "1.2.3.960.1"
+        assert kept.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+        assert kept.PurposeOfReferenceCodeSequence[0].CodeMeaning == "Image"
+        nested = ds.PerFrameFunctionalGroupsSequence[0].ReferencedImageSequence[0]
+        assert nested.ReferencedSOPInstanceUID == anon.generate_anon_uid("1.2.3.960.1")
+
     def test_nested_empty_and_standard_uids_unchanged(self, anonymizer: DicomAnonymizer) -> None:
         """A nested empty U leaf stays empty and a standard nested UID keeps its meaning."""
         item = Dataset()
