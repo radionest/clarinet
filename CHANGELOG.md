@@ -758,6 +758,16 @@
   `SOPInstanceUID` may be rejected as a duplicate. Nested dates inside such
   sequences are not addressed (#735) — this fixes the nested-UID leak
   (#631).
+- **A failed Quarto render now says why.** The error stored in the render's
+  `status.json` and logged by the worker kept the first 2000 characters of
+  quarto's output — for a multi-chapter book, the progress lines of its
+  opening chapters — while quarto prints the failing traceback last, so the
+  cause was lost. The message now carries the last 4000 characters with
+  terminal colour codes removed; when text was dropped, it says how much and
+  where the complete log is, because quarto now also writes its full output
+  to `quarto.<format>.log` in the render directory (removed with it by
+  `clarinet quarto cleanup`). A render that times out reports the last lines
+  quarto had written instead of nothing.
 
 ### Security
 

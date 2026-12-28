@@ -40,6 +40,14 @@ _STATUS_FILE = "status.json"
 # production class of errors `_kernel_diagnostics` can explain.
 _KERNEL_ERROR_MARKERS = re.compile(r"ModuleNotFoundError|Jupyter is not available")
 
+# Quarto reports a failure as the last block of its output, after the progress
+# lines of every file it rendered first, so a long book's cause sits at the very
+# end. Failure messages keep this many characters counted back from there.
+_ERROR_TAIL_CHARS = 4000
+
+# Terminal colour codes quarto emits even when stdout and stderr are pipes.
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
 
 def _is_executable(path: Path) -> bool:
     """True when ``path`` is a regular file with the execute bit set."""
@@ -279,6 +287,40 @@ async def _materialize_data(
         await asyncio.to_thread((data_dir / f"{report_name}.csv").write_bytes, csv_bytes)
 
 
+def _clean_output(text: str) -> str:
+    """Drop ANSI escape sequences and carriage returns from captured quarto output."""
+    return _ANSI_RE.sub("", text).replace("\r", "")
+
+
+def _failure_tail(text: str, log_path: Path, limit: int = _ERROR_TAIL_CHARS) -> str:
+    """Last ``limit`` characters of quarto output, starting on a line boundary.
+
+    When text is longer than ``limit``, the kept part is preceded by a marker
+    naming how much was dropped and where the complete log lives.
+    """
+    cleaned = _clean_output(text).strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    window = cleaned[-limit:]
+    rest = window.partition("\n")[2]
+    # Drop a partial first line, unless that would leave less than half the window.
+    tail = rest if len(rest) >= limit // 2 else window
+    omitted = len(cleaned) - len(tail)
+    return f"[... {omitted} characters omitted; full log: {log_path} ...]\n{tail}"
+
+
+def _read_log_tail(path: Path) -> str:
+    """Last part of quarto's own log file; ``""`` when it is absent or unreadable."""
+    try:
+        with path.open("rb") as log_file:
+            size = log_file.seek(0, os.SEEK_END)
+            # Four bytes cover every UTF-8 character; one cut at the start is dropped.
+            log_file.seek(max(0, size - 4 * _ERROR_TAIL_CHARS))
+            return log_file.read().decode(errors="replace").lstrip("\ufffd")
+    except OSError:
+        return ""
+
+
 async def _invoke_quarto(
     extra_args: list[str],
     fmt: QuartoReportFormat,
@@ -291,16 +333,24 @@ async def _invoke_quarto(
 
     Shared by the single-file (:func:`_run_quarto`) and book (:func:`_run_quarto_book`)
     paths. The environment is built from scratch (``build_render_env``) so secrets never
-    reach executed chunks; output collection is left to the caller.
+    reach executed chunks; output collection is left to the caller. Quarto also keeps its
+    complete output in ``render_dir/quarto.<format>.log``; failure messages carry its tail.
     """
     tmp_dir = render_dir / "tmp"
     await asyncio.to_thread(tmp_dir.mkdir, parents=True, exist_ok=True)
     env = build_render_env(render_dir, tmp_dir, import_root=work_dir)
 
+    # quarto writes this log itself as it goes, so it outlives a killed or
+    # timed-out render and keeps everything the failure message omits.
+    log_path = render_dir / f"quarto.{fmt.value}.log"
     proc = await asyncio.create_subprocess_exec(
         str(quarto_executable),
         "render",
         *extra_args,
+        "--log",
+        str(log_path),
+        "--log-level",
+        "info",
         cwd=str(work_dir),
         env=env,
         stdout=asyncio.subprocess.PIPE,
@@ -311,13 +361,21 @@ async def _invoke_quarto(
     except TimeoutError as exc:
         proc.kill()
         await proc.wait()
-        raise QuartoRenderError(
-            f"quarto render timed out after {timeout_seconds:.0f}s for format {fmt.value}"
-        ) from exc
+        # The cancelled communicate() took its pipes with it; the log file keeps
+        # what quarto had printed so far.
+        tail = _failure_tail(await asyncio.to_thread(_read_log_tail, log_path), log_path)
+        message = f"quarto render timed out after {timeout_seconds:.0f}s for format {fmt.value}"
+        raise QuartoRenderError(f"{message}; last output:\n{tail}" if tail else message) from exc
 
     if proc.returncode != 0:
-        detail = stderr.decode(errors="replace").strip() or stdout.decode(errors="replace").strip()
-        message = f"quarto render failed (exit {proc.returncode}) for {fmt.value}: {detail[:2000]}"
+        detail = (
+            _clean_output(stderr.decode(errors="replace")).strip()
+            or _clean_output(stdout.decode(errors="replace")).strip()
+        )
+        message = (
+            f"quarto render failed (exit {proc.returncode}) for {fmt.value}: "
+            f"{_failure_tail(detail, log_path)}"
+        )
         if _KERNEL_ERROR_MARKERS.search(detail):
             message += await _kernel_diagnostics(env)
         raise QuartoRenderError(message)
