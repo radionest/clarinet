@@ -22,9 +22,7 @@ _VAR_USE = re.compile(r"var\(\s*(--[A-Za-z0-9-]+)")
 _TOKEN_DEF = re.compile(r"^\s*(--[A-Za-z0-9-]+)\s*:", re.MULTILINE)
 # Hex and colour functions anywhere; `white` / `black` only as a declaration value
 # (`white-space: nowrap` must not trip the guard).
-_RAW_COLOUR = re.compile(
-    r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|:[^;{}]*\b(?:white|black)\b"
-)
+_RAW_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|:[^;{}]*\b(?:white|black)\b")
 _COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 
