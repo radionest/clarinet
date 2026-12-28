@@ -115,6 +115,21 @@ def _write_fake_quarto(path: Path, stderr: bytes = b"", body: str = "exit 1\n") 
     return path
 
 
+def _log_then(action: str, after: str) -> str:
+    """Shell lines for a fake quarto: ``action`` runs with the ``--log`` path as ``$1``."""
+    return "\n".join(
+        [
+            "while [ $# -gt 0 ]; do",
+            '  if [ "$1" = "--log" ]; then shift',
+            f"  {action}",
+            "  fi",
+            "  shift",
+            "done",
+            after,
+        ]
+    )
+
+
 @_skip_windows
 @pytest.mark.asyncio
 async def test_run_quarto_enriches_kernel_errors(
@@ -288,13 +303,7 @@ async def test_run_quarto_timeout_reports_last_log_lines(tmp_path: Path) -> None
     """A timed-out render keeps what quarto had written to its log."""
     fake_quarto = _write_fake_quarto(
         tmp_path / "quarto",
-        body=(
-            "while [ $# -gt 0 ]; do\n"
-            '  if [ "$1" = "--log" ]; then shift; echo "cell 3/5: still running" > "$1"; fi\n'
-            "  shift\n"
-            "done\n"
-            "exec sleep 30\n"
-        ),
+        body=_log_then('echo "cell 3/5: still running" > "$1"', "exec sleep 30\n"),
     )
     render_dir = tmp_path / "out"
     render_dir.mkdir()
@@ -312,6 +321,13 @@ async def test_run_quarto_timeout_reports_last_log_lines(tmp_path: Path) -> None
 def test_read_log_absent_file_is_empty(tmp_path: Path) -> None:
     """No log on disk reads as no output rather than as an error."""
     assert quarto_render._read_log(tmp_path / "no.log") == ""
+
+
+def test_read_log_unreadable_path_is_empty(tmp_path: Path) -> None:
+    """A path that cannot be read as a file reads as no output rather than as an error."""
+    (tmp_path / "dir.log").mkdir()
+
+    assert quarto_render._read_log(tmp_path / "dir.log") == ""
 
 
 @_skip_windows
@@ -337,16 +353,10 @@ async def test_run_quarto_timeout_counts_all_omitted_output(tmp_path: Path) -> N
     lines = [f"step {i:04d}: still running" for i in range(900)]
     fake_log = tmp_path / "fake-log.txt"
     fake_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    body = "\n".join(
-        [
-            "while [ $# -gt 0 ]; do",
-            f'  if [ "$1" = "--log" ]; then shift; cp "{fake_log}" "$1"; fi',
-            "  shift",
-            "done",
-            "exec sleep 30",
-        ]
+    fake_quarto = _write_fake_quarto(
+        tmp_path / "quarto",
+        body=_log_then(f'cp "{fake_log}" "$1"', "exec sleep 30\n"),
     )
-    fake_quarto = _write_fake_quarto(tmp_path / "quarto", body=body + "\n")
     render_dir = tmp_path / "out"
     render_dir.mkdir()
     log_path = render_dir / "quarto.docx.log"
@@ -366,16 +376,10 @@ async def test_run_quarto_timeout_counts_all_omitted_output(tmp_path: Path) -> N
 @pytest.mark.asyncio
 async def test_run_quarto_error_falls_back_to_log_when_pipes_are_empty(tmp_path: Path) -> None:
     """A render that printed nothing to its pipes still reports its last log lines."""
-    body = "\n".join(
-        [
-            "while [ $# -gt 0 ]; do",
-            '  if [ "$1" = "--log" ]; then shift; echo "cell 7/9: fitting" > "$1"; fi',
-            "  shift",
-            "done",
-            "exit 1",
-        ]
+    fake_quarto = _write_fake_quarto(
+        tmp_path / "quarto",
+        body=_log_then('echo "cell 7/9: fitting" > "$1"', "exit 1\n"),
     )
-    fake_quarto = _write_fake_quarto(tmp_path / "quarto", body=body + "\n")
     render_dir = tmp_path / "out"
     render_dir.mkdir()
 
@@ -385,6 +389,26 @@ async def test_run_quarto_error_falls_back_to_log_when_pipes_are_empty(tmp_path:
         )
 
     assert str(exc_info.value) == "quarto render failed (exit 1) for docx: cell 7/9: fitting"
+
+
+@_skip_windows
+@pytest.mark.asyncio
+async def test_run_quarto_colour_only_stderr_falls_back_to_log(tmp_path: Path) -> None:
+    """stderr that holds nothing but colour codes counts as empty once cleaned."""
+    fake_quarto = _write_fake_quarto(
+        tmp_path / "quarto",
+        b"\x1b[31m\x1b[39m\n",
+        body=_log_then('echo "cell 2/4: fitting" > "$1"', "exit 1\n"),
+    )
+    render_dir = tmp_path / "out"
+    render_dir.mkdir()
+
+    with pytest.raises(QuartoRenderError) as exc_info:
+        await quarto_render._run_quarto(
+            _write_min_qmd(render_dir), QuartoReportFormat.DOCX, render_dir, fake_quarto, 30.0
+        )
+
+    assert str(exc_info.value) == "quarto render failed (exit 1) for docx: cell 2/4: fitting"
 
 
 def test_failure_tail_starts_on_a_line_boundary(tmp_path: Path) -> None:

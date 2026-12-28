@@ -368,12 +368,14 @@ async def _invoke_quarto(
         raise QuartoRenderError(message) from exc
 
     if proc.returncode != 0:
-        captured = stderr.decode(errors="replace") or stdout.decode(errors="replace")
-        if not captured.strip():
-            # A render killed by a signal leaves both pipes empty; quarto's log
-            # still holds the lines it printed before.
-            captured = await asyncio.to_thread(_read_log, log_path)
-        detail = _clean_output(captured).strip()
+        detail = (
+            _clean_output(stderr.decode(errors="replace")).strip()
+            or _clean_output(stdout.decode(errors="replace")).strip()
+        )
+        if not detail:
+            # A render killed by a signal leaves both pipes empty, and colour
+            # codes alone clean to nothing; quarto's log still holds its lines.
+            detail = _clean_output(await asyncio.to_thread(_read_log, log_path)).strip()
         message = (
             f"quarto render failed (exit {proc.returncode}) for {fmt.value}: "
             f"{_failure_tail(detail, log_path)}"
