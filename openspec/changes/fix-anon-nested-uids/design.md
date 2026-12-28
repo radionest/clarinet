@@ -102,8 +102,9 @@ Algorithm:
 
 2. Keep `remove_private_tags()`, the `extra_rules` and the `try/finally`
    `sda.get_UID` swap; call the library with `delete_private_tags=False,
-   base_rules_gen=<closure>` (`extra_rules` still win because the library updates
-   the base output with them).
+   base_rules_gen=self._base_rules` (the closure above, implemented as a bound
+   method reading `self._xzu_sq_keys`; `extra_rules` still win because the
+   library updates the base output with them).
 
 3. Immediately after that `try/finally` (so `sda.get_UID` is restored) and BEFORE
    `if self.date_replacement is not None: _replace_date_sentinels(...)`, run ONE

@@ -269,10 +269,11 @@ class DicomAnonymizer:
             except ValueError as exc:
                 raise ValueError(f"date_replacement {exc}") from None
         self.date_replacement = date_replacement
-        # Key tables for the nested-UID post-pass (_remap_unhandled_uids), derived
-        # from the library's rule tables so a library upgrade is picked up without
-        # a code change (D38). No version argument: top-level behaviour must not
-        # change.
+        # Key tables derived from the library's rule tables so a library upgrade is
+        # picked up without a code change (D38): _u_tag_keys drives the nested-UID
+        # post-pass (_remap_unhandled_uids) and _xzu_sq_keys also neutralizes the
+        # X/Z/U* reference sequences in _base_rules. No version argument: the
+        # rule-table version must stay the library default.
         base = simpledicomanonymizer.initialize_actions()
         self._u_tag_keys: frozenset[tuple[int, int]] = frozenset(
             t for t, fn in base.items() if len(t) == 2 and fn is simpledicomanonymizer.replace_UID
@@ -285,6 +286,19 @@ class DicomAnonymizer:
         self._library_root_sq_keys: frozenset[tuple[int, int]] = (
             frozenset(t for t in base if len(t) == 2) - self._xzu_sq_keys
         )
+
+    def _base_rules(self) -> dict[tuple[int, ...], object]:
+        """Base rules with the X/Z/U* reference sequences neutralized to ``keep``.
+
+        ``keep`` is the library's no-op even on SQ, so the post-pass remaps the
+        ``U`` UIDs these sequences contain instead of the profile blanking their
+        Type 1 leaves to ``""``. ``extra_anonymization_rules`` still win because
+        the library updates this dict with them.
+        """
+        actions: dict[tuple[int, ...], object] = simpledicomanonymizer.initialize_actions()
+        for key in self._xzu_sq_keys:
+            actions[key] = simpledicomanonymizer.keep
+        return actions
 
     def generate_anon_uid(self, original_uid: str) -> str:
         """Generate a deterministic DICOM UID from original UID.
@@ -309,10 +323,11 @@ class DicomAnonymizer:
         private tags), sets the anonymized patient ID/name, and replaces every
         UID dicomanonymizer touches with ``generate_anon_uid`` (see ``_replace_uid``).
         Tags in ``retain_tags`` are kept verbatim; when ``date_replacement`` is
-        set, the profile's date sentinels are overwritten afterwards. A final
-        recursive pass remaps the ``U`` UIDs nested in sequences the profile
-        never reaches, so they stay consistent with the anonymized targets;
-        verbatim retention still applies to top-level sequences only.
+        set, the profile's date sentinels are overwritten afterwards. The
+        ``X/Z/U*`` reference sequences are kept with their ``U`` UIDs remapped.
+        A final recursive pass remaps the ``U`` UIDs nested in sequences the
+        profile never reaches, so they stay consistent with the anonymized
+        targets; verbatim retention still applies to top-level sequences only.
 
         Args:
             dataset: pydicom Dataset to anonymize (modified in-place)
@@ -354,12 +369,16 @@ class DicomAnonymizer:
                 dataset,
                 extra_anonymization_rules=extra_rules,
                 delete_private_tags=False,
+                # keep (no-op) on X/Z/U* reference sequences: the post-pass remaps
+                # their U-UIDs instead of the profile blanking the items away.
+                base_rules_gen=self._base_rules,
             )
         finally:
             simpledicomanonymizer.get_UID = original_get_uid
 
         # The library never descends into sequences absent from its rule tables,
-        # so U-UIDs nested inside them survive verbatim; remap them once, after
+        # and keeps the X/Z/U* reference sequences untouched (_base_rules), so
+        # U-UIDs nested inside them survive verbatim; remap them once, after
         # the get_UID swap is undone. Root leaves are skipped inside the pass,
         # so the ones the library already hashed are not hashed twice (#631).
         _remap_unhandled_uids(
