@@ -886,6 +886,10 @@
   runs that share a start time.
 - **The users list is no longer truncated at 100.** The admin users request
   asks for the API's 1000-row cap.
+- **Keyset paging on `changed_at` ties works on SQLite.** Stored timestamps
+  without fractional seconds (`CURRENT_TIMESTAMP` defaults) no longer compare
+  as a string prefix of a microsecond cursor literal, so a page after a second
+  with many records cannot repeat the same page forever.
 - **Fresh installs no longer crash at startup on SQLAlchemy 2.1.** Clarinet
   now depends on `sqlalchemy[asyncio]`. SQLAlchemy 2.1 ships greenlet only
   under that extra and sqlmodel asks for plain SQLAlchemy, so every install
