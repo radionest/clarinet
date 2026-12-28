@@ -568,6 +568,12 @@
 
 ### Fixed
 
+- **The fail-reason box gets the shared textarea sizing.** The "Mark as
+  Failed" reason field carried the generic `form-input` class, so it missed
+  the `min-height: 100px` and vertical-only resize that `.form-textarea`
+  adds; the status-override dropdown on the record page was likewise the
+  only raw `<select>` without `form-select`. Both now carry their
+  element-specific class — the dropdown renders exactly as before (#839).
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`
