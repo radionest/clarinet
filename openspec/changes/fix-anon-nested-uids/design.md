@@ -73,7 +73,8 @@ and `base_rules_gen` neutralizes the two `X/Z/U*` reference sequences to `keep`.
 
 Algorithm:
 
-1. Compute once in `__init__` (cheap, immutable `frozenset` instance attributes):
+1. Compute once in `__init__` (cheap, immutable `frozenset` instance attributes —
+   `self._u_tag_keys`, `self._xzu_sq_keys`, `self._library_root_sq_keys`):
 
    ```python
    base = sda.initialize_actions()  # NO version argument — top-level behaviour must not change
@@ -91,10 +92,10 @@ Algorithm:
            actions[k] = sda.keep
        return actions
 
-   library_root_sq_keys = frozenset(
-       t for t in base_rules_gen() if len(t) == 2
-   ) - xzu_sq_keys
+   library_root_sq_keys = frozenset(t for t in base if len(t) == 2) - xzu_sq_keys
    ```
+   (derived from `base` directly — the same key set `base_rules_gen()` yields; the
+   closure only lands with the `base_rules_gen` argument in T2)
 
    `library_root_sq_keys` is only ever compared against `elem.VR == "SQ"` at the
    root, so leaf keys in this set never matter.
@@ -128,9 +129,9 @@ Algorithm:
                if value is None or value == "":
                    continue
                if isinstance(value, (MultiValue, list)):
-                   ds[elem.tag] = [anonymizer._replace_uid(str(v)) if v else v for v in value]
+                   ds[elem.tag].value = [anonymizer._replace_uid(str(v)) if v else v for v in value]
                elif isinstance(value, str):
-                   ds[elem.tag] = anonymizer._replace_uid(value)
+                   ds[elem.tag].value = anonymizer._replace_uid(value)
    ```
 
 Invariants (each is covered by tests):
@@ -145,8 +146,11 @@ Invariants (each is covered by tests):
   verbatim only). `retain_tags=["InstanceCreatorUID"]` must never exempt a nested
   `InstanceCreatorUID` inside an unhandled sequence.
 - Call `anonymizer._replace_uid` directly (handles `""` and `1.2.840.10008.*`);
-  handle `MultiValue`/`list` element-wise; assign through `ds[elem.tag] = ...` so
-  pydicom keeps VR `UI` and safely replaces any `RawDataElement`. Guard SQ descent
+  handle `MultiValue`/`list` element-wise; write through `ds[elem.tag].value = ...`
+  — the style `_replace_date_sentinels` uses. `ds[tag] = <plain value>` is refused by
+  pydicom 3 (`TypeError: Dataset items must be 'DataElement' instances`, seen on the
+  first GREEN run); `ds[tag]` converts any `RawDataElement` to a `DataElement` that
+  keeps VR `UI`. Guard SQ descent
   with `isinstance(elem.value, DicomSequence)` so undecoded raw SQ bytes are never
   force-converted (same style as `_replace_date_sentinels`).
 - Every element in a visited subtree is visited at most once (no separate pre/post

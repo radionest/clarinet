@@ -178,6 +178,57 @@ def _replace_date_sentinels(ds: Dataset, replacement: str) -> None:
             ds[elem.tag].value = f"{replacement}000000.000000+0000"
 
 
+def _remap_unhandled_uids(
+    ds: Dataset,
+    anonymizer: "DicomAnonymizer",
+    *,
+    is_root: bool,
+    library_root_sq_keys: frozenset[tuple[int, int]],
+    u_tag_keys: frozenset[tuple[int, int]],
+) -> None:
+    """Remap U-UIDs in sequences the profile pass never processes (#631, D38).
+
+    The library applies its rule tables to top-level tags only, so ``U`` UIDs
+    nested in sequences absent from those tables (ReferencedSeriesSequence,
+    per-frame functional groups, ...) survive verbatim and link back to the raw
+    PACS instances. The pass visits each element of the tree at most once. Root
+    ``U`` leaves are skipped because the library already hashed them (a second
+    hash would give ``H(H(uid))``), and library-handled sequences are skipped at
+    the root only — nested ``SourceImageSequence`` inside per-frame groups must
+    still be reached or they leak. ``retain_tags`` exempts top-level sequences
+    only (D30: verbatim retention is top-level only).
+    """
+    for elem in list(ds.elements()):
+        key = (int(elem.tag.group), int(elem.tag.element))
+        # D30 verbatim retention is TOP-LEVEL ONLY: at root, keep any top-level SQ
+        # listed in retain_tags verbatim (skip descent); nested leaves are NEVER
+        # exempted by retain_tags.
+        if is_root and key in anonymizer.retain_tags and elem.VR == "SQ":
+            continue
+        if elem.VR == "SQ":
+            if isinstance(elem.value, DicomSequence):
+                if is_root and key in library_root_sq_keys:
+                    continue
+                for item in elem.value:
+                    _remap_unhandled_uids(
+                        item,
+                        anonymizer,
+                        is_root=False,
+                        library_root_sq_keys=library_root_sq_keys,
+                        u_tag_keys=u_tag_keys,
+                    )
+        elif not is_root and key in u_tag_keys:
+            value = elem.value
+            if value is None or value == "":
+                continue
+            # Write through .value: ds[tag] = <raw value> is refused by pydicom 3,
+            # and the converted element keeps its VR UI.
+            if isinstance(value, (MultiValue, list)):
+                ds[elem.tag].value = [anonymizer._replace_uid(str(v)) if v else v for v in value]
+            elif isinstance(value, str):
+                ds[elem.tag].value = anonymizer._replace_uid(value)
+
+
 class DicomAnonymizer:
     """Stateless DICOM anonymizer with deterministic UID generation.
 
@@ -218,6 +269,22 @@ class DicomAnonymizer:
             except ValueError as exc:
                 raise ValueError(f"date_replacement {exc}") from None
         self.date_replacement = date_replacement
+        # Key tables for the nested-UID post-pass (_remap_unhandled_uids), derived
+        # from the library's rule tables so a library upgrade is picked up without
+        # a code change (D38). No version argument: top-level behaviour must not
+        # change.
+        base = simpledicomanonymizer.initialize_actions()
+        self._u_tag_keys: frozenset[tuple[int, int]] = frozenset(
+            t for t, fn in base.items() if len(t) == 2 and fn is simpledicomanonymizer.replace_UID
+        )
+        self._xzu_sq_keys: frozenset[tuple[int, int]] = frozenset(
+            t
+            for t, fn in base.items()
+            if len(t) == 2 and fn is simpledicomanonymizer.delete_or_empty_or_replace_UID
+        )
+        self._library_root_sq_keys: frozenset[tuple[int, int]] = (
+            frozenset(t for t in base if len(t) == 2) - self._xzu_sq_keys
+        )
 
     def generate_anon_uid(self, original_uid: str) -> str:
         """Generate a deterministic DICOM UID from original UID.
@@ -242,7 +309,10 @@ class DicomAnonymizer:
         private tags), sets the anonymized patient ID/name, and replaces every
         UID dicomanonymizer touches with ``generate_anon_uid`` (see ``_replace_uid``).
         Tags in ``retain_tags`` are kept verbatim; when ``date_replacement`` is
-        set, the profile's date sentinels are overwritten afterwards.
+        set, the profile's date sentinels are overwritten afterwards. A final
+        recursive pass remaps the ``U`` UIDs nested in sequences the profile
+        never reaches, so they stay consistent with the anonymized targets;
+        verbatim retention still applies to top-level sequences only.
 
         Args:
             dataset: pydicom Dataset to anonymize (modified in-place)
@@ -287,6 +357,18 @@ class DicomAnonymizer:
             )
         finally:
             simpledicomanonymizer.get_UID = original_get_uid
+
+        # The library never descends into sequences absent from its rule tables,
+        # so U-UIDs nested inside them survive verbatim; remap them once, after
+        # the get_UID swap is undone. Root leaves are skipped inside the pass,
+        # so the ones the library already hashed are not hashed twice (#631).
+        _remap_unhandled_uids(
+            dataset,
+            self,
+            is_root=True,
+            library_root_sq_keys=self._library_root_sq_keys,
+            u_tag_keys=self._u_tag_keys,
+        )
 
         if self.date_replacement is not None:
             _replace_date_sentinels(dataset, self.date_replacement)
