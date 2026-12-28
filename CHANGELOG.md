@@ -595,6 +595,16 @@
   Both shapes now take the guard's usual `409` with `code: GRID_MISMATCH`,
   naming the pair; `validate-files` reports them as a `grid_mismatch` error.
   `UnsafePathError` still propagates unchanged.
+- **The Slicer toolbar and the workflow graph follow the theme tokens.** Both
+  surfaces hard-coded `white`, the graph nodes and edges kept the pre-redesign
+  indigo / cyan / amber / violet / green palette, and the edge labels referenced a
+  `--text-muted` token that was never defined, so the grey fallback always
+  applied (4.3:1 on the canvas — under the 4.5:1 AA minimum for 11 px text).
+  They now use `--surface`, the semantic washes and `--text-secondary`
+  (6.1:1), so a themed install recolours them with the rest of the UI. The
+  stylesheet also declares `color-scheme: light` on `:root`, so native
+  controls, scrollbars and the canvas no longer follow a dark OS theme inside
+  the light-only interface (#769).
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`
