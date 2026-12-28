@@ -191,6 +191,8 @@ class LayeredSegmentation:
         """Read grid + segment metadata (no voxels).
 
         Raises:
+            ImageReadError: the header is not 4-D — a 3-D volume is read via
+                :meth:`~clarinet.services.image.image.Image.read_nrrd`.
             ImageReadError: the header cannot be read, or its ``space directions`` /
                 ``space origin`` come without a supported ``space`` field — the same
                 strict rule as :meth:`Image.read_nrrd`; a legacy space-less file is
@@ -207,9 +209,7 @@ class LayeredSegmentation:
         self._segments = _parse_segments(header)
         return self
 
-    def _apply_grid_from_header(
-        self, header: dict[str, Any], source: Path | str | None = None
-    ) -> None:
+    def _apply_grid_from_header(self, header: dict[str, Any], source: Path | str) -> None:
         """Populate spacing/origin/direction/shape from a 4-D NRRD header.
 
         Entry 0 of ``space directions``/``spacings`` is the ``none`` list axis, so the
@@ -219,10 +219,17 @@ class LayeredSegmentation:
         same helper, which is what keeps the two readers from drifting apart.
 
         Raises:
+            ImageReadError: the header's ``sizes`` is not length 4 — checked before the
+                resolver, so the arity error wins over the ``space`` rule.
             ImageReadError: the header carries geometry to place — ``space directions``,
                 or a ``space origin`` — without a supported ``space`` field.
         """
         sizes = [int(s) for s in header["sizes"]]
+        if len(sizes) == 3:
+            raise ImageReadError(
+                f"{source}: read_header expects a 4-D (layer, X, Y, Z) header, got a "
+                f"{len(sizes)}-D header (sizes={sizes}). A 3-D volume is read via Image.read_nrrd."
+            )
         grid = nrrd_grid_from_header(header, source, spatial=slice(1, 4))
         self._shape = (sizes[1], sizes[2], sizes[3])
         if grid.spacing is not None:

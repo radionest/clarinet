@@ -1,12 +1,13 @@
 """Tests for clarinet.services.image.LayeredSegmentation — 4-D overlapping NRRD I/O."""
 
 from pathlib import Path
+from typing import Any
 
 import nrrd
 import numpy as np
 import pytest
 
-from clarinet.exceptions.domain import ImageError
+from clarinet.exceptions.domain import ImageError, ImageReadError
 from clarinet.services.image import LayeredSegmentation
 
 
@@ -48,6 +49,16 @@ def _packed_layer_nrrd(path: Path) -> tuple[np.ndarray, np.ndarray]:
     }
     nrrd.write(str(path), data, header)
     return np.where(layer == 1, layer, 0), np.where(layer == 2, layer, 0)
+
+
+_LPS = "left-posterior-superior"
+_DIRS = np.diag([0.5, 0.6, 0.7])
+
+
+def _write_raw_nrrd(path: Path, shape: tuple[int, ...], header: dict[str, Any]) -> Path:
+    """Write a zero uint8 NRRD of *shape* with exactly *header* — no implied geometry."""
+    nrrd.write(str(path), np.zeros(shape, dtype=np.uint8), header)
+    return path
 
 
 class TestLayeredSegmentationWrite:
@@ -236,3 +247,39 @@ class TestLayeredSegmentationRead:
             hdr.read_layer(path, 99)
         with pytest.raises(ImageError, match="out of range"):
             hdr.read_layer(path, -1)
+
+
+class TestLayeredSegmentationReadHeaderArity:
+    """The mirror of ``Image.read_nrrd``'s 3-D guard."""
+
+    @pytest.mark.parametrize(
+        "header",
+        [
+            pytest.param(
+                {
+                    "space": _LPS,
+                    "space directions": _DIRS,
+                    "space origin": np.array([10.0, 20.0, 30.0]),
+                },
+                id="space-directions",
+            ),
+            pytest.param({"space": "RAS", "spacings": [0.5, 0.6, 0.7]}, id="ras-spacings"),
+            pytest.param({"spacings": [0.5, 0.6, 0.7]}, id="spacings-no-space"),
+            pytest.param({}, id="no-geometry"),
+            pytest.param({"space directions": _DIRS}, id="directions-without-space"),
+        ],
+    )
+    def test_read_header_rejects_3d_nrrd_whatever_its_geometry(
+        self, tmp_path: Path, header: dict[str, Any]
+    ) -> None:
+        """A 3-D header is refused with ``ImageReadError``, whatever geometry it carries.
+
+        The resolver's bare errors must not escape, and the arity — not the ``space``
+        field — is what is wrong, so the message carries no ``declare_nrrd_space`` hint.
+        """
+        path = _write_raw_nrrd(tmp_path / "flat.seg.nrrd", (4, 5, 6), header)
+        assert len(nrrd.read_header(str(path))["sizes"]) == 3  # fixture guard: really 3-D
+        with pytest.raises(ImageReadError, match=r"got a 3-D header \(sizes=\[4, 5, 6\]\)") as info:
+            LayeredSegmentation.read_header(path)
+        assert str(path) in str(info.value)
+        assert "Image.read_nrrd" in str(info.value)
