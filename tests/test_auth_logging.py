@@ -22,17 +22,7 @@ from fastapi import HTTPException, Request
 from clarinet.api import auth_config
 from clarinet.api.auth_config import DatabaseStrategy, UserManager
 from clarinet.models.user import User
-from clarinet.utils.logger import logger
 from tests.utils.urls import AUTH_LOGIN
-
-
-@pytest.fixture
-def captured_records():
-    """Capture every loguru record emitted during the test as raw dicts."""
-    records: list[dict] = []
-    sink_id = logger.add(lambda msg: records.append(msg.record), level="DEBUG")
-    yield records
-    logger.remove(sink_id)
 
 
 def _records_for(records: list[dict], message_substring: str) -> list[dict]:

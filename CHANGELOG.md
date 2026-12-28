@@ -580,6 +580,13 @@
 
 ### Security
 
+- **`ClarinetClient(log_requests=True)` logs metadata only.** The per-request
+  DEBUG lines no longer carry request or response bodies or the raw URL. They
+  show the method, the route with every non-static path segment masked as
+  `{id}`, top-level JSON key names, query parameter names, the status and the
+  response size. Bodies held `patient_id` filters and record payloads, and the
+  login form put the password on the log record, where `scrub_sensitive` does
+  not reach (#482).
 - **Security floors are raised to the first patched releases of the current
   Dependabot advisories.** `aiohttp` rises to `>=3.14.4`, `mako` to `>=1.4.2`,
   `pillow` to `>=13.0.0`, `pyjwt` to `>=2.15.0` and `tornado` to `>=6.6.1`, and

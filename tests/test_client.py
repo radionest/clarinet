@@ -6,6 +6,7 @@ using real FastAPI server and database.
 """
 
 import json
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -1229,3 +1230,91 @@ class TestClientTimeout:
             await client._request("POST", "/records/find", json={"limit": 500})
 
         assert "ReadTimeout" in str(exc_info.value)
+
+
+MRN = "MRN-482"
+PATIENT_NAME = "Ivan Probe-Patient"
+PASSWORD = "correct-horse-482"
+
+
+def _offline_client(
+    handler: Callable[[httpx.Request], httpx.Response], *, log_requests: bool = True
+) -> ClarinetClient:
+    """A client whose transport answers from ``handler`` — no server, no network."""
+    client = ClarinetClient("http://test", auto_login=False, log_requests=log_requests)
+    client.client = httpx.AsyncClient(
+        base_url="http://test", transport=httpx.MockTransport(handler)
+    )
+    return client
+
+
+def _client_log_text(records: list[dict]) -> list[str]:
+    """Message and ``extra`` of every record the client itself emitted."""
+    return [
+        f"{record['message']} {record['extra']}"
+        for record in records
+        if record["name"] == "clarinet.client"
+    ]
+
+
+class TestLogRequests:
+    """``log_requests`` logs metadata only — never payloads or identifiers (#482)."""
+
+    @pytest.mark.asyncio
+    async def test_request_and_response_logs_carry_no_payload(
+        self, captured_records: list[dict]
+    ) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200, json={"items": [{"id": 1, "patient_id": MRN, "patient_name": PATIENT_NAME}]}
+            )
+
+        async with _offline_client(handler) as client:
+            await client._request("GET", f"/patients/{MRN}")
+            await client._request(
+                "POST",
+                "/records/find",
+                json={"filters": [{"field": "patient_id", "value": MRN}], "limit": 1},
+            )
+            await client._request("GET", "/records", params={"record_status": MRN})
+
+        messages = [record["message"] for record in captured_records]
+        assert [m for m in messages if m.startswith("API Request:")] == [
+            "API Request: GET /patients/{id}",
+            "API Request: POST /records/find keys=[filters, limit]",
+            "API Request: GET /records params=[record_status]",
+        ]
+        responses = [m for m in messages if m.startswith("API Response:")]
+        assert len(responses) == 3
+        assert all(m.startswith("API Response: 200 bytes=") for m in responses)
+        assert not any(
+            MRN in line or PATIENT_NAME in line for line in _client_log_text(captured_records)
+        )
+
+    @pytest.mark.asyncio
+    async def test_login_password_never_reaches_log_records(
+        self, captured_records: list[dict], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async with _offline_client(lambda request: httpx.Response(204)) as client:
+            monkeypatch.setattr(client, "get_me", AsyncMock(return_value=None))
+            await client.login(username="doctor@example.test", password=PASSWORD)
+
+        assert not any(PASSWORD in line for line in _client_log_text(captured_records))
+        assert "API Request: POST /auth/login" in [record["message"] for record in captured_records]
+
+    @pytest.mark.asyncio
+    async def test_no_request_logs_when_disabled(self, captured_records: list[dict]) -> None:
+        async with _offline_client(
+            lambda request: httpx.Response(200), log_requests=False
+        ) as client:
+            await client._request("GET", f"/patients/{MRN}")
+
+        assert not [record for record in captured_records if record["message"].startswith("API ")]
+
+    def test_safe_path_keeps_static_route_words_only(self) -> None:
+        from clarinet.client import _safe_path
+
+        assert _safe_path("/studies/1.2.3.4/series?anon_uid=9.8") == "/studies/{id}/series"
+        assert _safe_path("/records/find/random") == "/records/find/random"
+        # Masking is by allowlist, not by shape: an alphabetic MRN is an identifier too.
+        assert _safe_path("/patients/smith") == "/patients/{id}"
