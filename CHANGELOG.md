@@ -549,6 +549,18 @@
   migration:** replace `export_segmentation(name, path, reference_volume=<node>)`
   with `export_segmentation(name, path, conform_to=<volume file path>)`.
 
+### Fixed
+
+- **Confirm and fail prompts close on navigation.** Confirm delete/unassign/
+  restart and fail-record modals no longer stay open after a route change
+  (including browser Back), so confirming a stale prompt can no longer
+  delete, unassign, or restart a different record or patient (#840).
+- **Row Restart on `/records` now asks for confirmation.** The records-list
+  Restart action opens the same confirmation as record-page Restart, and
+  confirming runs the restart by the modal's stored `record_id` from a
+  shared root-level handler that updates the cache and shows toasts even if
+  you navigate away before the request finishes (#841).
+
 ### Security
 
 - **Security floors are raised to the first patched releases of the current

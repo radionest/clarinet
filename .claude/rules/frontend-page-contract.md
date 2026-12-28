@@ -96,7 +96,7 @@ Cache reloads (use when you need fresh data and don't have the entity in hand):
 - `ReloadPatient(id)`, `ReloadRecord(id)` — single-entity refetch
 
 Modals:
-- `OpenDeleteConfirm(resource, id)` — opens the generic confirm modal; `main.ConfirmModalAction` dispatches `PatientDetailMsg(Delete)` / `StudyDetailMsg(Delete)` depending on `resource` — extend that `case` arm when adding new resource types
+- `OpenDeleteConfirm(resource, id)` — opens the generic confirm modal. `ConfirmDelete` and `FailRecordPrompt` modals close on `OnRouteChange` (clearing `fail_reason`) and `main.ConfirmModalAction` acts only when `modal_open` is `True` and `modal_content` matches the branch. `"record-restart"` is executed centrally in `main` from the modal's stored `id` (`store.ConfirmRestartRecord(id)`), so cache/bucket updates (`CacheRecord`) and toasts run regardless of the currently mounted page. The other branches (`"patient"`, `"study"`, `"record"`, `"record-user"`) delegate page-local `Delete`/`UnassignUser` messages to the corresponding detail/execute page — extend that `case` arm when adding new resource types
 - `OpenFailPrompt(record_id)` — opens the "fail record" textarea modal (handled entirely in `main`)
 - `OpenCreateRecordModal(args)` — spawns an embedded `record_new` modal instance prefilled from `OpenCreateRecordModalArgs`. The args variant carries the locked context:
   - `PatientArgs(patient_id)` — emitted from the Patient detail page; only `patient_id` is fixed.

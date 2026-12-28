@@ -92,7 +92,7 @@ Confirming `ConfirmDelete("record-restart", id)` with `modal_open == True` SHALL
 
 - **WHEN** `store.RestartRecordResult(Ok(record))` (with `record.id == Some(42)`) arrives while `loading` is `True` and the user is on a different page (list or another record)
 - **THEN** `loading` becomes `False` and `success_message` equals `i18n.translate(model.locale, i18n.RecordsMsgRestarted)`
-- **AND** `dict.get(new_model.cache.records, "42")` equals `Some(record)` and bucket/filter invalidation messages are part of the effect
+- **AND** `dict.get(new_model.cache.records, "42")` equals `Ok(record)` (`dict.get` returns `Result` in this Gleam stdlib) and bucket/filter invalidation messages are part of the effect
 
 #### Scenario: Non-Auth error resets loading and shows localized error
 
