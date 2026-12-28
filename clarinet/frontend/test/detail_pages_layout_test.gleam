@@ -12,6 +12,7 @@ import cache
 import cache/bucket
 import clarinet_frontend/i18n
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -19,6 +20,7 @@ import gleeunit/should
 import lustre/element
 import main
 import pages/patients/detail as patient_detail
+import pages/record_types/detail as record_type_detail
 import pages/records/execute
 import pages/series/detail as series_detail
 import pages/studies/detail as study_detail
@@ -120,19 +122,31 @@ pub fn patient_page_records_cell_leads_with_study_date_test() {
       study: Some(make_study(Some("CT Chest"))),
       series: Some(models.Series(..make_series(Some("T2 AX")), records: None)),
     )
-  render_patient_with([record])
+  render_patient_with([record], False)
   |> string.contains("2024-03-01 CT Chest / MR - T2 AX")
   |> should.be_true
 }
 
 /// Regression guard: records without a study (patient-level) keep rendering "-".
 pub fn patient_page_records_cell_without_study_stays_dash_test() {
-  let html = render_patient_with([make_record(7)])
+  let html = render_patient_with([make_record(7)], False)
   // The Study / Series header is sortable: the label is wrapped in a button.
   html |> string.contains(">Study / Series</button></th>") |> should.be_true
   // The study/series cell (the only class="cell-desc" cell in the table)
   // of a study-less record renders just the dash, not a joined summary.
   html |> string.contains("<td class=\"cell-desc\">-</td>") |> should.be_true
+}
+
+pub fn patient_page_renders_load_more_while_pages_remain_test() {
+  render_patient_with([make_record(7)], True)
+  |> string.contains("clarinet-sentinel")
+  |> should.be_true
+}
+
+pub fn patient_page_renders_no_load_more_on_the_last_page_test() {
+  render_patient_with([make_record(7)], False)
+  |> string.contains("clarinet-sentinel")
+  |> should.be_false
 }
 
 pub fn patient_page_has_role_level_and_study_series_filters_test() {
@@ -220,6 +234,100 @@ pub fn study_page_shows_viewer_column_only_with_viewers_test() {
   |> should.be_true
 }
 
+pub fn study_page_renders_records_in_server_order_test() {
+  let html =
+    render_study_with_items([make_record(30), make_record(20), make_record(10)])
+  assert_record_links_in_order(html, [30, 20, 10])
+}
+
+pub fn study_page_keeps_load_more_spinner_during_stale_next_page_test() {
+  let key = bucket.Records(bucket.query_with_study("1.2.3"))
+  let c =
+    cache.init()
+    |> cache.put_study(make_study(Some("CT Chest")))
+    |> with_bucket(key, [make_record(7)], Some("c"))
+  let #(fetching, _e1, _o1) = cache.update(c, cache.FetchMoreMsg(key))
+  let #(stale_fetching, _e2, _o2) =
+    cache.update(fetching, cache.InvalidateBucketMsg(key))
+  let ctx = make_shared(stale_fetching)
+  let html =
+    study_detail.view(
+      study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
+      ctx,
+    )
+    |> element.to_string
+  html |> string.contains("Loading...") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
+
+pub fn study_page_failed_more_renders_retry_without_sentinel_test() {
+  let key = bucket.Records(bucket.query_with_study("1.2.3"))
+  let c =
+    cache.init()
+    |> cache.put_study(make_study(Some("CT Chest")))
+    |> with_bucket_failed_more(key, [make_record(7)])
+  let html =
+    study_detail.view(
+      study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
+      make_shared(c),
+    )
+    |> element.to_string
+  html |> string.contains(">Load more</button>") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
+
+pub fn patient_page_failed_more_renders_retry_without_sentinel_test() {
+  let key =
+    bucket.Records(records_query.with_patient_scope(
+      records_query.from_filters(dict.new()),
+      "P001",
+    ))
+  let c =
+    cache.init()
+    |> cache.put_patient(make_patient())
+    |> with_bucket_failed_more(key, [make_record(7)])
+  let ctx = make_shared(c)
+  let #(model, _eff, _out) = patient_detail.init("P001", ctx)
+  let html =
+    patient_detail.view(
+      patient_detail.Model(..model, patient_load_status: load_status.Loaded),
+      ctx,
+    )
+    |> element.to_string
+  html |> string.contains(">Load more</button>") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
+
+// --- Record type page ---
+
+pub fn record_type_page_failed_more_renders_retry_without_sentinel_test() {
+  let key = bucket.Records(bucket.query_with_record_type("liver_seg"))
+  let c =
+    cache.Model(
+      ..cache.init(),
+      record_type_stats: Some([make_record_type_stats()]),
+    )
+    |> with_bucket_failed_more(key, [make_record(7)])
+  let html =
+    record_type_detail.view(
+      record_type_detail.Model(name: "liver_seg"),
+      make_shared(c),
+    )
+    |> element.to_string
+  html |> string.contains(">Load more</button>") |> should.be_true
+  html |> string.contains("clarinet-sentinel") |> should.be_false
+}
+
+pub fn record_type_page_renders_records_in_server_order_test() {
+  let html =
+    render_record_type_with_items([
+      make_record(30),
+      make_record(20),
+      make_record(10),
+    ])
+  assert_record_links_in_order(html, [30, 20, 10])
+}
+
 // --- Series page ---
 
 pub fn series_page_title_reads_number_and_description_test() {
@@ -273,26 +381,38 @@ fn render_record_as(record: models.Record, user: models.User) -> String {
 }
 
 fn render_patient() -> String {
-  render_patient_with([make_record(7), make_record(8)])
+  render_patient_with([make_record(7), make_record(8)], False)
 }
 
-fn render_patient_with(items: List(models.Record)) -> String {
-  render_patient_page(make_patient(), items)
+fn render_patient_with(items: List(models.Record), has_more: Bool) -> String {
+  render_patient_page_with_more(make_patient(), items, has_more)
 }
 
 fn render_patient_page(
   patient: models.Patient,
   items: List(models.Record),
 ) -> String {
+  render_patient_page_with_more(patient, items, False)
+}
+
+fn render_patient_page_with_more(
+  patient: models.Patient,
+  items: List(models.Record),
+  has_more: Bool,
+) -> String {
   let key =
     bucket.Records(records_query.with_patient_scope(
       records_query.from_filters(dict.new()),
       patient.id,
     ))
+  let next_cursor = case has_more {
+    True -> Some("c")
+    False -> None
+  }
   let ctx =
     cache.init()
     |> cache.put_patient(patient)
-    |> with_bucket(key, items)
+    |> with_bucket(key, items, next_cursor)
     |> make_shared
   let #(model, _eff, _out) = patient_detail.init(patient.id, ctx)
   patient_detail.view(
@@ -307,7 +427,7 @@ fn render_study(description: Option(String)) -> String {
   let ctx =
     cache.init()
     |> cache.put_study(make_study(description))
-    |> with_bucket(key, [make_record(7), make_record(8)])
+    |> with_bucket(key, [make_record(7), make_record(8)], None)
     |> make_shared
   study_detail.view(
     study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
@@ -346,6 +466,79 @@ fn render_study_series(viewers: List(info.ViewerInfo)) -> String {
     ctx,
   )
   |> element.to_string
+}
+
+fn render_study_with_items(items: List(models.Record)) -> String {
+  let key = bucket.Records(bucket.query_with_study("1.2.3"))
+  let ctx =
+    cache.init()
+    |> cache.put_study(make_study(Some("CT Chest")))
+    |> with_bucket(key, items, Some("c"))
+    |> make_shared
+  study_detail.view(
+    study_detail.Model(study_uid: "1.2.3", load_status: load_status.Loaded),
+    ctx,
+  )
+  |> element.to_string
+}
+
+fn render_record_type_with_items(items: List(models.Record)) -> String {
+  let key = bucket.Records(bucket.query_with_record_type("liver_seg"))
+  let c =
+    cache.Model(
+      ..cache.init(),
+      record_type_stats: Some([make_record_type_stats()]),
+    )
+  let ctx =
+    c
+    |> with_bucket(key, items, Some("c"))
+    |> make_shared
+  record_type_detail.view(record_type_detail.Model(name: "liver_seg"), ctx)
+  |> element.to_string
+}
+
+fn assert_record_links_in_order(html: String, ids: List(Int)) -> Nil {
+  let positions =
+    ids
+    |> list.map(fn(id) {
+      let assert Ok(#(before, _)) =
+        string.split_once(html, "/records/" <> int.to_string(id) <> "\"")
+      string.length(before)
+    })
+  assert_strictly_increasing(positions)
+}
+
+fn assert_strictly_increasing(positions: List(Int)) -> Nil {
+  case positions {
+    [] | [_] -> Nil
+    [a, b, ..rest] -> {
+      should.be_true(a < b)
+      assert_strictly_increasing([b, ..rest])
+    }
+  }
+}
+
+fn make_record_type_stats() -> models.RecordTypeStats {
+  models.RecordTypeStats(
+    name: "liver_seg",
+    description: None,
+    label: Some("Liver segmentation"),
+    level: "series",
+    role_name: None,
+    min_records: None,
+    max_records: None,
+    total_records: 3,
+    records_by_status: models.RecordTypeStatusCounts(
+      preparing: 0,
+      blocked: 0,
+      pending: 3,
+      inwork: 0,
+      finished: 0,
+      failed: 0,
+      pause: 0,
+    ),
+    unique_users: 0,
+  )
 }
 
 fn render_series(description: Option(String)) -> String {
@@ -417,13 +610,33 @@ fn with_bucket(
   c: cache.Model,
   key: bucket.BucketKey,
   items: List(models.Record),
+  next_cursor: Option(String),
 ) -> cache.Model {
   let b =
     bucket.Bucket(
-      key: key,
+      ..bucket.new(key),
       status: bucket.Live(0),
       items: items,
-      next_cursor: None,
+      next_cursor: next_cursor,
+    )
+  cache.Model(
+    ..c,
+    record_buckets: dict.insert(c.record_buckets, bucket.key_to_topic(key), b),
+  )
+}
+
+fn with_bucket_failed_more(
+  c: cache.Model,
+  key: bucket.BucketKey,
+  items: List(models.Record),
+) -> cache.Model {
+  let b =
+    bucket.Bucket(
+      ..bucket.new(key),
+      status: bucket.Live(0),
+      items: items,
+      next_cursor: Some("c"),
+      load_more_failed: True,
     )
   cache.Model(
     ..c,

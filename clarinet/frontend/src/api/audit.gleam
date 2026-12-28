@@ -3,6 +3,7 @@ import api/http_client
 import api/models.{type PipelineRun, type RecordEvent}
 import api/types.{type ApiError}
 import gleam/dynamic/decode
+import gleam/int
 import gleam/javascript/promise.{type Promise}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -128,8 +129,15 @@ pub fn pipeline_run_decoder() -> decode.Decoder(PipelineRun) {
 
 pub fn get_record_events(
   record_id: String,
+  skip: Int,
+  limit: Int,
 ) -> Promise(Result(List(RecordEvent), ApiError)) {
-  http_client.get("/records/" <> record_id <> "/events")
+  let query =
+    build_query([
+      #("skip", Some(int.to_string(skip))),
+      #("limit", Some(int.to_string(limit))),
+    ])
+  http_client.get("/records/" <> record_id <> "/events" <> query)
   |> promise.map(fn(res) {
     result.try(res, http_client.decode_response(
       _,
@@ -141,8 +149,15 @@ pub fn get_record_events(
 
 pub fn get_record_runs(
   record_id: String,
+  skip: Int,
+  limit: Int,
 ) -> Promise(Result(List(PipelineRun), ApiError)) {
-  http_client.get("/records/" <> record_id <> "/runs")
+  let query =
+    build_query([
+      #("skip", Some(int.to_string(skip))),
+      #("limit", Some(int.to_string(limit))),
+    ])
+  http_client.get("/records/" <> record_id <> "/runs" <> query)
   |> promise.map(fn(res) {
     result.try(res, http_client.decode_response(
       _,
@@ -163,6 +178,8 @@ pub fn list_events(
   actor_id: Option(String),
   record_type_name: Option(String),
   since: Option(String),
+  skip: Int,
+  limit: Int,
 ) -> Promise(Result(List(RecordEvent), ApiError)) {
   let query =
     build_query([
@@ -171,6 +188,8 @@ pub fn list_events(
       #("actor_id", actor_id),
       #("record_type_name", record_type_name),
       #("since", since),
+      #("skip", Some(int.to_string(skip))),
+      #("limit", Some(int.to_string(limit))),
     ])
   http_client.get("/admin/records/events" <> query)
   |> promise.map(fn(res) {
@@ -187,6 +206,8 @@ pub fn list_runs(
   status: Option(String),
   task_name: Option(String),
   since: Option(String),
+  skip: Int,
+  limit: Int,
 ) -> Promise(Result(List(PipelineRun), ApiError)) {
   let query =
     build_query([
@@ -194,6 +215,8 @@ pub fn list_runs(
       #("status", status),
       #("task_name", task_name),
       #("since", since),
+      #("skip", Some(int.to_string(skip))),
+      #("limit", Some(int.to_string(limit))),
     ])
   http_client.get("/pipelines/runs" <> query)
   |> promise.map(fn(res) {

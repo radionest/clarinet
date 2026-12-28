@@ -71,17 +71,42 @@ pub type Bucket {
     status: BucketStatus,
     items: List(Record),
     next_cursor: Option(String),
+    total: Option(Int),
+    loading_more: Bool,
+    load_more_failed: Bool,
+    refreshing: Bool,
+    gen: Int,
   )
 }
 
 pub fn new(key: BucketKey) -> Bucket {
-  Bucket(key: key, status: Cold, items: [], next_cursor: None)
+  Bucket(
+    key: key,
+    status: Cold,
+    items: [],
+    next_cursor: None,
+    total: None,
+    loading_more: False,
+    load_more_failed: False,
+    refreshing: False,
+    gen: 0,
+  )
 }
 
 pub fn is_fresh(status: BucketStatus, now_ms: Int) -> Bool {
   case status {
     Live(loaded_at) | LoadingMore(loaded_at) -> now_ms - loaded_at < ttl_ms
     _ -> False
+  }
+}
+
+pub fn can_request_more(bucket: Bucket) -> Bool {
+  case bucket.status {
+    LoadingMore(_) | Loading -> False
+    _ ->
+      !bucket.loading_more
+      && !bucket.refreshing
+      && option.is_some(bucket.next_cursor)
   }
 }
 

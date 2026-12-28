@@ -247,6 +247,11 @@ case status {
 
 The same pattern is used by `pages/admin.gleam` and `pages/records/list.gleam`.
 
+- Render `components/load_more.control` under every bucket-backed list — sentinel + button → `shared.FetchMoreBucket(key)`, `loading` from `cache.bucket_loading_more`, `retry_only` from `cache.bucket_more_failed` (or `records_list.Config` `loading_more` / `load_more_retry_only`) so a failed load-more shows only the retry button (no sentinel auto-retry until a retry succeeds or a first-page fetch resets it); never hand-roll a button → D35.
+- On a first-page refetch, keep the loaded depth and carry `include_total` → D36.
+- Read counters through `cache.bucket_total` → D34.
+- Offset-paged feeds (activity feed) page by tracked server rows consumed (`skip` = `events_offset` / `runs_offset`, advanced by fetched kept-page rows, never `list.length` of deduped rows) with `utils/list_paging.probe_limit` / `split_probe` / `append_new`, and pass `*_more_failed` as `retry_only` while emitting non-auth load-more errors via `ShowError` (`shared.activity_out` → `shared.ShowError`, 401 → `AuthExpired` alone) — never a hand-rolled `limit + 1`, which exceeds the server's 1000-row cap → D37.
+
 ## 6. Error Handling Idiom
 
 Canonical helper — copy-paste into each page that hits the API:

@@ -34,6 +34,7 @@ pub type Msg {
   RemoveFilter(key: String)
   ClearFilters
   ColumnHeaderClicked(column: String)
+  LoadMore(key: bucket.BucketKey)
   RequestFail(record_id: String)
   RequestRestart(record_id: String)
 }
@@ -153,6 +154,8 @@ pub fn update(
       ])
     }
 
+    LoadMore(key) -> #(model, effect.none(), [shared.FetchMoreBucket(key)])
+
     RequestFail(record_id) -> #(model, effect.none(), [
       shared.OpenFailPrompt(record_id),
     ])
@@ -194,7 +197,7 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
       status,
       model.active_filters,
       shared,
-      list_config(shared),
+      list_config(model, shared),
     ),
   ])
 }
@@ -203,8 +206,9 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
 /// assigned-user column appears only for admins (its source cache is the
 /// admin-only `GET /user/`); there is no user *filter* here — that lives on
 /// the admin dashboard.
-fn list_config(shared: Shared) -> records_list.Config(Msg) {
+fn list_config(model: Model, shared: Shared) -> records_list.Config(Msg) {
   let show_user = is_admin(shared.user)
+  let key = bucket_key_for(model.active_filters, shared.user)
   records_list.Config(
     show_type_filter: True,
     show_patient_filter: True,
@@ -214,10 +218,14 @@ fn list_config(shared: Shared) -> records_list.Config(Msg) {
     show_study_series: True,
     show_modality: True,
     empty_message: shared.translate(i18n.RecordsNoFound),
+    has_more: cache.bucket_has_more(shared.cache, key),
+    loading_more: cache.bucket_loading_more(shared.cache, key),
+    load_more_retry_only: cache.bucket_more_failed(shared.cache, key),
     on_add_filter: AddFilter,
     on_remove_filter: RemoveFilter,
     on_clear_filters: ClearFilters,
     on_column_click: ColumnHeaderClicked,
+    on_load_more: LoadMore(key),
     status_cell: fn(record) {
       status_badge.render(record.status, shared.translate)
     },

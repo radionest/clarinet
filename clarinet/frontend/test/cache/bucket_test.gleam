@@ -218,3 +218,60 @@ pub fn key_to_topic_wo_user_keeps_user_id_test() {
   bucket.key_to_topic(Records(with_uid))
   |> should.equal("records|sort=changed_at_desc|user=uid-1|wo_user=1")
 }
+
+pub fn can_request_more_test() {
+  let b =
+    bucket.Bucket(
+      key: Records(bucket.default_query()),
+      status: bucket.LoadingMore(5),
+      items: [],
+      next_cursor: Some("c"),
+      total: None,
+      loading_more: False,
+      load_more_failed: False,
+      refreshing: False,
+      gen: 0,
+    )
+
+  bucket.can_request_more(b) |> should.equal(False)
+  bucket.can_request_more(bucket.Bucket(..b, status: bucket.Live(5)))
+  |> should.equal(True)
+  bucket.can_request_more(bucket.Bucket(..b, status: bucket.Stale(5)))
+  |> should.equal(True)
+  bucket.can_request_more(
+    bucket.Bucket(..b, status: bucket.Live(5), next_cursor: None),
+  )
+  |> should.equal(False)
+}
+
+pub fn can_request_more_guards_loading_more_flag_and_loading_status_test() {
+  let b =
+    bucket.Bucket(
+      ..bucket.new(Records(bucket.default_query())),
+      status: bucket.Stale(5),
+      next_cursor: Some("c"),
+      loading_more: True,
+    )
+
+  bucket.can_request_more(b) |> should.equal(False)
+  bucket.can_request_more(bucket.Bucket(..b, loading_more: False))
+  |> should.equal(True)
+  bucket.can_request_more(
+    bucket.Bucket(..b, loading_more: False, status: bucket.Loading),
+  )
+  |> should.equal(False)
+}
+
+pub fn can_request_more_blocks_while_refreshing_test() {
+  let b =
+    bucket.Bucket(
+      ..bucket.new(Records(bucket.default_query())),
+      status: bucket.Stale(5),
+      next_cursor: Some("c"),
+      refreshing: True,
+    )
+
+  bucket.can_request_more(b) |> should.equal(False)
+  bucket.can_request_more(bucket.Bucket(..b, refreshing: False))
+  |> should.equal(True)
+}

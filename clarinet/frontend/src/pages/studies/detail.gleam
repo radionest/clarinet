@@ -7,6 +7,7 @@ import api/studies
 import api/types.{type ApiError, AuthError}
 import clarinet_frontend/i18n.{type Key}
 import components/entity_link
+import components/load_more
 import components/status_badge
 import gleam/dict
 import gleam/int
@@ -39,6 +40,7 @@ pub type Msg {
   RequestDelete
   RetryLoad
   OpenAddRecord
+  LoadMore
 }
 
 // --- Init ---
@@ -113,6 +115,10 @@ pub fn update(
       shared.OpenDeleteConfirm("study", model.study_uid),
     ])
 
+    LoadMore -> #(model, effect.none(), [
+      shared.FetchMoreBucket(bucket.Records(bucket.query_with_study(model.study_uid))),
+    ])
+
     OpenAddRecord ->
       case dict.get(shared.cache.studies, model.study_uid) {
         Ok(s) -> #(model, effect.none(), [
@@ -159,14 +165,11 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
 }
 
 fn render_detail(shared: Shared, study: Study) -> Element(Msg) {
-  let study_records =
-    cache.bucket_items(
-      shared.cache,
-      bucket.Records(bucket.query_with_study(study.study_uid)),
-    )
-    |> list.sort(fn(a, b) {
-      int.compare(option.unwrap(a.id, 0), option.unwrap(b.id, 0))
-    })
+  let records_key = bucket.Records(bucket.query_with_study(study.study_uid))
+  let study_records = cache.bucket_items(shared.cache, records_key)
+  let records_loading = cache.bucket_loading_more(shared.cache, records_key)
+  let records_has_more = cache.bucket_has_more(shared.cache, records_key)
+  let records_retry_only = cache.bucket_more_failed(shared.cache, records_key)
 
   let is_admin = case shared.user {
     Some(u) -> permissions.is_admin_user(u)
@@ -191,7 +194,13 @@ fn render_detail(shared: Shared, study: Study) -> Element(Msg) {
     ]),
     study_info_card(shared, study),
     series_section(shared.viewers, study.series),
-    records_section(study_records, shared.translate),
+    records_section(
+      study_records,
+      records_loading,
+      records_has_more,
+      records_retry_only,
+      shared.translate,
+    ),
     html.div([attribute.class("page-actions")], [
       html.button(
         [
@@ -304,7 +313,13 @@ fn series_row(viewers: List(ViewerInfo), s: Series) -> Element(Msg) {
   ])
 }
 
-fn records_section(records: List(Record), translate: fn(Key) -> String) -> Element(Msg) {
+fn records_section(
+  records: List(Record),
+  loading: Bool,
+  has_more: Bool,
+  retry_only: Bool,
+  translate: fn(Key) -> String,
+) -> Element(Msg) {
   html.div([attribute.class("card")], [
     html.h3([], [html.text("Records")]),
     case records {
@@ -312,19 +327,30 @@ fn records_section(records: List(Record), translate: fn(Key) -> String) -> Eleme
         html.p([attribute.class("text-muted")], [
           html.text("No records found for this study."),
         ])
-      _ ->
-        html.div([attribute.class("table-responsive")], [
-          html.table([attribute.class("table")], [
-            html.thead([], [
-              html.tr([], [
-                html.th([], [html.text("ID")]),
-                html.th([], [html.text("Type")]),
-                html.th([], [html.text("Status")]),
+      _ -> {
+        element.fragment([
+          html.div([attribute.class("table-responsive")], [
+            html.table([attribute.class("table")], [
+              html.thead([], [
+                html.tr([], [
+                  html.th([], [html.text("ID")]),
+                  html.th([], [html.text("Type")]),
+                  html.th([], [html.text("Status")]),
+                ]),
               ]),
+              html.tbody([], list.map(records, record_row(_, translate))),
             ]),
-            html.tbody([], list.map(records, record_row(_, translate))),
           ]),
+          load_more.control(
+            loading,
+            has_more,
+            list.length(records),
+            retry_only,
+            LoadMore,
+            translate,
+          ),
         ])
+      }
     },
   ])
 }

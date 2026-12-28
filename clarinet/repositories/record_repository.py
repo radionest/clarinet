@@ -13,7 +13,7 @@ from itertools import batched
 from typing import Any, assert_never
 from uuid import UUID
 
-from sqlalchemy import Result, and_, case, distinct, exists, func, literal, or_, tuple_
+from sqlalchemy import Result, String, and_, case, distinct, exists, func, literal, or_, tuple_
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -89,6 +89,7 @@ class RecordPageResult:
 
     records: Sequence[Record]
     next_cursor: str | None
+    total: int | None = None
 
 
 @dataclass
@@ -287,16 +288,36 @@ _SORT_SPECS: dict[SortOrder, _SortSpec] = {
 }
 
 
+def _sqlite_changed_at_key() -> Any:
+    """Return the 26-char zero-padded changed_at key expression for SQLite.
+
+    SQLite stores ``DateTime`` as TEXT: ``CURRENT_TIMESTAMP`` writes 19-char
+    ``'YYYY-MM-DD HH:MM:SS'`` strings while SQLAlchemy binds write 26-char strings
+    with ``.ffffff``. TEXT prefix comparison makes ``'...07' < '...07.000000'``
+    true for every row in that second, so row-value ``<`` never reaches the
+    ``id`` tie-break. Padding to 26 chars keeps all 6 microsecond digits exact
+    and must be used in BOTH keyset WHERE and ORDER BY so they stay consistent.
+    """
+    changed_at_col: Any = col(Record.changed_at)
+    return func.substr(changed_at_col.cast(String) + literal(".000000"), 1, 26)
+
+
 def _keyset_where(
     *,
     sort: SortOrder,
     sort_col: Any,
     cursor_key: Any,
     cursor_id: int,
+    is_sqlite: bool = False,
 ) -> Any:
     """Build the keyset WHERE clause for paging past (cursor_key, cursor_id)."""
     if sort == "changed_at_desc":
         cursor_ts = datetime.fromisoformat(cursor_key) if cursor_key else None
+        if is_sqlite and cursor_ts is not None:
+            ts_str = f"{cursor_ts:%Y-%m-%d %H:%M:%S}.{cursor_ts.microsecond:06d}"
+            return tuple_(_sqlite_changed_at_key(), col(Record.id)) < tuple_(
+                literal(ts_str, type_=String()), literal(cursor_id)
+            )
         return tuple_(col(Record.changed_at), col(Record.id)) < tuple_(
             literal(cursor_ts), literal(cursor_id)
         )
@@ -1614,12 +1635,18 @@ class RecordRepository(BaseRepository[Record]):
         cursor: str | None,
         limit: int,
         sort: SortOrder = "changed_at_desc",
+        include_total: bool = False,
     ) -> RecordPageResult:
         """Find records with keyset cursor pagination."""
         if criteria.random_one:
             raise ValidationError("random_one is incompatible with cursor pagination")
 
         statement = await self._build_criteria_query(criteria)
+        total: int | None = None
+        if include_total:
+            count_statement = select(func.count()).select_from(statement.order_by(None).subquery())
+            total = await self.session.scalar(count_statement) or 0
+
         sort_spec = _SORT_SPECS[sort]
 
         # Optional joins for alias sorts (Series/Study may not be filtered elsewhere)
@@ -1661,10 +1688,12 @@ class RecordRepository(BaseRepository[Record]):
             )
 
         # Sort order: primary by sort column (NULLS LAST for nullable), tie-break by id.
+        is_sqlite = self.session.get_bind().dialect.name == "sqlite"
         if sort == "changed_at_desc":
             # Preserve legacy ordering: changed_at DESC, id DESC (no NULLS handling
             # because changed_at is non-nullable for any existing record).
-            statement = statement.order_by(col(Record.changed_at).desc(), col(Record.id).desc())
+            changed_at_col = _sqlite_changed_at_key() if is_sqlite else col(Record.changed_at)
+            statement = statement.order_by(changed_at_col.desc(), col(Record.id).desc())
         elif sort_col is None:
             # id_asc / id_desc — single-column order.
             statement = statement.order_by(
@@ -1696,6 +1725,7 @@ class RecordRepository(BaseRepository[Record]):
                     sort_col=sort_col,
                     cursor_key=data.get("k"),
                     cursor_id=cursor_id,
+                    is_sqlite=is_sqlite,
                 )
             except InvalidCursorError:
                 raise
@@ -1721,7 +1751,7 @@ class RecordRepository(BaseRepository[Record]):
         else:
             next_cursor = None
 
-        return RecordPageResult(records=records, next_cursor=next_cursor)
+        return RecordPageResult(records=records, next_cursor=next_cursor, total=total)
 
     async def get_status_counts(self) -> dict[str, int]:
         """Get record counts grouped by status.
