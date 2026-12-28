@@ -1,6 +1,6 @@
 """OpenAPI contract: an endpoint that can answer 409 names its cause in the schema.
 
-``.claude/rules/api-urls.md`` requires every 409-returning endpoint to declare
+``docs/kb/api-urls.md`` requires every 409-returning endpoint to declare
 ``responses={409: ...}``. The record and user routers put a cause-less
 ``409: "Conflict"`` on every operation, so "has a 409" alone proves nothing —
 the assertion is that the description names a cause.
