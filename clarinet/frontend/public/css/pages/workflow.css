@@ -172,7 +172,7 @@
 }
 
 .workflow-edge-label {
-    fill: var(--text-muted, #6c757d);
+    fill: var(--text-secondary);
     font-size: 11px;
     pointer-events: none;
     user-select: none;
