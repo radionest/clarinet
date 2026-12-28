@@ -12,7 +12,8 @@
 Tests live in `tests/test_layered_segmentation.py`, new class
 `TestLayeredSegmentationReadHeaderArity` with a module-level
 `_write_raw_nrrd(path, shape, header)` helper (zero uint8 NRRD written with exactly the given
-header). RED before GREEN; pytest from the worktree.
+header). RED before GREEN; every command runs from the worktree root with the project venv
+active.
 
 - [ ] 2.1 RED → GREEN: 3-D refusal. `test_read_header_rejects_3d_nrrd_whatever_its_geometry`,
   parametrized over `space-directions` / `ras-spacings` / `spacings-no-space` / `no-geometry` /
@@ -23,8 +24,9 @@ header). RED before GREEN; pytest from the worktree.
   `_apply_grid_from_header` right after the `sizes` parse and before the resolver call;
   `source` becomes required; `Raises:` docstring notes in `read_header` and
   `_apply_grid_from_header`). Verify RED `5 failed, 13 passed` then GREEN `18 passed`:
-  `uv run pytest tests/test_layered_segmentation.py -q`; `ruff format --check` + `ruff check`
-  on both files and `mypy clarinet/services/image/layered_segmentation.py` clean. Commit
+  `python -B -m pytest tests/test_layered_segmentation.py -q -o addopts="" -p no:cacheprovider`;
+  `ruff format --check` + `ruff check` on both files and
+  `mypy clarinet/services/image/layered_segmentation.py` clean. Commit
   `fix(image): reject 3-D headers in LayeredSegmentation.read_header`.
 - [ ] 2.2 RED → GREEN: every non-4-D arity. `test_read_header_rejects_every_non_4d_arity`,
   parametrized over `1-d` / `2-d` / `5-d-directions` / `5-d-no-geometry`: each must raise
@@ -32,7 +34,8 @@ header). RED before GREEN; pytest from the worktree.
   `tests/test_layered_segmentation.py` (RED), `clarinet/services/image/layered_segmentation.py`
   (GREEN: the condition becomes `len(sizes) != 4`). Verify RED `4 failed, 18 passed` (or report
   the four as regression controls if 2.1 already used `!= 4`) then GREEN `22 passed`:
-  `uv run pytest tests/test_layered_segmentation.py -q`; same quality checks. Commit
+  `python -B -m pytest tests/test_layered_segmentation.py -q -o addopts="" -p no:cacheprovider`;
+  same quality checks. Commit
   `fix(image): require exactly four axes in the layered reader`.
 - [ ] 2.3 Regression controls (pass before and after the guard — never labelled RED):
   `test_read_header_still_reads_4d_layered_headers` (4-D `(1, 4, 5, 6)` `layered.seg.nrrd` over
@@ -41,11 +44,14 @@ header). RED before GREEN; pytest from the worktree.
   `test_3d_headers_without_space_fields_read_through_image_read_nrrd` (3-D `(4, 5, 6)`
   `flat.nrrd` through `Image.read_nrrd` with `spacings-only` / `no-geometry`). File:
   `tests/test_layered_segmentation.py` only, no production change. Verify:
-  `uv run pytest tests/test_layered_segmentation.py --collect-only -q` → 27 collected, then
-  `uv run pytest tests/test_layered_segmentation.py -q` → 27 passed; neighbours:
-  `uv run pytest tests/test_nrrd_space.py -q` → 20 passed;
-  `uv run pytest tests/test_image.py -k "nrrd or Nrrd or layered or Layered or declare" -q` →
-  59 passed. Commit
+  `python -B -m pytest tests/test_layered_segmentation.py --collect-only -q -o addopts="" -p no:cacheprovider`
+  → 27 collected, then
+  `python -B -m pytest tests/test_layered_segmentation.py -q -o addopts="" -p no:cacheprovider`
+  → 27 passed; neighbours:
+  `python -B -m pytest tests/test_nrrd_space.py -q -o addopts="" -p no:cacheprovider` →
+  20 passed;
+  `python -B -m pytest tests/test_image.py -k "nrrd or Nrrd or layered or Layered or declare" -q -o addopts="" -p no:cacheprovider`
+  → 59 passed. Commit
   `test(image): pin 4-D layered reads and the 3-D fallback as regression controls`.
 
 ## 3. Docs, changelog and final gates
@@ -60,7 +66,8 @@ header). RED before GREEN; pytest from the worktree.
   → exit 0; the three test selections unchanged (27 / 20 / 59 passed); `git diff --check`
   clean; changed files are LF (`grep -IUlr $'\r' <changed files>` prints nothing). Commit
   `docs(image): document the layered reader arity guard`.
-- [ ] 3.2 Final gates (controller): `make check` from the worktree (first run builds `.venv` —
+- [ ] 3.2 Final gates (controller): `make check` from the worktree root (first run builds
+  `.venv` —
   background it, never poll), then `git status --short` empty and
   `git diff --name-only origin/main...HEAD` within the change's allowlist; whole-branch review;
   push + PR (`Closes #584`) only after a clean review.
