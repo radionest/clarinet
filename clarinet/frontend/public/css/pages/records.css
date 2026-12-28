@@ -73,6 +73,16 @@
     margin-top: var(--spacing-md);
 }
 
+/* Section titles kept the h4 look after the no-skip heading outline (#765)
+   renumbered them to h2: undo the display-serif h1/h2 styles from reset.css. */
+.output-files > h2,
+.raw-data > h2 {
+    font-family: inherit;
+    font-size: 1.05rem;
+    letter-spacing: normal;
+    line-height: inherit;
+}
+
 .json-display {
     background: var(--ebony);
     color: #d6d9de;

@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 
 def _json_dumps(data: dict[str, Any]) -> str:
-    """Serialize dict to compact JSON string using the project orjson helper."""
+    """Serialize dict to compact JSON string using the project JSON helper."""
     return json_dumps_bytes(data).decode()
 
 

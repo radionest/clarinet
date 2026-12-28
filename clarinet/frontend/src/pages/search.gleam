@@ -86,7 +86,7 @@ fn search_form(model: Model, t: fn(Key) -> String) -> Element(Msg) {
     [attribute.class("search-form"), event.on_submit(fn(_) { Submit })],
     [
       html.input([
-        attribute.class("form-control"),
+        attribute.class("form-input"),
         attribute.type_("search"),
         attribute.placeholder(t(i18n.NavSearchPlaceholder)),
         attribute.value(model.query),

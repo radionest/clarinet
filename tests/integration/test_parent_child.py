@@ -243,6 +243,59 @@ class TestApiRecordParent:
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
+    async def test_create_record_parent_from_other_patient_rejected(
+        self, client, test_session, seed
+    ):
+        """A parent record from another patient is rejected with 422 (#688).
+
+        Without the check the child inherits the parent's study/series UIDs
+        and data via ``fields_from`` — leaking the other patient's context.
+        """
+        other_pat = make_patient("OTHERPAT")
+        test_session.add(other_pat)
+        await test_session.commit()
+
+        # Parent belongs to the seed patient
+        resp = await client.post(
+            f"{RECORDS_BASE}/",
+            json={
+                "patient_id": seed["patient_id"],
+                "study_uid": seed["study_uid"],
+                "series_uid": seed["series_uid"],
+                "record_type_name": "ar-parent-ty",
+            },
+        )
+        assert resp.status_code == 201
+        parent_id = resp.json()["id"]
+
+        # Child of another patient pointing at that parent — 422
+        resp = await client.post(
+            f"{RECORDS_BASE}/",
+            json={
+                "patient_id": "OTHERPAT",
+                "study_uid": seed["study_uid"],
+                "series_uid": seed["series_uid"],
+                "record_type_name": "ar-child-type",
+                "parent_record_id": parent_id,
+            },
+        )
+        assert resp.status_code == 422
+
+        # Same patient as the parent — still created
+        resp = await client.post(
+            f"{RECORDS_BASE}/",
+            json={
+                "patient_id": seed["patient_id"],
+                "study_uid": seed["study_uid"],
+                "series_uid": seed["series_uid"],
+                "record_type_name": "ar-child-type",
+                "parent_record_id": parent_id,
+            },
+        )
+        assert resp.status_code == 201
+        assert resp.json()["parent_record_id"] == parent_id
+
+    @pytest.mark.asyncio
     async def test_user_id_inherited_from_parent(self, client, test_session, seed):
         # Create user
         user = make_user()

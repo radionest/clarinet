@@ -1,6 +1,7 @@
 // Main layout component with navbar and content area
 import clarinet_frontend/i18n
 import gleam/dict
+import gleam/dynamic/decode
 import gleam/option.{None, Some}
 import lustre/attribute
 import lustre/element.{type Element}
@@ -13,11 +14,41 @@ import utils/permissions
 // Main layout view
 pub fn view(model: Model, content: Element(Msg)) -> Element(Msg) {
   html.div([attribute.class("app-layout")], [
+    skip_link(model),
     navbar(model),
     notifications(model),
-    html.main([attribute.class("main-content")], [content]),
+    html.main(
+      [
+        attribute.id("main-content"),
+        attribute.tabindex(-1),
+        attribute.class("main-content"),
+      ],
+      [content],
+    ),
     footer(model),
   ])
+}
+
+// Skip link: first focusable element of the page, visually hidden until
+// focused (see .skip-link in public/css/base/layout.css). stop_propagation
+// keeps the click from reaching modem's document listener, which ignores
+// defaultPrevented and would pushState to <base href>#main-content (Home).
+fn skip_link(model: Model) -> Element(Msg) {
+  html.a(
+    [
+      attribute.class("skip-link"),
+      attribute.href("#main-content"),
+      event.advanced(
+        "click",
+        decode.success(event.handler(
+          store.SkipToMainContent,
+          prevent_default: True,
+          stop_propagation: True,
+        )),
+      ),
+    ],
+    [html.text(i18n.translate(model.locale, i18n.SkipToContent))],
+  )
 }
 
 // Navigation bar
@@ -169,37 +200,54 @@ fn user_menu(model: Model) -> Element(Msg) {
   }
 }
 
-// Notification area for errors and success messages
+// Notification area for errors and success messages. aria-live="polite"
+// announces new toasts to screen readers; errors escalate to role="alert".
 fn notifications(model: Model) -> Element(Msg) {
-  html.div([attribute.class("notifications")], [
-    option.map(model.error, error_notification)
-      |> option.unwrap(html.text("")),
-    option.map(model.success_message, success_notification)
-      |> option.unwrap(html.text("")),
-  ])
+  let t = i18n.translate(model.locale, _)
+  let close_label = t(i18n.BtnClose)
+  html.div(
+    [
+      attribute.class("notifications"),
+      attribute.aria_live("polite"),
+    ],
+    [
+      option.map(model.error, error_notification(close_label, _))
+        |> option.unwrap(html.text("")),
+      option.map(model.success_message, success_notification(close_label, _))
+        |> option.unwrap(html.text("")),
+    ],
+  )
 }
 
 // Error notification
-fn error_notification(message: String) -> Element(Msg) {
-  html.div([attribute.class("notification notification-error")], [
-    html.span([], [html.text(message)]),
-    html.button(
-      [
-        attribute.class("notification-close"),
-        event.on_click(store.ClearError),
-      ],
-      [html.text("×")],
-    ),
-  ])
+fn error_notification(close_label: String, message: String) -> Element(Msg) {
+  html.div(
+    [
+      attribute.class("notification notification-error"),
+      attribute.role("alert"),
+    ],
+    [
+      html.span([], [html.text(message)]),
+      html.button(
+        [
+          attribute.class("notification-close"),
+          attribute.aria_label(close_label),
+          event.on_click(store.ClearError),
+        ],
+        [html.text("×")],
+      ),
+    ],
+  )
 }
 
 // Success notification
-fn success_notification(message: String) -> Element(Msg) {
+fn success_notification(close_label: String, message: String) -> Element(Msg) {
   html.div([attribute.class("notification notification-success")], [
     html.span([], [html.text(message)]),
     html.button(
       [
         attribute.class("notification-close"),
+        attribute.aria_label(close_label),
         event.on_click(store.ClearSuccessMessage),
       ],
       [html.text("×")],

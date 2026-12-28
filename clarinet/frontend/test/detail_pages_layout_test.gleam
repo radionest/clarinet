@@ -38,9 +38,9 @@ pub fn record_page_collapses_activity_and_workflow_after_actions_test() {
   tags |> list.length |> should.equal(2)
   tags |> list.any(string.contains(_, "open")) |> should.be_false
   let assert Ok(#(_, after_activity)) =
-    string.split_once(tail, "<summary><h3>Activity</h3></summary>")
+    string.split_once(tail, "<summary><h2>Activity</h2></summary>")
   after_activity
-  |> string.contains("<summary><h3>Workflow</h3></summary>")
+  |> string.contains("<summary><h2>Workflow</h2></summary>")
   |> should.be_true
 }
 
@@ -52,7 +52,7 @@ pub fn record_page_hides_activity_from_non_admin_test() {
   content |> string.contains("<details") |> should.be_false
   details_tags(tail) |> list.length |> should.equal(0)
   html
-  |> string.contains("<summary><h3>Activity</h3></summary>")
+  |> string.contains("<summary><h2>Activity</h2></summary>")
   |> should.be_false
 }
 
@@ -60,7 +60,7 @@ pub fn record_page_shows_activity_to_admin_role_test() {
   let admin =
     models.User(..make_user(is_superuser: False), role_names: ["admin"])
   render_record_as(make_record(42), admin)
-  |> string.contains("<summary><h3>Activity</h3></summary>")
+  |> string.contains("<summary><h2>Activity</h2></summary>")
   |> should.be_true
 }
 
@@ -133,6 +133,48 @@ pub fn patient_page_records_cell_without_study_stays_dash_test() {
   // The study/series cell (the only class="cell-desc" cell in the table)
   // of a study-less record renders just the dash, not a joined summary.
   html |> string.contains("<td class=\"cell-desc\">-</td>") |> should.be_true
+}
+
+pub fn patient_page_has_role_level_and_study_series_filters_test() {
+  let series =
+    models.Series(..make_series(Some("T2 AX")), study: None, records: None)
+  let study =
+    models.Study(..make_study(Some("CT Chest")), series: Some([series]))
+  let patient = models.Patient(..make_patient(), studies: Some([study]))
+  let html = render_patient_page(patient, [make_record(7)])
+
+  html |> string.contains("id=\"filter-role\"") |> should.be_true
+  html |> string.contains("id=\"filter-level\"") |> should.be_true
+  html |> string.contains("id=\"filter-study-series\"") |> should.be_true
+  html |> string.contains("All Roles") |> should.be_true
+  html |> string.contains("All Levels") |> should.be_true
+  html |> string.contains("All Studies / Series") |> should.be_true
+  html |> string.contains("value=\"study:1.2.3\"") |> should.be_true
+  html |> string.contains("value=\"series:1.2.3.4\"") |> should.be_true
+  html |> string.contains("2024-03-01 CT Chest") |> should.be_true
+  html |> string.contains("MR - T2 AX") |> should.be_true
+}
+
+pub fn patient_filter_update_fetches_fresh_scoped_bucket_test() {
+  let ctx = make_shared(cache.init())
+  let #(model, _eff, _out) = patient_detail.init("P001", ctx)
+  let #(updated, _eff, out) =
+    patient_detail.update(
+      model,
+      patient_detail.AddFilter("study_series", "series:1.2.3.4"),
+      ctx,
+    )
+
+  dict.get(updated.active_filters, "study_series")
+  |> should.equal(Ok("series:1.2.3.4"))
+  case out {
+    [shared.FetchBucket(bucket.Records(query))] -> {
+      query.patient_id |> should.equal(Some("P001"))
+      query.study_uid |> should.equal(None)
+      query.series_uid |> should.equal(Some("1.2.3.4"))
+    }
+    _ -> should.fail()
+  }
 }
 
 // --- Study page ---
@@ -235,17 +277,24 @@ fn render_patient() -> String {
 }
 
 fn render_patient_with(items: List(models.Record)) -> String {
+  render_patient_page(make_patient(), items)
+}
+
+fn render_patient_page(
+  patient: models.Patient,
+  items: List(models.Record),
+) -> String {
   let key =
     bucket.Records(records_query.with_patient_scope(
       records_query.from_filters(dict.new()),
-      "P001",
+      patient.id,
     ))
   let ctx =
     cache.init()
-    |> cache.put_patient(make_patient())
+    |> cache.put_patient(patient)
     |> with_bucket(key, items)
     |> make_shared
-  let #(model, _eff, _out) = patient_detail.init("P001", ctx)
+  let #(model, _eff, _out) = patient_detail.init(patient.id, ctx)
   patient_detail.view(
     patient_detail.Model(..model, patient_load_status: load_status.Loaded),
     ctx,

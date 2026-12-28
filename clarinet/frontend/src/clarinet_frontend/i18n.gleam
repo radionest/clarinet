@@ -23,6 +23,7 @@ pub type Key {
   BtnView
   BtnEdit
   BtnChange
+  BtnClose
   BtnCancel
   BtnUnassign
   BtnAssign
@@ -88,8 +89,12 @@ pub type Key {
   FilterAllTypes
   FilterAllPatients
   FilterAllUsers
+  FilterAllRoles
+  FilterAllLevels
+  FilterAllStudiesSeries
 
   // --- Layout ---
+  SkipToContent
   FooterCopyright(project_title: String, project_description: String)
 
   // --- Login ---
@@ -449,6 +454,8 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, BtnEdit -> "Изменить"
     En, BtnChange -> "Change"
     Ru, BtnChange -> "Изменить"
+    En, BtnClose -> "Close"
+    Ru, BtnClose -> "Закрыть"
     En, BtnCancel -> "Cancel"
     Ru, BtnCancel -> "Отмена"
     En, BtnUnassign -> "Unassign"
@@ -571,8 +578,16 @@ pub fn translate(locale: Locale, key: Key) -> String {
     Ru, FilterAllPatients -> "Все пациенты"
     En, FilterAllUsers -> "All Users"
     Ru, FilterAllUsers -> "Все пользователи"
+    En, FilterAllRoles -> "All Roles"
+    Ru, FilterAllRoles -> "Все роли"
+    En, FilterAllLevels -> "All Levels"
+    Ru, FilterAllLevels -> "Все уровни"
+    En, FilterAllStudiesSeries -> "All Studies / Series"
+    Ru, FilterAllStudiesSeries -> "Все исследования / серии"
 
     // --- Layout ---
+    En, SkipToContent -> "Skip to content"
+    Ru, SkipToContent -> "К содержимому"
     // No year: a hardcoded one goes stale and the current one is not tracked.
     En, FooterCopyright(title, desc) -> "© " <> title <> " — " <> desc
     Ru, FooterCopyright(title, desc) -> "© " <> title <> " — " <> desc

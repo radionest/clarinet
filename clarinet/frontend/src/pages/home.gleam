@@ -342,7 +342,7 @@ fn stats_section(shared: Shared) -> Element(Msg) {
   let records_count =
     list.length(cache.bucket_items(shared.cache, admin_records_key()))
   html.div([attribute.class("dashboard-section")], [
-    html.h3([], [html.text(t(i18n.HomeOverview))]),
+    html.h2([], [html.text(t(i18n.HomeOverview))]),
     html.div([attribute.class("stats-grid")], [
       stat_card(
         label: t(i18n.HomeStudies),
@@ -385,7 +385,7 @@ fn stat_card(
 fn recent_activity(shared: Shared) -> Element(Msg) {
   let t = shared.translate
   html.div([attribute.class("dashboard-section")], [
-    html.h3([], [html.text(t(i18n.HomeRecentStudies))]),
+    html.h2([], [html.text(t(i18n.HomeRecentStudies))]),
     html.div([attribute.class("recent-list")], [
       case dict.to_list(shared.cache.studies) {
         [] ->
@@ -471,7 +471,7 @@ fn take_task_section(model: Model, shared: Shared) -> Element(Msg) {
       ])
   }
   html.div([attribute.class("dashboard-section")], [
-    html.h3([], [html.text(t(i18n.HomeTakeTask))]),
+    html.h2([], [html.text(t(i18n.HomeTakeTask))]),
     body,
   ])
 }
@@ -496,7 +496,7 @@ fn worklist_section(
 ) -> Element(Msg) {
   let t = shared.translate
   html.div([attribute.class("dashboard-section")], [
-    html.h3([], [html.text(t(i18n.HomeMyTasks))]),
+    html.h2([], [html.text(t(i18n.HomeMyTasks))]),
     html.div(
       [attribute.class("worklist")],
       list.map(worklist_groups, fn(g) {

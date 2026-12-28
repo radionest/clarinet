@@ -51,7 +51,7 @@ make test-integration           # Integration tests only
 make test-all-stages            # Full pipeline (40min timeout): lint → unit → schema‖VM → fast → PG → E2E
                                 # SKIP_VM=1 / SKIP_SCHEMA=1 to skip heavy stages, KEEP_VM=1 to keep VM
 
-# Database (Alembic wrappers)
+# Database (Alembic wrappers — local scratch alembic/ only; framework ships no migrations)
 make db-upgrade                 # Apply migrations
 make db-downgrade               # Rollback last migration
 make db-migration               # Create new migration
@@ -122,7 +122,7 @@ Avoid: direct loguru import (use `from clarinet.utils.logger import logger`), sy
 - `ExitWorktree(remove)` requires `discard_changes=true` if there are commits not in main (even if already pushed)
 - **`gh pr merge --delete-branch` from inside a worktree leaves it on a deleted branch** — `git status` later shows "no branch / detached". Run `gh pr merge` from main and then `ExitWorktree(remove, discard_changes=true)`, or skip `--delete-branch` and let `ExitWorktree(remove)` clean up locally
 - **For PRs in review prefer `ExitWorktree(keep)` until merge** — review cycles need the same branch back; `EnterWorktree` only creates new branches, so resuming after `remove` means manual `git worktree add` (awkward, easy to violate "no branch switch in root")
-- **`gh pr create` gated by pre-PR review hook — run `Agent(subagent_type=pr-diff-reviewer)` BEFORE the FIRST `gh pr create`, not before merge.** Issues found pre-create cost one review cycle; the same issues found mid-review cost N cycles (real incident: PR #257 followups U2/B1). The gate and the agent definition are tracked in the repo: `.claude/hooks/pre-pr-review.py` + `.claude/agents/pr-diff-reviewer.md`. `SKIP_PR_REVIEW=1` is **forbidden** unless the user explicitly asks for it. Re-running before merge is only needed for substantive changes after review feedback — for ≤20 lines of edits to already-reviewed files the hook auto-updates the marker
+- **`gh pr create` gated by pre-PR review hook — run the review BEFORE the FIRST `gh pr create`, not before merge.** Issues found pre-create cost one review cycle; the same issues found mid-review cost N cycles (real incident: PR #257 followups U2/B1). Per harness: **Claude Code** — `Agent(subagent_type=pr-diff-reviewer)`; the subagent orchestrates the ensemble itself (definition `.claude/agents/pr-diff-reviewer.md`, gate `.claude/hooks/pre-pr-review.py`). **zcode** — `/pr-diff-review` from the reviewed worktree: the main session orchestrates the ensemble, because a zcode subagent has no `Agent` tool and cannot spawn reviewers; `Agent(subagent_type=pr-diff-reviewer)` alone is the serial single-agent fallback there (definition `.zcode/agents/pr-diff-reviewer.md`, skill `.zcode/skills/pr-diff-review/`, gate `~/.zcode/hooks/pre-pr-review.py`). Each harness reads its own directory only — zcode never loads `.claude/`, Claude Code never loads `.zcode/` — so the two definitions carry the same procedure and checklist and must be changed together. Gates and agents resolve the branch from their cwd. `SKIP_PR_REVIEW=1` is **forbidden** unless the user explicitly asks for it. Re-running before merge is only needed for substantive changes after review feedback — for ≤20 lines of edits to already-reviewed files the hook auto-updates the marker
 - The Stop hook blocks session end in a worktree — ask the user to choose:
   1. **Push + PR**: commit all → `git push -u origin <branch>` → `Agent(pr-diff-reviewer)` → `gh pr create` → `ExitWorktree(keep)` (remove only after PR merges)
   2. **Keep**: `ExitWorktree(keep)` — worktree stays for later
@@ -138,7 +138,7 @@ Avoid: direct loguru import (use `from clarinet.utils.logger import logger`), sy
 - Docstrings on non-trivial public functions
 - No secrets in code
 - Conventional commit messages
-- DB migrations created for schema changes
+- Schema change → CHANGELOG "Downstream migration" note (the framework ships no migrations — `docs/kb/persistence.md`)
 
 ## Documentation Structure
 
@@ -151,7 +151,7 @@ Avoid: direct loguru import (use `from clarinet.utils.logger import logger`), sy
 |---|---|
 | [Architecture](docs/kb/architecture.md) | layers, DI, exception flow, lifespan order, async-session rule |
 | [Domain model](docs/kb/domain-model.md) | patient/study/series/record, record types, status lifecycle, audit, RBAC |
-| [Persistence](docs/kb/persistence.md) | SQLModel + repository conventions, eager loading, migrations, PG-only pitfalls |
+| [Persistence](docs/kb/persistence.md) | SQLModel + repository conventions, eager loading, migrations, SQLite/PostgreSQL pitfalls |
 | [clarinet_plan package](docs/kb/plan-package.md) | project config modes, custom-code loading, fail-fast contract |
 | [RecordFlow](docs/kb/recordflow.md) | workflow DSL, triggers, evaluation context, invalidation semantics |
 | [Pipeline](docs/kb/pipeline.md) | TaskIQ queues, task contract, chains, retry/DLQ, run audit |

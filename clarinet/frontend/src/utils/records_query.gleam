@@ -2,7 +2,8 @@
 //
 // The filter dict (used by `pages/admin.gleam`, `pages/records/list.gleam`,
 // and the URL/localStorage round-trip) stores user-facing keys: "status",
-// "record_type", "patient", "user", plus "sort"/"sort_dir". This module
+// "record_type", "role", "level", "patient", "study_series", "user", plus
+// "sort"/"sort_dir". This module
 // converts those into the structured `RecordsQuery` that becomes the
 // bucket key — same filters → same key → same cache entry, like
 // TanStack Query's `queryKey`.
@@ -27,7 +28,14 @@ import utils/record_filters
 pub fn from_filters(filters: Dict(String, String)) -> RecordsQuery {
   let record_status = dict.get(filters, "status") |> option.from_result
   let record_type_name = dict.get(filters, "record_type") |> option.from_result
+  let role_name = dict.get(filters, "role") |> option.from_result
+  let level = dict.get(filters, "level") |> option.from_result
   let patient_id = dict.get(filters, "patient") |> option.from_result
+  let #(study_uid, series_uid) = case dict.get(filters, "study_series") {
+    Ok("study:" <> uid) if uid != "" -> #(Some(uid), None)
+    Ok("series:" <> uid) if uid != "" -> #(None, Some(uid))
+    _ -> #(None, None)
+  }
   let raw_user = dict.get(filters, "user") |> option.from_result
   let #(user_id, wo_user) = case raw_user {
     Some(v) ->
@@ -39,8 +47,11 @@ pub fn from_filters(filters: Dict(String, String)) -> RecordsQuery {
   }
   RecordsQuery(
     patient_id: patient_id,
-    study_uid: None,
+    study_uid: study_uid,
+    series_uid: series_uid,
     record_type_name: record_type_name,
+    role_name: role_name,
+    level: level,
     record_status: record_status,
     user_id: user_id,
     wo_user: wo_user,

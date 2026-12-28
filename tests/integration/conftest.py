@@ -22,7 +22,7 @@ from tests.config import (
     SLICER_HOST,
     SLICER_PORT,
 )
-from tests.utils.rabbitmq import skip_unless_rabbitmq_reachable
+from tests.utils.rabbitmq import delete_run_resources, skip_unless_rabbitmq_reachable
 
 # ─── Pipeline / RabbitMQ fixtures ────────────────────────────────────────────
 
@@ -267,40 +267,12 @@ async def _purge_test_queues(
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def _delete_test_resources(
-    rabbitmq_url: str,
     test_exchange: str,
     test_queues: dict[str, str],
 ) -> AsyncGenerator[None]:
     """Session finalizer: delete test queues and exchange from RabbitMQ."""
     yield
-
-    import asyncio
-
-    import aio_pika
-
-    try:
-        connection = await asyncio.wait_for(aio_pika.connect(rabbitmq_url), timeout=5)
-        async with connection:
-            channel = await connection.channel()
-            # Delete main queues AND their .delay counterparts
-            all_queue_names = list(test_queues.values())
-            for name in list(all_queue_names):
-                all_queue_names.append(f"{name}.delay")
-            for queue_name in all_queue_names:
-                try:
-                    queue = await channel.declare_queue(queue_name, passive=True)
-                    await queue.delete()
-                except Exception:
-                    pass
-            try:
-                exchange = await channel.declare_exchange(
-                    test_exchange, aio_pika.ExchangeType.DIRECT, passive=True
-                )
-                await exchange.delete()
-            except Exception:
-                pass
-    except Exception:
-        pass
+    await delete_run_resources(test_queues.values(), test_exchange)
 
 
 @pytest.fixture(autouse=False)

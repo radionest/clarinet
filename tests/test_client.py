@@ -5,12 +5,12 @@ This module provides integration tests for the ClarinetClient,
 using real FastAPI server and database.
 """
 
-from datetime import UTC, datetime
+import json
+from datetime import UTC, date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
-import orjson
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,7 @@ from clarinet.models.patient import Patient
 from clarinet.models.record import Record
 from clarinet.models.study import Series, Study
 from clarinet.models.user import User
+from clarinet.utils.serialization import json_dumps_bytes
 from tests.utils.factories import make_patient, seed_record
 
 
@@ -856,7 +857,7 @@ class TestJSONSerialization:
         async def mock_request(method, url, **kwargs):
             captured["content"] = kwargs.get("content", b"")
             captured["content_type"] = kwargs.get("headers", {}).get("Content-Type", "")
-            assert "json" not in kwargs, "client should not pass json= after orjson rewrite"
+            assert "json" not in kwargs, "client should not pass json= after the content rewrite"
             return httpx.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
@@ -874,12 +875,31 @@ class TestJSONSerialization:
         )
 
         assert captured["content_type"] == "application/json"
-        body = orjson.loads(captured["content"])
+        # jiter writes an aware UTC datetime with a Z suffix (orjson wrote +00:00)
+        assert b'"at":"2026-01-01T12:00:00Z"' in captured["content"]
+        body = json.loads(captured["content"])
         assert body == {
             "source_id": str(source_id),
             "items": [str(nested_id)],
-            "at": when.isoformat(),
+            "at": "2026-01-01T12:00:00Z",
         }
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (datetime(2026, 1, 1, 12, tzinfo=UTC), b'"2026-01-01T12:00:00Z"'),
+            (datetime(2026, 1, 1, 12, 0, 0, 123456, tzinfo=UTC), b'"2026-01-01T12:00:00.123456Z"'),
+            (
+                datetime(2026, 1, 1, 12, tzinfo=timezone(timedelta(hours=3))),
+                b'"2026-01-01T12:00:00+03:00"',
+            ),
+            (datetime.fromisoformat("2026-01-01T12:00:00"), b'"2026-01-01T12:00:00"'),
+            (date(2026, 1, 1), b'"2026-01-01"'),
+        ],
+    )
+    def test_json_dumps_bytes_datetime_wire_format(self, value: object, expected: bytes) -> None:
+        """jiter's datetime output is the wire format of client bodies and DLQ payloads."""
+        assert json_dumps_bytes(value) == expected
 
     @pytest.mark.asyncio
     async def test_request_without_json_kwarg_untouched(self) -> None:

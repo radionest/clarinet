@@ -24,8 +24,9 @@ erDiagram
 Records may additionally form a tree among themselves through
 `Record.parent_record_id`, independently of the DICOM hierarchy — a
 self-referencing FK with **`ON DELETE CASCADE`**, so a DB-level delete removes
-descendants rather than orphaning them. Parent existence is validated in
-`RecordService.create_record()`.
+descendants rather than orphaning them. Parent existence and same-patient
+membership are validated in `RecordService.create_record()` — a parent from
+another patient is rejected with 422.
 
 ## Levels
 
