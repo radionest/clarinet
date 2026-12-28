@@ -3133,6 +3133,31 @@ class TestConformLayeredSegToGrid:
 
         assert is_conform_repairable(seg_path) is True
 
+    def test_is_conform_repairable_accepts_an_uppercase_layered_nrrd(self, tmp_path: Path) -> None:
+        """#570: the layered probe must not depend on the extension's case — a
+        misclassified 4-D file would fall through to the 3-D rule (uint8-only)."""
+        shape = (6, 7, 5)
+        seg_path = tmp_path / "LAYERED_UPPER.SEG.NRRD"
+        nrrd.write(
+            str(seg_path),
+            np.zeros((2, *shape), dtype=np.uint16),
+            {
+                "space": "left-posterior-superior",
+                "kinds": ["list", "domain", "domain", "domain"],
+                "space directions": np.vstack([np.full(3, np.nan), np.eye(3)]),
+                "space origin": np.array([0.0, 0.0, 0.0]),
+                "encoding": "raw",
+                "Segment0_Name": "cortex",
+                "Segment0_LabelValue": "1",
+                "Segment0_Layer": "0",
+                "Segment1_Name": "lesion",
+                "Segment1_LabelValue": "2",
+                "Segment1_Layer": "1",
+            },
+        )
+
+        assert is_conform_repairable(seg_path) is True
+
     def test_conform_4d_layered_relabels_space_to_lps(self, tmp_path: Path) -> None:
         """A layered source whose header carries a foreign `space` (RAS) must still
         write LPS-labeled output. `_conform_layered_seg` builds `new_header` from the

@@ -803,7 +803,10 @@ def is_conform_repairable(seg_path: Path) -> bool:
 
 
 def _is_layered_nrrd(path: Path) -> bool:
-    return ".nrrd" in path.suffixes and len(nrrd.read_header(str(path))["sizes"]) == 4
+    return (
+        ".nrrd" in [s.lower() for s in path.suffixes]
+        and len(nrrd.read_header(str(path))["sizes"]) == 4
+    )
 
 
 def _on_disk_dtype(path: Path) -> np.dtype | None:
