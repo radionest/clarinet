@@ -112,7 +112,11 @@ definition and fingerprint endpoints stay open for workers).
   (`ConnectionError`, `TimeoutError`) retry normally.
 - `DLQPublisher` holds one shared AMQP connection to `settings.dlq_queue_name`,
   created in `create_broker()` and shared by `DeadLetterMiddleware` (which owns
-  its lifecycle) and `PipelineChainMiddleware`.
+  its lifecycle) and `PipelineChainMiddleware`. Payloads serialize with
+  `json_dumps_bytes(..., null_non_finite=True)`: non-finite floats in failed
+  `args`/`kwargs` or error detail become `null` (with a warning listing their
+  JSON Pointer paths) rather than invalid `NaN`/`Infinity` tokens that would
+  make the DLQ message unparseable for strict consumers.
 - Middleware order is **Retry → Logging → Audit → DeadLetter → Chain**;
   DeadLetter must precede Chain so the publisher is started before Chain needs it.
 - `pipeline_ack_type` defaults to `when_executed`, so a worker crash redelivers.

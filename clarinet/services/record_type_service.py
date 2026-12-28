@@ -18,6 +18,7 @@ from clarinet.services.schema_hydration import hydrate_schema
 from clarinet.utils.file_link_sync import sync_file_links
 from clarinet.utils.logger import logger
 from clarinet.utils.validation import validate_json_by_schema, validate_json_by_schema_partial
+from clarinet.utils.validators import validate_finite_record_data
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -250,6 +251,7 @@ class RecordTypeService:
                 (structured ``errors`` list in 422 payload).
             ValidationError: If the schema itself is invalid.
         """
+        validate_finite_record_data(data)
         if record.record_type.data_schema:
             hydrated = await hydrate_schema(record.record_type.data_schema, record, self.session)
             validate_json_by_schema(data, hydrated)
@@ -337,6 +339,7 @@ class RecordTypeService:
             RecordDataValidationError: If schema or validator checks fail.
             ValidationError: If the schema itself is invalid.
         """
+        validate_finite_record_data(data)
         if record.record_type.data_schema:
             hydrated = await hydrate_schema(record.record_type.data_schema, record, self.session)
             validate_json_by_schema_partial(data, hydrated)

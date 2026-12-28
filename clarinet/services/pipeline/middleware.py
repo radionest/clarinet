@@ -119,7 +119,7 @@ class DLQPublisher:
 
         await self._channel.default_exchange.publish(
             aio_pika.Message(
-                body=json_dumps_bytes(payload),
+                body=json_dumps_bytes(payload, null_non_finite=True),
                 content_type="application/json",
                 delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
             ),

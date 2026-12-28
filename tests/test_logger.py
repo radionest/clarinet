@@ -29,6 +29,13 @@ class TestJsonDumps:
         # No extra spaces — compact format
         assert " " not in result or result == json.dumps({"key": "value"}, separators=(",", ":"))
 
+    def test_non_finite_floats_become_null(self) -> None:
+        """Log lines never carry NaN/Infinity tokens that break strict JSON parsers."""
+        from clarinet.utils.logger import _json_dumps
+
+        result = _json_dumps({"v": float("nan"), "w": float("inf")})
+        assert result == '{"v":null,"w":null}'
+
     def test_non_serializable_fallback(self) -> None:
         from pathlib import Path
 

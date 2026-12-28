@@ -693,6 +693,34 @@ class TestDLQPublisher:
         assert json.loads(message.body) == payload
         assert call_args[1]["routing_key"] == "clarinet.dead_letter"
 
+    @pytest.mark.asyncio
+    async def test_publish_non_finite_args_serialized_as_strict_json_null(self):
+        """Failed task args containing NaN/inf must not produce non-standard DLQ JSON."""
+        import json
+
+        from clarinet.services.pipeline.middleware import DLQPublisher
+
+        publisher = DLQPublisher(queue_name="clarinet.dead_letter")
+        mock_channel = AsyncMock()
+        publisher._channel = mock_channel
+
+        await publisher.publish(
+            {
+                "task_name": "t",
+                "args": [float("nan"), 2.5],
+                "kwargs": {"scale": float("inf")},
+            }
+        )
+
+        body = mock_channel.default_exchange.publish.call_args[0][0].body
+
+        def _reject(c: str) -> object:
+            raise AssertionError(f"Non-standard JSON constant in DLQ body: {c}")
+
+        decoded = json.loads(body, parse_constant=_reject)
+        assert decoded["args"] == [None, 2.5]
+        assert decoded["kwargs"] == {"scale": None}
+
 
 class TestDeadLetterMiddleware:
     """Tests for DeadLetterMiddleware routing logic."""

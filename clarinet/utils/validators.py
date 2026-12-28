@@ -4,12 +4,15 @@ Provides reusable validators used by both config-level primitives
 and database-level models to enforce consistent naming conventions.
 """
 
+import math
 import re
 from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
 from pydicom.datadict import tag_for_keyword
+
+from clarinet.exceptions.domain import FieldError, RecordDataValidationError
 
 SLUG_RE = re.compile(r"^[a-z][-a-z0-9]{0,29}$")
 
@@ -54,13 +57,89 @@ def validate_slug(value: str) -> str:
     return value
 
 
-def validate_json_safe(value: Any) -> Any:
-    """Reject integers outside i64 range in nested JSON structures.
+MAX_NON_FINITE_PATHS = 20
 
-    The bound started as orjson's serializer limit and outlived it: kept on
-    purpose after the move to jiter (``clarinet.utils.serialization``) so a
-    codec swap does not silently widen what RecordType schemas accept.
+
+def _pointer_key(key: object) -> str:
+    """Escape one object key per RFC 6901 (JSON Pointer)."""
+    return str(key).replace("~", "~0").replace("/", "~1")
+
+
+def find_non_finite_paths(value: Any, limit: int = MAX_NON_FINITE_PATHS) -> list[str]:
+    """Return JSON Pointer paths of up to *limit* non-finite floats in *value*.
+
+    Uses ``""`` for the document root, matching ``FieldError.path``. Only
+    ``float`` (and its subclasses) is checked: those are what ``json.loads``
+    produces from ``NaN``/``Infinity`` tokens.
     """
+    found: list[str] = []
+    _collect_non_finite(value, "", found, limit)
+    return found
+
+
+def _collect_non_finite(value: Any, path: str, found: list[str], limit: int) -> None:
+    if len(found) >= limit:
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            found.append(path)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _collect_non_finite(item, f"{path}/{_pointer_key(key)}", found, limit)
+            if len(found) >= limit:
+                return
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _collect_non_finite(item, f"{path}/{index}", found, limit)
+            if len(found) >= limit:
+                return
+
+
+def validate_finite_floats(value: Any) -> None:
+    """Raise ``ValueError`` if *value* contains a ``NaN`` or infinite float.
+
+    Non-finite floats parse from Python-style ``NaN``/``Infinity`` JSON tokens
+    (accepted by stdlib ``json.loads``, hence by Starlette) but are not valid
+    RFC 8259 JSON: PostgreSQL ``JSONB`` and strict JSON readers reject them.
+    """
+    paths = find_non_finite_paths(value, limit=1)
+    if paths:
+        raise ValueError(f"Non-finite float is not valid JSON at {paths[0] or '<root>'}")
+
+
+def validate_finite_record_data(data: dict[str, Any]) -> None:
+    """Raise ``RecordDataValidationError`` (422) on non-finite floats in record data.
+
+    Carries one ``FieldError`` per offending JSON Pointer path (capped at
+    ``MAX_NON_FINITE_PATHS``) so the form UI highlights the offending fields,
+    even on schema-less types or ``?status=failed`` submissions that skip
+    JSON Schema validation.
+    """
+    paths = find_non_finite_paths(data)
+    if paths:
+        raise RecordDataValidationError(
+            [
+                FieldError(
+                    path=p,
+                    message=f"Non-finite float is not valid JSON at {p or '<root>'}",
+                    code="non_finite_float",
+                )
+                for p in paths
+            ]
+        )
+
+
+def validate_json_safe(value: Any) -> Any:
+    """Reject out-of-i64 integers and non-finite floats in nested JSON structures.
+
+    The integer bound started as orjson's serializer limit and outlived it: kept on
+    purpose after the move to jiter (``clarinet.utils.serialization``) so a
+    codec swap does not silently widen what RecordType schemas accept. Non-finite
+    floats (``default``/``const``/``enum`` values in a schema) are rejected for the
+    same reason — they are not valid JSON Schema values.
+    """
+    validate_finite_floats(value)
     nested: Iterable[Any] = ()
     match value:
         case int() if not isinstance(value, bool):

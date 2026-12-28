@@ -142,7 +142,25 @@ route and emits a `FastAPIDeprecationWarning` on each response. The JSON codec
 `clarinet/utils/serialization.py` (HTTP client, logger, pipeline DLQ) and
 writes an aware UTC datetime with a `Z` suffix. The 64-bit-integer guard
 `validate_json_safe` on `RecordType` fields predates the swap and stays so
-the accepted range does not widen — it is no longer a codec limit.
+the accepted range does not widen — it is no longer a codec limit; it also
+rejects non-finite floats in `data_schema`/`ui_schema`.
+
+Non-finite floats (`NaN`, `Infinity`, `-Infinity`) are not valid RFC 8259 JSON:
+Starlette's stdlib `json.loads` parses those tokens, but PostgreSQL `JSONB`,
+browser `JSON.parse` and strict DLQ readers reject them. Clarinet splits them
+at the boundary (`clarinet/utils/validators.py`): incoming record data is
+rejected with 422 (`validate_finite_record_data` raises
+`RecordDataValidationError` with `code="non_finite_float"` and JSON Pointer
+paths — runs inside `RecordService.create_record`/`submit_data`/`update_data`,
+`validate_record_data(_partial)` and `_process_submission` even when
+`?status=failed` sets `skip_validation`); `RecordCreate` itself deliberately
+has no Pydantic validator for this because FastAPI's `RequestValidationError`
+handler fails to encode `nan` in the error's `input` and degrades the 422
+payload. Outgoing DLQ bodies and JSON log lines pass
+`null_non_finite=True` to `json_dumps_bytes`, which rewrites non-finite floats
+to `null` and logs a warning with their JSON Pointer paths; `ClarinetClient`
+request bodies keep jiter's default so the API's 422 rejects them instead of
+silently nulling them.
 
 ## Frontend
 

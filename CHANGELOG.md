@@ -768,10 +768,17 @@
   of `…+00:00`: client bodies and DLQ payloads carrying one change form, and
   so does record data submitted through the client, since it is stored as
   sent. A `Decimal` becomes a JSON number instead of a string, so a
-  `str`-typed API field rejects it. A non-finite float becomes the
-  non-standard `NaN` / `Infinity` token instead of `null`, which strict JSON
-  parsers outside Python reject. The API parses both datetime forms into the
-  same value.
+  `str`-typed API field rejects it. The API parses both datetime forms into
+  the same value. Non-finite floats: record data (every `/data` submit, update,
+  prefill and `?status=failed` path plus `POST /records/`) and `RecordType`
+  `data_schema`/`ui_schema` now reject `NaN`/`Infinity` with **422** (structured
+  `errors` entries carry `code: "non_finite_float"` and the JSON Pointer
+  `path`), because Python's JSON parser accepts `NaN`/`Infinity` tokens while
+  PostgreSQL `JSONB`, browser `JSON.parse` and strict DLQ consumers reject them.
+  DLQ payloads and JSON log lines keep `jiter`'s compact bytes for everything
+  else but serialize non-finite floats in failed task `args`/`kwargs` or
+  context as `null` (as orjson did) and log a warning listing their JSON
+  Pointer paths, so a DLQ message is always parseable and never silently lost.
 
 ### Added
 

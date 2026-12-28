@@ -92,6 +92,7 @@ from clarinet.services.schema_hydration import hydrate_schema
 from clarinet.services.slicer.context import build_slicer_context_async
 from clarinet.settings import settings
 from clarinet.types import RecordData
+from clarinet.utils.validators import validate_finite_record_data
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -641,6 +642,7 @@ async def _process_submission(
     # Skip validation when submitting with a non-finished status (e.g. failed) —
     # error data won't match the record type schema and files may not exist.
     skip_validation = not is_update and new_status != RecordStatus.finished
+    validate_finite_record_data(data)
 
     validated_data = (
         data if skip_validation else await rt_service.validate_record_data(record, data)

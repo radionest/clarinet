@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 def _json_dumps(data: dict[str, Any]) -> str:
     """Serialize dict to compact JSON string using the project JSON helper."""
-    return json_dumps_bytes(data).decode()
+    return json_dumps_bytes(data, null_non_finite=True).decode()
 
 
 _SENSITIVE_KEY = r"(?:password|token|secret|api[_-]?key|auth|credentials?|private[_-]?key)"

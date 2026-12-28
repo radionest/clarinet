@@ -148,3 +148,31 @@ class TestUiSchemaOnRecordTypeBase:
 
         model = RecordTypeBase(name="rt-a", ui_schema={"x": {"size": 2**63 - 1}})
         assert model.ui_schema == {"x": {"size": 2**63 - 1}}
+
+    def test_validate_data_schema_rejects_non_finite_float(self):
+        """Non-finite floats in a schema (e.g. default: NaN) are rejected."""
+        from clarinet.models.record_type import RecordTypeBase
+
+        with pytest.raises(ValidationError, match="Non-finite float"):
+            RecordTypeBase(name="rt-a", data_schema={"default": float("nan")})
+
+
+class TestFindNonFinitePaths:
+    """Unit tests for find_non_finite_paths / validate_finite_floats."""
+
+    def test_json_pointer_escaping_and_indices(self):
+        from clarinet.utils.validators import find_non_finite_paths
+
+        data = {"a/b~c": [1.0, {"d": float("-inf")}], "e": float("nan")}
+        assert find_non_finite_paths(data) == ["/a~1b~0c/1/d", "/e"]
+
+    def test_limit_caps_results(self):
+        from clarinet.utils.validators import find_non_finite_paths
+
+        data = {str(i): float("nan") for i in range(50)}
+        assert len(find_non_finite_paths(data, limit=5)) == 5
+
+    def test_finite_data_passes_validate_finite_floats(self):
+        from clarinet.utils.validators import validate_finite_floats
+
+        validate_finite_floats({"a": 0.0, "b": [-1.5, 2], "c": "NaN"})
