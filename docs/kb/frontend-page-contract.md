@@ -1,6 +1,6 @@
 ---
 description: Frontend page module contract — MVU lifecycle, Shared/OutMsg, effects, LoadStatus, cache, errors
-paths:
+applies_to:
   - "clarinet/frontend/src/**/*.gleam"
   - "clarinet/frontend/test/**/*.gleam"
 ---

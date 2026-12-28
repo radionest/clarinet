@@ -1,6 +1,6 @@
 ---
 description: Frontend API layer, routing under sub-path deploys, list-page pattern, formosh forms, server-sanitized HTML
-paths:
+applies_to:
   - "clarinet/frontend/src/**/*.gleam"
   - "clarinet/frontend/test/**/*.gleam"
 ---

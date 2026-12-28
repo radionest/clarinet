@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "tests/**"
   - "scripts/run_tests.sh"
 ---

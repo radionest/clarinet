@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "clarinet/services/slicer/context*.py"
   - "clarinet/services/slicer/service.py"
   - "tasks/**/slicer_hydrators.py"

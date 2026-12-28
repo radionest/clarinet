@@ -1,6 +1,6 @@
 ---
 description: Record data API — submit/update/prefill flow and context_info markdown sidecar
-paths:
+applies_to:
   - "plan/workflows/**"
   - "examples/**/plan/workflows/**"
 ---

@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "clarinet/api/dependencies.py"
   - "clarinet/api/routers/**"
 ---

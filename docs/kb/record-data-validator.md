@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "plan/validators*.py"
   - "plan/validators/**"
   - "examples/**/plan/validators*.py"
