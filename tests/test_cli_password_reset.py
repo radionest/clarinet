@@ -15,6 +15,7 @@ from sqlmodel import select
 from clarinet.cli.main import main
 from clarinet.models.auth import AccessToken
 from clarinet.models.user import User
+from clarinet.settings import settings
 from clarinet.utils.admin import reset_user_password
 from clarinet.utils.auth import get_password_hash, verify_password
 from tests.utils.factories import make_user
@@ -128,15 +129,37 @@ async def test_reset_revokes_sessions(test_session: AsyncSession) -> None:
     assert remaining == []
 
 
-def _run_cli_reset(new_password: str, mock_reset: AsyncMock) -> None:
-    """Invoke the ``admin reset-password`` CLI branch with patched prompts + helper."""
-    argv = ["clarinet", "admin", "reset-password", "--username", "op@example.com"]
+def _run_cli_reset(reset_mock: AsyncMock, *argv: str, password: str = "new-cli-pass") -> None:
+    """Invoke ``clarinet admin reset-password`` through ``main()`` with stubbed I/O."""
+
     with (
-        patch.object(sys, "argv", argv),
-        patch("getpass.getpass", side_effect=[new_password, new_password]),
-        patch("clarinet.utils.admin.reset_user_password", mock_reset),
+        patch.object(sys, "argv", ["clarinet", "admin", "reset-password", *argv]),
+        patch("getpass.getpass", side_effect=[password, password]),
+        patch("clarinet.utils.admin.reset_user_password", reset_mock),
     ):
         main()
+
+
+def test_cli_defaults_username_to_settings_admin_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bare reset-password targets ``settings.admin_email`` (#659) — the lookup is by
+    ``User.email``, so the old 'admin' default could never match."""
+    monkeypatch.setattr(settings, "admin_email", "custom-admin@test.com")
+    reset_mock = AsyncMock(return_value=True)
+
+    _run_cli_reset(reset_mock)  # success path: no SystemExit
+
+    reset_mock.assert_awaited_once_with("custom-admin@test.com", "new-cli-pass")
+
+
+def test_cli_exits_nonzero_when_reset_fails() -> None:
+    """Unknown user (helper returns False) → SystemExit(1), not silent success (#659)."""
+    reset_mock = AsyncMock(return_value=False)
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run_cli_reset(reset_mock, "--username", "ghost@test.com")
+
+    assert excinfo.value.code == 1
+    reset_mock.assert_awaited_once_with("ghost@test.com", "new-cli-pass")
 
 
 class TestCliPasswordLengthGate:
@@ -145,18 +168,18 @@ class TestCliPasswordLengthGate:
     @pytest.mark.parametrize("bad_password", ["a" * 7, "a" * 19])
     def test_reset_rejects_out_of_bounds_password(self, bad_password: str) -> None:
         """Out-of-bounds password: error + exit code 1, reset helper never runs."""
-        mock_reset = AsyncMock(return_value=True)
+        reset_mock = AsyncMock(return_value=True)
 
-        with pytest.raises(SystemExit) as exc_info:
-            _run_cli_reset(bad_password, mock_reset)
+        with pytest.raises(SystemExit) as excinfo:
+            _run_cli_reset(reset_mock, "--username", "op@example.com", password=bad_password)
 
-        assert exc_info.value.code == 1
-        mock_reset.assert_not_awaited()
+        assert excinfo.value.code == 1
+        reset_mock.assert_not_awaited()
 
     def test_reset_accepts_in_bounds_password(self) -> None:
         """An in-bounds password goes through to ``reset_user_password``."""
-        mock_reset = AsyncMock(return_value=True)
+        reset_mock = AsyncMock(return_value=True)
 
-        _run_cli_reset("a" * 12, mock_reset)
+        _run_cli_reset(reset_mock, "--username", "op@example.com", password="a" * 12)
 
-        mock_reset.assert_awaited_once_with("op@example.com", "a" * 12)
+        reset_mock.assert_awaited_once_with("op@example.com", "a" * 12)

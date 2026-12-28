@@ -19,6 +19,16 @@
     font-weight: 600;
 }
 
+/* The toolbar title kept the h4 look after the no-skip heading outline
+   (#765) renumbered it to h2: undo the display-serif h1/h2 styles from
+   reset.css. */
+.slicer-toolbar-header h2 {
+    font-family: inherit;
+    font-size: 1.05rem;
+    letter-spacing: normal;
+    line-height: inherit;
+}
+
 .slicer-toolbar-actions {
     display: flex;
     gap: var(--spacing-sm);

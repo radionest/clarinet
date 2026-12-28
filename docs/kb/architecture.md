@@ -48,6 +48,13 @@ them onto HTTP responses, so routers need no error handling of their own. The
 API layer may also raise the ready-made shortcuts in `clarinet.exceptions.http`
 (`NOT_FOUND`, `CONFLICT`, …) — **repositories must never import them**.
 
+Business conflicts are part of the API contract: an endpoint that can answer
+409 names its cause in the decorator — `responses={409: {"description":
+"<cause>"}}` — and `tests/test_api_409_declarations.py` rejects a cause-less
+declaration. The record and user routers put a cause-less `409: "Conflict"`
+on every operation, so that default does not count as naming the cause.
+Per-endpoint causes are tabulated in `.claude/rules/api-urls.md`.
+
 ## AsyncSession is not concurrency-safe
 
 Every repository in one request shares a single `AsyncSession`, and therefore a
@@ -130,10 +137,12 @@ Routers carry no `prefix=` of their own; every prefix is assigned by
 JSON responses use FastAPI's default serialization: `create_app` sets no
 `default_response_class`, since a custom class (the deprecated `ORJSONResponse`
 was one) disables FastAPI's direct Pydantic-to-JSON-bytes path for every typed
-route and emits a `FastAPIDeprecationWarning` on each response. orjson itself
-lives only in `clarinet/utils/serialization.py` (HTTP client, logger, pipeline
-DLQ); its 64-bit-integer limit is enforced where input arrives, by
-`validate_json_safe` on `RecordType` fields, not at response rendering.
+route and emits a `FastAPIDeprecationWarning` on each response. The JSON codec
+(jiter, which replaced the unpatched orjson) lives only in
+`clarinet/utils/serialization.py` (HTTP client, logger, pipeline DLQ) and
+writes an aware UTC datetime with a `Z` suffix. The 64-bit-integer guard
+`validate_json_safe` on `RecordType` fields predates the swap and stays so
+the accepted range does not widen — it is no longer a codec limit.
 
 ## Frontend
 

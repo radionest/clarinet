@@ -189,8 +189,10 @@ PYTEST_UNIT_MARKERS := $(PYTEST_NO_EXT_MARKERS) and not packaging
 PYTEST_WORKERS ?= 10
 
 # PostgreSQL backend for migration tests / test-all-stages stage 2b/6
-# Precedence: shell env > .env.test > default — same as tests/config.py.
-env_test_or = $(or $(shell sed -n 's/^$(1)=//p' .env.test 2>/dev/null | tail -n1),$(2))
+# Precedence: shell env > .env.test > default — same as tests/config.py,
+# including inline-comment stripping: " # ..." after the value is dropped,
+# while a # inside quotes ("a # b") or without preceding whitespace survives.
+env_test_or = $(or $(shell sed -n -E '/^$(1)=/ { s/^$(1)="([^"]*)".*$$/\1/p; s/^$(1)=\x27([^\x27]*)\x27.*$$/\1/p; t; /^$(1)=["\x27]/! { s/[[:space:]][[:space:]]*\#.*$$//; s/^$(1)=//; p } }' .env.test 2>/dev/null | tail -n1),$(2))
 CLARINET_TEST_PG_HOST ?= $(call env_test_or,CLARINET_TEST_PG_HOST,localhost)
 CLARINET_TEST_PG_PORT ?= $(call env_test_or,CLARINET_TEST_PG_PORT,5432)
 CLARINET_TEST_PG_USER ?= $(call env_test_or,CLARINET_TEST_PG_USER,clarinet_test)
@@ -226,7 +228,16 @@ test-all-stages: ## Full pipeline: lint → unit → schema‖VM → fast → PG
 	@timeout 2400 $(MAKE) _test-all-stages-impl
 
 .PHONY: _test-all-stages-impl
+# Pre-sync .venv once (including the e2e group for stage 7), then disable implicit
+# `uv run` syncs for the whole pipeline: concurrent `uv run` jobs in stage 1
+# otherwise race on installing/removing packages in .venv, and plain `uv run`
+# between stages would prune the e2e group again. Target-scoped export reaches
+# sub-makes (lint, typecheck, test-slicer) and scripts (run_tests.sh,
+# vm-run-tests.sh), while standalone `make lint` / `make test` still auto-sync.
+_test-all-stages-impl: export UV_NO_SYNC := 1
 _test-all-stages-impl:
+	@echo "Syncing .venv from uv.lock (dev + e2e groups) once before parallel stages..."
+	@uv sync --frozen --group e2e
 	@echo ""
 	@echo "=========================================="
 	@echo "  Stage 1/8: lint + typecheck + frontend + headless Slicer  "

@@ -1378,6 +1378,8 @@ async def _rabbitmq_clean(dry_run: bool = False) -> None:
         print("Run without --dry-run to delete them.")
     else:
         print(f"Deleted {result['queues_deleted']} queues, {result['exchanges_deleted']} exchanges")
+    if result["queues_in_use"]:
+        print(f"Skipped {result['queues_in_use']} test queue(s) with live consumers")
 
 
 async def _rabbitmq_status() -> None:
@@ -1599,7 +1601,7 @@ def main() -> None:
     # admin reset-password subcommand
     admin_reset = admin_subparsers.add_parser("reset-password", help="Reset user password")
     admin_reset.add_argument(
-        "--username", type=str, default="admin", help="Username (email) to reset"
+        "--username", type=str, default=settings.admin_email, help="Username (email) to reset"
     )
 
     # init-migrations command
@@ -2043,7 +2045,8 @@ def main() -> None:
                 )
                 sys.exit(1)
 
-            asyncio.run(reset_user_password(args.username, password))
+            if not asyncio.run(reset_user_password(args.username, password)):
+                sys.exit(1)
         else:
             admin_parser.print_help()
     elif args.command == "worker":

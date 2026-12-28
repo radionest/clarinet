@@ -53,6 +53,27 @@
     margin-left: 6px;
 }
 
+/* Report action cells (Admin → Reports / Quarto Reports): a real column
+   layout — both widgets stretch to one shared cell width, and every render
+   state (Render / Rendering… / Retry / Download) keeps the same footprint,
+   so the column never reflows when a render transitions. The min-width
+   must exceed the widest state label ("Rendering DOCX…"). */
+.report-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    min-width: 9rem;
+}
+
+/* Bump the cramped .btn-sm vertical padding in these cells; (0,2,0)
+   specificity beats .btn-sm inside the same layer. All four states render
+   as .btn elements (the in-flight one as a disabled button), so they share
+   metrics by construction. */
+.report-actions .btn {
+    padding-block: 0.35rem;
+}
+
 .btn-primary {
     background-color: var(--teal);
     border-color: var(--teal);

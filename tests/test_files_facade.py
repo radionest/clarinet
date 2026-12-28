@@ -209,15 +209,25 @@ def test_public_facade_import():
     assert issubclass(AnonPathError, Exception)
 
 
+@pytest.mark.timeout(120)
 def test_template_leaf_import_is_light():
+    """Pins the module graph of a cold import — never its wall-clock time.
+
+    On a slow filesystem the same import takes seconds, which is a
+    benchmark's business; the marker only keeps pytest-timeout's global 30 s
+    from failing a cold interpreter under xdist load (#827). The package
+    root's lazy exports are what keep ``clarinet.client`` / ``clarinet.models``
+    / ``httpx`` out of the graph.
+    """
     import subprocess
     import sys
 
     code = (
         "import clarinet.files._template;"
         "import sys;"
-        "leaked = [m for m in sys.modules if m == 'clarinet.files.facade'];"
-        "assert not leaked, sorted(m for m in sys.modules if m.startswith('clarinet.files'))"
+        "heavy = ('clarinet.files.facade', 'clarinet.client', 'clarinet.models', 'httpx');"
+        "leaked = [m for m in heavy if m in sys.modules];"
+        "assert not leaked, sorted(m for m in sys.modules if m.startswith('clarinet'))"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
 

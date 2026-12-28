@@ -14,6 +14,10 @@ import utils/records_query
 pub fn from_filters_empty_test() {
   let q = records_query.from_filters(dict.new())
   q.patient_id |> should.equal(None)
+  q.study_uid |> should.equal(None)
+  q.series_uid |> should.equal(None)
+  q.role_name |> should.equal(None)
+  q.level |> should.equal(None)
   q.record_type_name |> should.equal(None)
   q.record_status |> should.equal(None)
   q.user_id |> should.equal(None)
@@ -38,6 +42,40 @@ pub fn from_filters_record_type_test() {
 pub fn from_filters_patient_test() {
   let q = records_query.from_filters(dict.from_list([#("patient", "PAT42")]))
   q.patient_id |> should.equal(Some("PAT42"))
+}
+
+pub fn from_filters_role_and_level_test() {
+  let q =
+    records_query.from_filters(
+      dict.from_list([#("role", "radiologist"), #("level", "STUDY")]),
+    )
+  q.role_name |> should.equal(Some("radiologist"))
+  q.level |> should.equal(Some("STUDY"))
+}
+
+pub fn from_filters_study_value_test() {
+  let q =
+    records_query.from_filters(
+      dict.from_list([#("study_series", "study:1.2.3")]),
+    )
+  q.study_uid |> should.equal(Some("1.2.3"))
+  q.series_uid |> should.equal(None)
+}
+
+pub fn from_filters_series_value_test() {
+  let q =
+    records_query.from_filters(
+      dict.from_list([#("study_series", "series:1.2.3.4")]),
+    )
+  q.study_uid |> should.equal(None)
+  q.series_uid |> should.equal(Some("1.2.3.4"))
+}
+
+pub fn from_filters_invalid_study_series_value_is_ignored_test() {
+  let q =
+    records_query.from_filters(dict.from_list([#("study_series", "1.2.3.4")]))
+  q.study_uid |> should.equal(None)
+  q.series_uid |> should.equal(None)
 }
 
 pub fn from_filters_user_uuid_test() {

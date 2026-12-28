@@ -1,6 +1,7 @@
 """Integration tests for service layer — real SQLite, no mocks."""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -136,17 +137,30 @@ class TestUserService:
         assert await get_user_sessions(env["session"], user.id) == []
 
     @pytest.mark.asyncio
-    async def test_update_user_rejected_password_writes_nothing(self, env):
-        """A password the UserUpdate bounds reject (>18 chars) commits nothing (#663)."""
+    async def test_update_user_rejected_password_writes_nothing(self, env, monkeypatch):
+        """A password failure inside the service must not commit the other fields.
+
+        The UserUpdate bounds (#663) reject >18 chars at schema validation before
+        the service runs, so simulate a hasher rejection on an in-bounds password.
+        """
         user = await env["service"].create_user(
             UserCreate(email="longpw@test.com", password="oldpassw")
         )
-        with pytest.raises(ValueError):
+        await env["session"].commit()
+
+        fail_hash = Mock(side_effect=ValueError("password rejected by hasher"))
+        monkeypatch.setattr("clarinet.services.user_service.get_password_hash", fail_hash)
+
+        with pytest.raises(ValueError, match="password rejected by hasher"):
             await env["service"].update_user(
-                user.id, UserUpdate(is_verified=True, password="x" * 80)
+                user.id, UserUpdate(is_verified=True, password="newpasswd")
             )
+
+        await env["session"].rollback()  # what the request's session teardown does
         await env["session"].refresh(user)
+        fail_hash.assert_called_once_with("newpasswd")
         assert user.is_verified is False
+        assert verify_password("oldpassw", user.hashed_password)
 
     def test_update_user_password_bounds_match_create(self):
         """#663: UserUpdate.password enforces the same 8-18 bounds as UserCreate."""

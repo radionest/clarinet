@@ -67,6 +67,8 @@ class RecordSearchCriteria:
     anon_study_uid: str | None = None
     user_id: UUID | None = None
     record_type_name: str | None = None
+    role_name: str | None = None
+    level: DicomQueryLevel | None = None
     record_status: RecordStatus | None = None
     parent_record_id: int | None = None
     wo_user: bool | None = None
@@ -1542,6 +1544,12 @@ class RecordRepository(BaseRepository[Record]):
 
         if criteria.record_type_name:
             statement = statement.where(RecordType.name == criteria.record_type_name)
+
+        if criteria.role_name:
+            statement = statement.where(col(RecordType.role_name) == criteria.role_name)
+
+        if criteria.level:
+            statement = statement.where(RecordType.level == criteria.level)
 
         # Parent record filter
         if criteria.parent_record_id is not None:

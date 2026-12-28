@@ -6,8 +6,8 @@ Lifespan is replaced with a no-op to avoid db_manager/reconcile_config conflicts
 """
 
 import copy
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from uuid import uuid4
 
 import pytest
@@ -24,7 +24,7 @@ from clarinet.api.app import app
 from clarinet.api.auth_config import current_active_user, current_superuser
 from clarinet.models import *  # noqa: F403
 from clarinet.models.user import User
-from clarinet.settings import Settings
+from clarinet.settings import Settings, get_settings
 from clarinet.utils.database import get_async_session
 from clarinet.utils.db_manager import _pydantic_json_serializer
 
@@ -214,49 +214,66 @@ async def mock_superuser(_session_factory) -> User:
         return user
 
 
-@pytest.fixture(scope="session")
-def schema_app(mock_superuser, _session_factory, test_settings):
-    """FastAPI app with auth bypassed and lifespan disabled.
+@contextmanager
+def _schema_overrides(
+    app: FastAPI, session_factory, user: User, test_settings: Settings
+) -> Iterator[None]:
+    """Install schema-test overrides and restore prior app state on exit.
 
-    Replaces the real lifespan (which uses db_manager directly)
-    with a no-op. Schema tests manage their own DB via test_engine.
-
-    Each request gets a fresh session from the factory to prevent
-    PendingRollbackError cascading across requests.
+    Snapshots rather than blindly clearing on exit so nested use (``api_schema``
+    session setup inside the per-test fixture) preserves outer overrides.
     """
-    # Replace lifespan to avoid db_manager/reconcile_config conflicts
-    original_lifespan = app.router.lifespan_context
-    app.router.lifespan_context = _noop_lifespan
+    previous_overrides = dict(app.dependency_overrides)
+    previous_lifespan = app.router.lifespan_context
 
     async def override_get_session():
-        async with _session_factory() as session:
+        # Fresh session per request to avoid PendingRollbackError cascades.
+        async with session_factory() as session:
             yield session
 
+    app.router.lifespan_context = _noop_lifespan
     app.dependency_overrides[get_async_session] = override_get_session
-    app.dependency_overrides[current_active_user] = lambda: mock_superuser
-    app.dependency_overrides[current_superuser] = lambda: mock_superuser
-
+    app.dependency_overrides[current_active_user] = lambda: user
+    app.dependency_overrides[current_superuser] = lambda: user
+    app.dependency_overrides[get_settings] = lambda: test_settings
     try:
-        from clarinet.settings import get_settings
-
-        app.dependency_overrides[get_settings] = lambda: test_settings
-    except (ImportError, AttributeError):
-        pass
-
-    yield app
-
-    app.dependency_overrides.clear()
-    app.router.lifespan_context = original_lifespan
+        yield
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
+        app.router.lifespan_context = previous_lifespan
 
 
 @pytest.fixture(scope="session")
-def api_schema(schema_app):
+def schema_app() -> FastAPI:
+    """Shared FastAPI app used by the Schemathesis schema fixtures.
+
+    Auth and lifespan overrides are applied per test by ``_schema_app_overrides``
+    so session-scoped schema state never leaks into non-schema tests.
+    """
+    return app
+
+
+@pytest.fixture(autouse=True)
+def _schema_app_overrides(
+    schema_app: FastAPI,
+    _session_factory,
+    mock_superuser: User,
+    test_settings: Settings,
+) -> Iterator[None]:
+    """Bypass auth and lifespan only while a schema test (and its fixtures) runs."""
+    with _schema_overrides(schema_app, _session_factory, mock_superuser, test_settings):
+        yield
+
+
+@pytest.fixture(scope="session")
+def api_schema(schema_app, _session_factory, mock_superuser, test_settings):
     """Load OpenAPI schema from ASGI app via ASGI transport.
 
-    Lifespan is already replaced with _noop_lifespan in schema_app,
-    so from_asgi() is safe — no db_manager/reconcile_config conflicts.
+    Uses a no-op lifespan so from_asgi() never triggers db_manager/reconcile_config.
     """
-    return schemathesis.openapi.from_asgi("/openapi.json", app=schema_app)
+    with _schema_overrides(schema_app, _session_factory, mock_superuser, test_settings):
+        return schemathesis.openapi.from_asgi("/openapi.json", app=schema_app)
 
 
 @pytest.fixture(scope="session")

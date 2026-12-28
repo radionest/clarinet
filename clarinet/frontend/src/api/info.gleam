@@ -12,6 +12,9 @@ pub type ViewerInfo {
 pub type ProjectInfo {
   ProjectInfo(
     project_name: String,
+    // Human-readable title for display (footer). The server falls back to
+    // project_name; the decoder mirrors that fallback for old responses.
+    project_title: String,
     project_description: String,
     viewers: List(ViewerInfo),
     sse_enabled: Bool,
@@ -37,6 +40,11 @@ fn viewer_info_decoder() -> decode.Decoder(ViewerInfo) {
 
 fn project_info_decoder() -> decode.Decoder(ProjectInfo) {
   use project_name <- decode.field("project_name", decode.string)
+  use project_title <- decode.optional_field(
+    "project_title",
+    project_name,
+    decode.string,
+  )
   use project_description <- decode.field("project_description", decode.string)
   use viewers <- decode.optional_field("viewers", [], decode.list(viewer_info_decoder()))
   use sse_enabled <- decode.optional_field("sse_enabled", False, decode.bool)
@@ -57,6 +65,7 @@ fn project_info_decoder() -> decode.Decoder(ProjectInfo) {
   )
   decode.success(ProjectInfo(
     project_name:,
+    project_title:,
     project_description:,
     viewers:,
     sse_enabled:,

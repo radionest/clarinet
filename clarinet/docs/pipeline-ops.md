@@ -38,7 +38,9 @@ Integration tests: `tests/integration/test_pipeline_integration.py` (real Rabbit
 - Run: `uv run pytest -m pipeline -v` or `make test-integration`
 - Fixtures in `tests/integration/conftest.py`: `pipeline_broker_factory`, `_check_rabbitmq`, `_purge_test_queues`
 - Test queues created with `x-expires: 3600000` (1h) — auto-deleted by RabbitMQ if abandoned
-- Pre-session orphan cleanup runs in the e2e suite: `_cleanup_orphaned_e2e_resources` (`tests/e2e/conftest.py`) deletes leftover test resources via the Management HTTP API
+- Pre-session orphan cleanup runs once per invocation on the xdist controller: `pytest_configure` in `tests/conftest.py` → `sweep_orphaned_test_resources` (`tests/utils/rabbitmq.py`) deletes leftover test resources via the Management HTTP API before any worker starts (only when `tests/e2e`/`tests/integration` are in scope). Never sweep broker-wide from a fixture — under xdist it runs in every worker and a late worker deletes the exchanges its siblings are publishing to (#828); workers delete only their own `<run_id>` resources, by exact name
+- Session finalizers (`_delete_e2e_test_resources`, `_delete_test_resources`) do that per-worker half through `delete_run_resources` in the same module — the Management HTTP API again, exact names only: over AMQP the first missing or non-empty queue closed the shared channel and every name after it stayed on the broker (#834)
+- The sweep and `clarinet rabbitmq clean` skip queues with live consumers
 - CLI: `uv run clarinet rabbitmq clean` / `--dry-run` / `uv run clarinet rabbitmq status`
 - Makefile: `make clean-rabbitmq`
 

@@ -18,6 +18,9 @@ pub type Shared {
     route: Route,
     previous_route: Option(Route),
     project_name: String,
+    // Human-readable title for display (footer); server falls back to
+    // project_name when project_title is not configured.
+    project_title: String,
     project_description: String,
     // Global entity caches (studies/series/records/record_types/patients/users/record_type_stats)
     cache: cache.Model,
