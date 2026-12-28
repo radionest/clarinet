@@ -616,6 +616,19 @@
 
 ### Security
 
+- **Viewer launch URIs no longer expose an anonymized patient's real
+  identifiers.** `GET /api/records/{id}/viewers` and
+  `GET /api/records/{id}/viewers/{name}` built their Weasis, template and OHIF
+  links from the raw record, so a non-superuser who holds the record type's
+  role could read the real PatientID and SeriesInstanceUID straight from the
+  URI; the OHIF link also paired the anonymized StudyInstanceUID with the
+  original SeriesInstanceUID, a combination the DICOMweb cache rejects. The
+  identifiers now come from the caller's masked record, so a URI carries
+  exactly what `GET /api/records/{id}` returns to the same client. Callers
+  who already see real identifiers — superusers and record types with
+  `mask_patient_data=False` — now get a consistent real study/series pair
+  instead of the mixed one, and each opted-out request is audit-logged like
+  the record itself (#644).
 - **`ClarinetClient(log_requests=True)` logs metadata only.** The per-request
   DEBUG lines no longer carry request or response bodies or the raw URL. They
   show the method, the route with every non-static path segment masked as
