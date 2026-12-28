@@ -225,7 +225,7 @@ class LayeredSegmentation:
                 or a ``space origin`` — without a supported ``space`` field.
         """
         sizes = [int(s) for s in header["sizes"]]
-        if len(sizes) == 3:
+        if len(sizes) != 4:
             raise ImageReadError(
                 f"{source}: read_header expects a 4-D (layer, X, Y, Z) header, got a "
                 f"{len(sizes)}-D header (sizes={sizes}). A 3-D volume is read via Image.read_nrrd."

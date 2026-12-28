@@ -283,3 +283,32 @@ class TestLayeredSegmentationReadHeaderArity:
             LayeredSegmentation.read_header(path)
         assert str(path) in str(info.value)
         assert "Image.read_nrrd" in str(info.value)
+
+    @pytest.mark.parametrize(
+        ("shape", "header", "arity"),
+        [
+            pytest.param((4,), {}, 1, id="1-d"),
+            pytest.param((4, 5), {"space": _LPS, "space directions": _DIRS[:2]}, 2, id="2-d"),
+            pytest.param(
+                (2, 3, 4, 5, 6),
+                {
+                    "dimension": 5,
+                    "space": _LPS,
+                    "kinds": ["list", "domain", "domain", "domain", "domain"],
+                    "space directions": np.vstack([np.full(3, np.nan), _DIRS, np.full(3, np.nan)]),
+                },
+                5,
+                id="5-d-directions",
+            ),
+            pytest.param((2, 3, 4, 5, 6), {}, 5, id="5-d-no-geometry"),
+        ],
+    )
+    def test_read_header_rejects_every_non_4d_arity(
+        self, tmp_path: Path, shape: tuple[int, ...], header: dict[str, Any], arity: int
+    ) -> None:
+        """Fewer axes leak the same bare errors as the 3-D case; a 5-D header used to read
+        silently as 4-D with its last axis dropped.
+        """
+        path = _write_raw_nrrd(tmp_path / "odd.nrrd", shape, header)
+        with pytest.raises(ImageReadError, match=rf"got a {arity}-D header"):
+            LayeredSegmentation.read_header(path)
