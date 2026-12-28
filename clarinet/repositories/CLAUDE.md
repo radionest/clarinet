@@ -54,7 +54,7 @@ Special sentinel values for `anon_series_uid` / `anon_study_uid`:
 Other fields: `status`, `name` (record_type), `user_id`, `wo_user` (unassigned),
 `parent_record_id` (filter by parent), `random_one`, `data_queries: list[RecordFindResult]` (JSON field queries with operators).
 
-Specialized methods, invalidation, PatientRepository auto_id: `.claude/rules/record-repo.md` (read when editing record repos).
+Specialized methods, invalidation, PatientRepository auto_id: `docs/kb/record-repo.md` (read when editing record repos).
 
 ## Eager Loading
 

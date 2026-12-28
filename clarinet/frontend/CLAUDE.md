@@ -4,7 +4,7 @@ How the SPA sits in the overall system: [Backend architecture](../../docs/kb/arc
 
 Gleam + Lustre SPA. MVU (Model-View-Update) architecture. Single JS bundle served by FastAPI at `{root_url}/clarinet_frontend.js` via the SPA catch-all — there is no `/static` mount.
 
-Detailed MVU reference is split across three path-scoped rule files (all read when editing `clarinet/frontend/src/**/*.gleam`): `.claude/rules/frontend-page-contract.md` (page MVU contract, Shared/OutMsg, effects, cache, errors), `.claude/rules/frontend-routing-forms.md` (API layer, routing, list pattern, forms, server-sanitized HTML), and `.claude/rules/frontend-reference.md` (decoder gotchas, logging, pitfalls, toolchain). This file is the high-level overview.
+Detailed MVU reference is split across three knowledge base pages (all read when editing `clarinet/frontend/src/**/*.gleam`): `docs/kb/frontend-page-contract.md` (page MVU contract, Shared/OutMsg, effects, cache, errors), `docs/kb/frontend-routing-forms.md` (API layer, routing, list pattern, forms, server-sanitized HTML), and `docs/kb/frontend-reference.md` (decoder gotchas, logging, pitfalls, toolchain). This file is the high-level overview.
 
 ## Stack
 
@@ -92,7 +92,7 @@ Backend contract (FastAPI-users, bcrypt, `AccessToken`) lives in the backend CLA
 ## Testing
 
 - Unit tests in `clarinet/frontend/test/` (gleeunit). Run from `clarinet/frontend/`: `gleam test`.
-- E2E tests (Playwright) live in `deploy/test/e2e/` — **selectors target real Gleam components**, see `.claude/rules/e2e-tests.md` (read when editing those paths).
+- E2E tests (Playwright) live in `deploy/test/e2e/` — **selectors target real Gleam components**, see `docs/kb/e2e-tests.md` (read when editing those paths).
 
 ## Anti-patterns
 
@@ -102,4 +102,4 @@ Backend contract (FastAPI-users, bcrypt, `AccessToken`) lives in the backend CLA
 - Do **not** hand-build URLs — always `router.route_to_path(router.SomeRoute(...))`. It prepends `config.base_path()` for sub-path deploys.
 - Do **not** bypass `load_status.LoadStatus` for async fetches in detail pages — otherwise a failed load gets stuck on the spinner.
 
-The `OpenCreateRecordModal(args)` flow and the four args variants (Patient/Study/Series/Record) are documented in `.claude/rules/frontend-page-contract.md` §2.
+The `OpenCreateRecordModal(args)` flow and the four args variants (Patient/Study/Series/Record) are documented in `docs/kb/frontend-page-contract.md` §2.

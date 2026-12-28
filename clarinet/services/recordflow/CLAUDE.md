@@ -50,7 +50,7 @@ Actions are Pydantic models (not dicts). Each has a `type` Literal field:
 
 ## Key Methods
 
-Full DSL API reference: `.claude/rules/recordflow-dsl.md` (read when editing recordflow/ or *_flow.py files).
+Full DSL API reference: `clarinet/docs/recordflow-dsl.md` (read when editing recordflow/ or *_flow.py files).
 
 Core: `record()`, `file()`, `series()`/`study()`/`patient()` — factory functions.
 Triggers: `.on_status()`, `.on_finished()`, `.on_data_update()`, `.on_created()`.
@@ -79,7 +79,7 @@ File triggers use the `file()` factory function and are stored in `FILE_REGISTRY
 always a single-element list (the trigger). Custom `.call(func)` callbacks receive the
 same dict as their `context` kwarg — iterate the list when reading. Strategy semantics
 for `record('X').any()/.all()` and `update_record(strategy=...)` are documented in
-`.claude/rules/recordflow-dsl.md`.
+`clarinet/docs/recordflow-dsl.md`.
 
 ## Invalidation
 
@@ -88,7 +88,7 @@ for `record('X').any()/.all()` and `update_record(strategy=...)` are documented 
 - Patient-level change can invalidate series-level records
 
 Modes:
-- **hard**: reset status to `pending`, append reason to `context_info` (keeps `user_id`). Always fires `on_status("pending")` flows — re-fire/idempotency/cycle semantics: `.claude/rules/recordflow-dsl.md` (Invalidation Semantics)
+- **hard**: reset status to `pending`, append reason to `context_info` (keeps `user_id`). Always fires `on_status("pending")` flows — re-fire/idempotency/cycle semantics: `clarinet/docs/recordflow-dsl.md` (Invalidation Semantics)
 - **soft**: only append reason to `context_info`; never fires triggers
 
 Optional `callback(record, source_record, client)` for per-project custom behavior.
@@ -148,7 +148,7 @@ in **either** sort direction (the old sorted-order limitation is gone). Cross-fl
 imports use the prefix: `from clarinet_plan.workflows.tasks import ...` (or relative
 `from .tasks import ...`). `recordflow_paths` must live inside `config_tasks_path`.
 `load_flows_from_file()` is the standalone single-file variant (clear → import →
-collect). Contract: `.claude/rules/custom-code-loading.md`.
+collect). Contract: `docs/kb/custom-code-loading.md`.
 
 ## API Integration
 

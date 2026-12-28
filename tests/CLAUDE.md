@@ -121,7 +121,7 @@ production behavior and catching illegal lazy-loads (`MissingGreenlet`, or
 
 ### URL Constants
 
-Use `tests/utils/urls.py` instead of hardcoded URL strings. Full endpoint table in `.claude/rules/api-urls.md`.
+Use `tests/utils/urls.py` instead of hardcoded URL strings. Full endpoint table in `docs/kb/api-urls.md`.
 
 ### Model Factories
 
@@ -191,4 +191,4 @@ JSON report: `/tmp/clarinet-test-report.json` (written atomically at session end
 
 ## Debugging / Schema Tests
 
-See `.claude/rules/test-debugging.md` and `.claude/rules/schemathesis.md` (read when editing tests/).
+See `docs/kb/test-debugging.md` and `docs/kb/schemathesis.md` (read when editing tests/).
