@@ -1,12 +1,15 @@
 """Unit tests for DicomAnonymizer."""
 
 import hashlib
+import random
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 from dicomanonymizer import simpledicomanonymizer  # type: ignore[import-untyped]
 from pydicom import Dataset, config, dcmread
+from pydicom.datadict import dictionary_VR
 from pydicom.dataelem import RawDataElement
 from pydicom.multival import MultiValue
 from pydicom.tag import Tag
@@ -972,6 +975,314 @@ class TestRetainedReferenceSequences:
         assert "OriginalAttributesSequence" not in ds
         assert "OtherPatientIDsSequence" not in ds
         assert "ModifiedAttributesSequence" not in ds
+
+
+_U_LEAF_KEYWORDS = (
+    "ReferencedSOPInstanceUID",
+    "SeriesInstanceUID",
+    "SOPInstanceUID",
+    "FrameOfReferenceUID",
+    "InstanceCreatorUID",
+)
+_TREE_SQ_KINDS = (
+    "ReferencedSeriesSequence",
+    "PerFrameFunctionalGroupsSequence",
+    "DerivationImageSequence",
+    "SourceImageSequence",
+    "ReferencedImageSequence",
+    "ReferencedPerformedProcedureStepSequence",
+    "OtherPatientIDsSequence",
+)
+_TREE_UID_POOL = tuple(f"1.2.3.1000.{k}" for k in range(12))
+_TREE_CLASS_UID = "1.2.840.10008.5.1.4.1.1.2"
+_TREE_MAX_DEPTH = 4
+_TREE_NODE_BUDGET = 30
+_TREE_MIN_NODES = 10
+
+
+class _PlantedLeaf(NamedTuple):
+    """A leaf planted in the random tree plus the bookkeeping needed to verify it."""
+
+    root_kind: str
+    path: tuple[str | int, ...]  # item path, alternating SQ keyword / item index
+    keyword: str
+    original: str
+    deleted_root: bool
+
+
+def _grow_item(
+    rng: random.Random,
+    depth: int,
+    item_path: tuple[str | int, ...],
+    root_kind: str,
+    deleted_root: bool,
+    budget: list[int],
+    planted: list[_PlantedLeaf],
+) -> Dataset:
+    """One sequence item with random nested SQ kinds and tracked UID leaves."""
+    budget[0] -= 1
+    item = Dataset()
+    if depth < _TREE_MAX_DEPTH:
+        for kind in rng.sample(_TREE_SQ_KINDS, rng.randint(1, 3)):
+            if budget[0] <= 0:
+                break
+            children = []
+            for i in range(rng.randint(1, 3)):
+                if budget[0] <= 0:
+                    break
+                children.append(
+                    _grow_item(
+                        rng,
+                        depth + 1,
+                        (*item_path, kind, i),
+                        root_kind,
+                        deleted_root,
+                        budget,
+                        planted,
+                    )
+                )
+            if children:
+                setattr(item, kind, children)
+    for keyword in rng.sample(_U_LEAF_KEYWORDS, rng.randint(0, 2)):
+        original = rng.choice(_TREE_UID_POOL)
+        setattr(item, keyword, original)
+        planted.append(_PlantedLeaf(root_kind, item_path, keyword, original, deleted_root))
+    if rng.randint(0, 1):
+        item.ReferencedSOPClassUID = _TREE_CLASS_UID
+        planted.append(
+            _PlantedLeaf(
+                root_kind, item_path, "ReferencedSOPClassUID", _TREE_CLASS_UID, deleted_root
+            )
+        )
+    return item
+
+
+def _grow_random_tree(
+    rng: random.Random,
+) -> tuple[Dataset, list[_PlantedLeaf], int, tuple[str, ...]]:
+    """Pseudo-random SQ tree: 10-30 items, depth at most 4, root kinds drawn randomly."""
+    ds = _patient_dataset()
+    planted: list[_PlantedLeaf] = []
+    root_kinds = tuple(rng.sample(_TREE_SQ_KINDS, rng.randint(3, len(_TREE_SQ_KINDS))))
+    node_count = 0
+    for root_kind in root_kinds:
+        allowance = [min(rng.randint(4, 6), _TREE_NODE_BUDGET - node_count)]
+        if allowance[0] <= 0:
+            break
+        deleted_root = root_kind == "OtherPatientIDsSequence"
+        children = []
+        start = allowance[0]
+        for i in range(rng.randint(1, 3)):
+            if allowance[0] <= 0:
+                break
+            children.append(
+                _grow_item(rng, 1, (root_kind, i), root_kind, deleted_root, allowance, planted)
+            )
+        node_count += start - allowance[0]
+        if children:
+            setattr(ds, root_kind, children)
+    return ds, planted, node_count, root_kinds
+
+
+def _resolve_item(dataset: Dataset, path: tuple[str | int, ...]) -> Dataset:
+    """Walk an alternating keyword/index path; pytest.fail names the path if broken."""
+    node = dataset
+    for i in range(0, len(path), 2):
+        keyword, index = path[i], path[i + 1]
+        try:
+            node = getattr(node, keyword)[index]
+        except (AttributeError, IndexError):
+            pytest.fail(f"cannot resolve planted path {path} at {keyword}[{index}]")
+    return node
+
+
+class TestNestedUidBoundaries:
+    """Boundary pins: single hashing, retention scope, non-UID leaves, random tree."""
+
+    def test_library_replaced_sequence_not_double_hashed(self, anonymizer: DicomAnonymizer) -> None:
+        """Library replace recursion hashes the step reference once; the post-pass skips it."""
+        step = Dataset()
+        step.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        step.ReferencedSOPInstanceUID = "1.2.3.900.1"
+        ds = _patient_dataset()
+        ds.ReferencedPerformedProcedureStepSequence = [step]
+
+        anonymizer.anonymize_dataset(ds)
+
+        expected = anonymizer.generate_anon_uid("1.2.3.900.1")
+        out = ds.ReferencedPerformedProcedureStepSequence[0]
+        assert out.ReferencedSOPInstanceUID == expected
+        assert out.ReferencedSOPInstanceUID != anonymizer.generate_anon_uid(expected)
+        assert out.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+
+    def test_library_handled_sequence_nested_in_unhandled_parent_is_remapped(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """A library-handled SQ nested in an unhandled parent is still reached by the post-pass."""
+        step = Dataset()
+        step.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        step.ReferencedSOPInstanceUID = "1.2.3.910.1"
+        item = Dataset()
+        item.ReferencedPerformedProcedureStepSequence = [step]
+        ds = _patient_dataset()
+        ds.ReferencedSeriesSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        out = ds.ReferencedSeriesSequence[0].ReferencedPerformedProcedureStepSequence[0]
+        assert out.ReferencedSOPInstanceUID == anonymizer.generate_anon_uid("1.2.3.910.1")
+        assert out.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+
+    @pytest.mark.parametrize(
+        "keyword",
+        ["StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID", "FrameOfReferenceUID"],
+    )
+    def test_top_level_uids_hashed_once(self, anonymizer: DicomAnonymizer, keyword: str) -> None:
+        """Each identity UID hashes exactly once and file_meta follows SOPInstanceUID."""
+        ds = _patient_dataset()
+        ds.FrameOfReferenceUID = "1.2.3.4.5.7"
+        file_meta = Dataset()
+        file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
+        file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+        file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        ds.file_meta = file_meta
+        original = str(getattr(ds, keyword))
+
+        anonymizer.anonymize_dataset(ds)
+
+        expected = anonymizer.generate_anon_uid(original)
+        assert getattr(ds, keyword) == expected
+        assert getattr(ds, keyword) != anonymizer.generate_anon_uid(expected)
+        assert ds.file_meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID
+
+    def test_retained_top_level_sequence_kept_verbatim(self) -> None:
+        """Retained top-level SQ stays verbatim (D30, #737 open); a nested copy is remapped."""
+        anon = DicomAnonymizer(
+            "test-salt", "CLARINET_1", "AnonName", retain_tags=["ReferencedSeriesSequence"]
+        )
+        ds = _patient_dataset()
+        item = Dataset()
+        item.SeriesInstanceUID = "1.2.3.4.5.6"
+        item.ReferencedSOPInstanceUID = "1.2.3.100.1"
+        ds.ReferencedSeriesSequence = [item]
+        nested = Dataset()
+        nested.SeriesInstanceUID = "1.2.3.100.2"
+        other = Dataset()
+        other.SeriesInstanceUID = "1.2.3.4.5.6"
+        other.ReferencedSeriesSequence = [nested]
+        ds.DerivationImageSequence = [other]
+
+        anon.anonymize_dataset(ds)
+
+        kept = ds.ReferencedSeriesSequence[0]
+        assert kept.SeriesInstanceUID == "1.2.3.4.5.6"
+        assert kept.ReferencedSOPInstanceUID == "1.2.3.100.1"
+        assert ds.DerivationImageSequence[0].SeriesInstanceUID == anon.generate_anon_uid(
+            "1.2.3.4.5.6"
+        )
+        assert ds.DerivationImageSequence[0].ReferencedSeriesSequence[
+            0
+        ].SeriesInstanceUID == anon.generate_anon_uid("1.2.3.100.2")
+
+    def test_retained_top_level_leaf_does_not_exempt_nested_occurrence(self) -> None:
+        """Retention keeps the top-level leaf verbatim only; the nested one is remapped."""
+        anon = DicomAnonymizer(
+            "test-salt", "CLARINET_1", "AnonName", retain_tags=["InstanceCreatorUID"]
+        )
+        ds = _patient_dataset()
+        ds.InstanceCreatorUID = "1.2.3.950.1"
+        item = Dataset()
+        item.InstanceCreatorUID = "1.2.3.950.1"
+        ds.ReferencedSeriesSequence = [item]
+
+        anon.anonymize_dataset(ds)
+
+        assert ds.InstanceCreatorUID == "1.2.3.950.1"
+        assert ds.ReferencedSeriesSequence[0].InstanceCreatorUID == anon.generate_anon_uid(
+            "1.2.3.950.1"
+        )
+
+    def test_nested_empty_and_standard_uids_unchanged(self, anonymizer: DicomAnonymizer) -> None:
+        """A nested empty U leaf stays empty and a standard nested UID keeps its meaning."""
+        item = Dataset()
+        item.ReferencedSOPInstanceUID = ""
+        item.FrameOfReferenceUID = "1.2.840.10008.1.4.1.1"
+        ds = _patient_dataset()
+        ds.ReferencedSeriesSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        out = ds.ReferencedSeriesSequence[0]
+        assert out.ReferencedSOPInstanceUID == ""
+        assert out.FrameOfReferenceUID == "1.2.840.10008.1.4.1.1"
+
+    def test_non_uid_leaves_inside_unhandled_sequence_untouched(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """US, LO and DS leaves inside an unhandled item keep their exact values."""
+        assert dictionary_VR("SegmentNumber") == "US"
+        assert dictionary_VR("CodeMeaning") == "LO"
+        vr = dictionary_VR("SliceThickness")
+        if vr != "DS":
+            pytest.fail(f"SliceThickness VR is {vr!r}, expected DS")
+        item = Dataset()
+        item.SegmentNumber = 7
+        item.CodeMeaning = "Image"
+        item.add_new(0x00180050, "DS", "1234.5")
+        ds = _patient_dataset()
+        ds.PerFrameFunctionalGroupsSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        out = ds.PerFrameFunctionalGroupsSequence[0]
+        assert out.SegmentNumber == 7
+        assert out.CodeMeaning == "Image"
+        assert str(out[0x00180050].value) == "1234.5"
+
+    def test_random_tree_no_leak_and_consistent_mapping(self, anonymizer: DicomAnonymizer) -> None:
+        """Random SQ tree leaks nothing, maps consistently and keeps structural UIDs intact."""
+        rng = random.Random(631)
+        ds, planted, node_count, root_kinds = _grow_random_tree(rng)
+        assert _TREE_MIN_NODES <= node_count <= _TREE_NODE_BUDGET
+        surviving = [leaf for leaf in planted if not leaf.deleted_root]
+        u_leaves = [leaf for leaf in surviving if leaf.keyword != "ReferencedSOPClassUID"]
+        assert len(u_leaves) >= 10, f"only {len(u_leaves)} surviving U leaves planted"
+        assert any(
+            leaf.root_kind == "ReferencedPerformedProcedureStepSequence" for leaf in u_leaves
+        ), "no surviving U leaf under a root ReferencedPerformedProcedureStepSequence"
+        assert any(
+            "ReferencedPerformedProcedureStepSequence" in leaf.path[2:] for leaf in surviving
+        ), "no surviving leaf nested inside a ReferencedPerformedProcedureStepSequence"
+        assert any(
+            "SourceImageSequence" in leaf.path[2:] or "ReferencedImageSequence" in leaf.path[2:]
+            for leaf in surviving
+        ), "no surviving leaf nested inside SourceImageSequence or ReferencedImageSequence"
+        original_counts: dict[str, int] = {}
+        for leaf in u_leaves:
+            original_counts[leaf.original] = original_counts.get(leaf.original, 0) + 1
+        repeated = max(original_counts.values())
+        assert repeated >= 2, "no pool original repeats in surviving U leaves"
+
+        anonymizer.anonymize_dataset(ds)
+
+        expected = {uid: anonymizer.generate_anon_uid(uid) for uid in _TREE_UID_POOL}
+        leaked = set(_leaf_values(ds))
+        for uid in _TREE_UID_POOL:
+            assert uid not in leaked
+        if "OtherPatientIDsSequence" in root_kinds:
+            assert "OtherPatientIDsSequence" not in ds
+        by_original: dict[str, set[str]] = {}
+        for leaf in planted:
+            if leaf.deleted_root:
+                continue
+            value = getattr(_resolve_item(ds, leaf.path), leaf.keyword)
+            if leaf.keyword == "ReferencedSOPClassUID":
+                assert value == leaf.original
+            else:
+                assert value == expected[leaf.original]
+                by_original.setdefault(leaf.original, set()).add(value)
+        for original, values in by_original.items():
+            assert len(values) == 1, f"original {original} mapped to {sorted(values)}"
 
 
 class TestFindInvalidVrValues:
