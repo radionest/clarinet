@@ -20,11 +20,12 @@ Shared plumbing (`http_client.gleam` — use only the `pub` helpers):
 - `post_multipart(path, form)` — multipart/form-data (used by login)
 - `decode_response(data, decoder, error_msg) -> Result(a, ApiError)` — run a `dynamic/decode` decoder and map failure to `ParseError`
 - `process_response` / `request_with_body` are public but called via the wrappers above — no reason to use them directly
+- `error_from_422_body(body)` / `error_from_body(status, fallback_detail, body)` — pure body → `ApiError` mapping behind `process_response`, public only so `test/http_client_test.gleam` can exercise it. A body with a top-level string `code` becomes `StructuredError` on every status that reads its body (the 400/401/403/404 arms never read it); a 422 with a non-empty `errors` array is `ValidationError` first.
 
 **All** paths go through `config.base_path() <> "/api" <> path` internally — never hardcode `/api/...` in a caller; just pass `"/patients/123"` to `http_client.get`.
 
 - `models.gleam` — Gleam record types mirroring backend Pydantic models
-- `types.gleam` — `ApiError` union (`NetworkError | ParseError | AuthError | ServerError(code, msg) | ValidationError(fields)`)
+- `types.gleam` — `ApiError` union (`NetworkError | ParseError | AuthError | ServerError(code, msg) | StructuredError(error_code, message, metadata) | ValidationError(fields)`)
 
 Return type for every API function: `Promise(Result(T, ApiError))`. Decoders use `gleam/dynamic/decode` (see `frontend-reference.md` §9 for gotchas).
 

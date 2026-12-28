@@ -568,6 +568,14 @@
 
 ### Fixed
 
+- **A 422 with a machine-readable `code` keeps its code in the SPA.** The
+  frontend's 422 handling only recognised the field-errors envelope and
+  reduced every other 422 to `ServerError(422, detail)`, so the INPUT
+  grid-mismatch verdict (`code=GRID_MISMATCH`) and the malformed-patient-id
+  rejection (`code=INVALID_PATIENT_IDENTIFIER`) lost their `code` and
+  `metadata`, while the same codes on 409 arrived as `StructuredError`.
+  Both now decode as `StructuredError` like any other `4xx` with a `code`;
+  field-level errors and plain `{"detail"}` 422s are unchanged (#573).
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`

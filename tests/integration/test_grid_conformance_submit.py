@@ -296,8 +296,8 @@ async def test_output_grid_refusal_carries_a_machine_readable_code(
     client, test_session, series_dir, make_record
 ):
     """The 409 body carries ``code: GRID_MISMATCH`` so a client can branch on
-    it instead of parsing the detail text. (The Gleam client reads ``code`` on
-    its 409 path; its 422 arm does not yet — #573.)
+    it instead of parsing the detail text. (The Gleam client reads ``code``
+    on both its 409 and 422 paths.)
     """
     _write(series_dir / "volume.nii")
     _write(series_dir / "seg.nii", direction=_Z_FLIP, origin=(0.0, 0.0, 5.0))
