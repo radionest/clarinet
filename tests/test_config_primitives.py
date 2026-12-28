@@ -2,6 +2,7 @@
 
 import inspect
 import typing
+from collections.abc import Callable
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -10,6 +11,7 @@ from clarinet.config import primitives
 from clarinet.config.primitives import fileref_to_file_definition
 from clarinet.flow import FileDef, FileRef, RecordDef
 from clarinet.models.base import DicomQueryLevel, ViewerMode
+from clarinet.models.file_schema import FileRole
 from clarinet.models.uniqueness import DEFAULT_UNIQUE_BY, legacy_unique_per_user
 
 
@@ -190,6 +192,72 @@ def test_recorddef_explicit_none_unique_by_beats_unique_per_user() -> None:
     with pytest.warns(DeprecationWarning):
         r = RecordDef(name="first-check", unique_by=None, unique_per_user=True)
     assert r.unique_by is None
+
+
+# --- FileRef validates by keyword. pydantic calls FileRef(**data) on every
+# validation path (model_validate, nesting in RecordDef.files, model_dump()
+# round-trips) because FileRef defines __init__, so `file` must be passable by
+# keyword and a missing one must be pydantic's own field error, not a raw
+# TypeError from the signature (#508). ---
+
+
+def _seg() -> FileDef:
+    return FileDef(name="seg", pattern="seg.nrrd", level="SERIES")
+
+
+def test_fileref_model_validate_accepts_keyword_payload() -> None:
+    file_def = _seg()
+    ref = FileRef.model_validate({"file": file_def, "role": "input"})
+    assert ref.file is file_def
+    assert ref.role is FileRole.INPUT
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(lambda: FileRef(role="input"), id="constructor"),
+        pytest.param(lambda: FileRef.model_validate({"role": "input"}), id="model_validate"),
+    ],
+)
+def test_fileref_missing_file_raises_validation_error(build: Callable[[], FileRef]) -> None:
+    # A required field that is omitted is pydantic's error to report, with a
+    # location — not a Python TypeError about the constructor signature.
+    with pytest.raises(ValidationError) as exc_info:
+        build()
+    (error,) = exc_info.value.errors()
+    assert error["loc"] == ("file",)
+    assert error["type"] == "missing"
+
+
+@pytest.mark.parametrize(
+    ("build", "expected_role"),
+    [
+        pytest.param(lambda fd: FileRef(fd, "input"), FileRole.INPUT, id="positional-role"),
+        pytest.param(
+            lambda fd: FileRef(fd, role=FileRole.INPUT), FileRole.INPUT, id="keyword-role"
+        ),
+        pytest.param(lambda fd: FileRef(fd), FileRole.OUTPUT, id="file-only"),
+    ],
+)
+def test_fileref_positional_file_argument_is_unchanged(
+    build: Callable[[FileDef], FileRef], expected_role: FileRole
+) -> None:
+    # Regression control (passes before and after #508): the documented DSL
+    # keeps working and the defaults stay put.
+    file_def = _seg()
+    ref = build(file_def)
+    assert ref.file is file_def
+    assert ref.role is expected_role
+    assert ref.required is True
+    assert ref.allow_path_collision is False
+
+
+def test_fileref_file_given_twice_is_a_type_error() -> None:
+    # Regression control (passes before and after #508): `file` by position
+    # AND by keyword is an ambiguous call that Python itself rejects. A
+    # positional-only `file` would let one side win silently instead.
+    with pytest.raises(TypeError, match="multiple values"):
+        FileRef(_seg(), file=_seg())
 
 
 # --- Guard: every mode="before" coercion validator has a matching, correctly-typed,

@@ -568,6 +568,19 @@
 
 ### Fixed
 
+- **`FileRef` validates by keyword and reports bad input as a `ValidationError`.**
+  The hand-written `FileRef.__init__` declared `file` positional-only, and
+  pydantic calls `FileRef(**data)` on every validation path of a model with a
+  custom `__init__` — so `FileRef.model_validate(...)`, the keyword form
+  `FileRef(file=...)`, nested `RecordDef(files=[{...}])` dicts and
+  `RecordDef.model_validate(rd.model_dump())` round-trips all raised a raw
+  `TypeError: __init__() missing 1 required positional argument: 'file'`,
+  even when the payload was merely invalid. `file` is now positional-or-keyword
+  and defaults to the module's `_UNSET` sentinel, forwarded only when passed
+  (the `FileDef.__init__` pattern), so a missing or mistyped file surfaces as
+  a `ValidationError` with its field location; `FileRef(seg_mask, "input")`
+  is unchanged (#508).
+
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`
