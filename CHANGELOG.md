@@ -568,6 +568,16 @@
 
 ### Fixed
 
+- **An unresolvable grid-conformance declaration is a 409, not a 500.** A
+  `grid_conform_to` pair declared at a level finer than the record's own, or
+  bound as a collection (`multiple=True`), is rejected at config load — but a
+  row that reached the database outside `RecordTypeCreate` had no runtime
+  net: the submit-time OUTPUT guard let a bare `KeyError` escape as a generic
+  500 on all four submit/data endpoints and on `validate-files`, and a
+  collection surfaced as a 422 quoting an internal message with no `code`.
+  Both shapes now take the guard's usual `409` with `code: GRID_MISMATCH`,
+  naming the pair; `validate-files` reports them as a `grid_mismatch` error.
+  `UnsafePathError` still propagates unchanged.
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`
