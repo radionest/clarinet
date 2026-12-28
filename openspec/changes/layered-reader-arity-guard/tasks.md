@@ -15,7 +15,7 @@ Tests live in `tests/test_layered_segmentation.py`, new class
 header). RED before GREEN; every command runs from the worktree root with the project venv
 active.
 
-- [ ] 2.1 RED → GREEN: 3-D refusal. `test_read_header_rejects_3d_nrrd_whatever_its_geometry`,
+- [x] 2.1 RED → GREEN: 3-D refusal. `test_read_header_rejects_3d_nrrd_whatever_its_geometry`,
   parametrized over `space-directions` / `ras-spacings` / `spacings-no-space` / `no-geometry` /
   `directions-without-space` on a `(4, 5, 6)` header: each must raise `ImageReadError` matching
   `got a 3-D header (sizes=[4, 5, 6])`, naming the file and `Image.read_nrrd` — never
@@ -28,7 +28,7 @@ active.
   `ruff format --check` + `ruff check` on both files and
   `mypy clarinet/services/image/layered_segmentation.py` clean. Commit
   `fix(image): reject 3-D headers in LayeredSegmentation.read_header`.
-- [ ] 2.2 RED → GREEN: every non-4-D arity. `test_read_header_rejects_every_non_4d_arity`,
+- [x] 2.2 RED → GREEN: every non-4-D arity. `test_read_header_rejects_every_non_4d_arity`,
   parametrized over `1-d` / `2-d` / `5-d-directions` / `5-d-no-geometry`: each must raise
   `ImageReadError` matching `got a {arity}-D header`. Files:
   `tests/test_layered_segmentation.py` (RED), `clarinet/services/image/layered_segmentation.py`
@@ -37,7 +37,7 @@ active.
   `python -B -m pytest tests/test_layered_segmentation.py -q -o addopts="" -p no:cacheprovider`;
   same quality checks. Commit
   `fix(image): require exactly four axes in the layered reader`.
-- [ ] 2.3 Regression controls (pass before and after the guard — never labelled RED):
+- [x] 2.3 Regression controls (pass before and after the guard — never labelled RED):
   `test_read_header_still_reads_4d_layered_headers` (4-D `(1, 4, 5, 6)` `layered.seg.nrrd` over
   `space-directions` / `ras-spacings` / `no-geometry`; asserts shape `(4, 5, 6)`, spacing,
   origin, direction and segments against hand-derived literals pinned on the base) and
@@ -56,7 +56,7 @@ active.
 
 ## 3. Docs, changelog and final gates
 
-- [ ] 3.1 Docs and CHANGELOG: `clarinet/services/image/nrrd_space.py` — in the
+- [x] 3.1 Docs and CHANGELOG: `clarinet/services/image/nrrd_space.py` — in the
   `nrrd_grid_from_header` Warning block, replace the `Image.read_nrrd` sentence with the one
   naming both guarded callers (docstring only; `git diff` must show docstring lines only);
   `clarinet/services/image/CLAUDE.md` — append the arity sentence to the `LayeredSegmentation`

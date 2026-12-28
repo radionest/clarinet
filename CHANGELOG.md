@@ -568,6 +568,13 @@
 
 ### Fixed
 
+- **`LayeredSegmentation.read_header` rejects a non-4-D NRRD with
+  `ImageReadError`.** Fed a 3-D volume — the job of `Image.read_nrrd` — the
+  4-D layered reader escaped with a bare `IndexError` or numpy `ValueError`
+  from the shared grid resolver, or with a `declare_nrrd_space` hint that
+  does not apply, and a 5-D header was silently read as 4-D with its last
+  axis dropped. The header arity is now checked before any geometry is
+  resolved, and the error names `Image.read_nrrd` (#584).
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`
