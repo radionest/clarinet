@@ -104,6 +104,7 @@ fn make_shared(stats: List(models.RecordTypeStats)) -> shared.Shared {
     route: router.AdminRecordTypes(dict.new()),
     previous_route: None,
     project_name: "",
+    project_title: "",
     project_description: "",
     cache: cache.Model(..cache.init(), record_type_stats: Some(stats)),
     viewers: [],

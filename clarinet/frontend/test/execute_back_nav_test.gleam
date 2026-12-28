@@ -60,6 +60,7 @@ fn make_shared_for_user(
     route: router.RecordDetail("42"),
     previous_route: previous_route,
     project_name: "",
+    project_title: "",
     project_description: "",
     cache: c,
     viewers: [],

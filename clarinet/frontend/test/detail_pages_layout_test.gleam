@@ -594,6 +594,7 @@ fn make_shared(c: cache.Model) -> shared.Shared {
     route: router.Home,
     previous_route: None,
     project_name: "",
+    project_title: "",
     project_description: "",
     cache: c,
     viewers: [],

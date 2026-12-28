@@ -15,6 +15,7 @@ fn make_shared() -> shared.Shared {
     route: router.AdminQuartoReports,
     previous_route: None,
     project_name: "",
+    project_title: "",
     project_description: "",
     cache: cache.init(),
     viewers: [],

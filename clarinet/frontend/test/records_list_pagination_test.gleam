@@ -23,6 +23,7 @@ fn make_shared(c: cache.Model) -> shared.Shared {
     route: router.Records(dict.new()),
     previous_route: None,
     project_name: "",
+    project_title: "",
     project_description: "",
     cache: c,
     viewers: [],

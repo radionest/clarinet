@@ -756,6 +756,22 @@
   patient's raw UID — is dropped. Writing the lists is now admin-only (see
   Breaking): a user-written list would make the masked response reveal whether
   a study belongs to the record's patient. Closes #592.
+- **`orjson` is replaced by `jiter` as the serializer behind
+  `clarinet.utils.serialization`.** No orjson release through 3.13.0 fixes
+  CVE-2026-120506 or CVE-2026-111186, heap overflows in `dumps()` (closing
+  nested arrays, numbers after strings), and the maintainer shipped 3.12.0 and
+  3.13.0 without a fix; Clarinet's runtime code only ever called `dumps()`
+  (client request bodies, log sinks, DLQ payloads), so the two `loads()`
+  advisories never applied. `jiter.dumps` writes the same bytes as orjson for
+  log lines, UUIDs, naive datetimes, `date` and non-UTC offsets. Three wire
+  differences. An aware UTC `datetime` becomes `2026-12-28T10:00:00Z` instead
+  of `…+00:00`: client bodies and DLQ payloads carrying one change form, and
+  so does record data submitted through the client, since it is stored as
+  sent. A `Decimal` becomes a JSON number instead of a string, so a
+  `str`-typed API field rejects it. A non-finite float becomes the
+  non-standard `NaN` / `Infinity` token instead of `null`, which strict JSON
+  parsers outside Python reject. The API parses both datetime forms into the
+  same value.
 
 ### Added
 

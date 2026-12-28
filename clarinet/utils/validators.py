@@ -57,8 +57,9 @@ def validate_slug(value: str) -> str:
 def validate_json_safe(value: Any) -> Any:
     """Reject integers outside i64 range in nested JSON structures.
 
-    orjson (``clarinet.utils.serialization``: HTTP client, logger, pipeline DLQ)
-    only supports 64-bit integers.
+    The bound started as orjson's serializer limit and outlived it: kept on
+    purpose after the move to jiter (``clarinet.utils.serialization``) so a
+    codec swap does not silently widen what RecordType schemas accept.
     """
     nested: Iterable[Any] = ()
     match value:
