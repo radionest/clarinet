@@ -503,6 +503,14 @@
 
 ### Changed
 
+- **`record_id` int32 bounds use the shared `DbPositiveInt32` alias.** Inline
+  `ge=1, le=2147483647` literals on pipeline, admin, workflow and record
+  endpoints now come from `DbPositiveInt32` (`Gt(0)`/`Le(int32 max)`), and
+  `PipelineTaskRunFind.record_id` plus `RecordBase`/`RecordRead`
+  `parent_record_id` gain the same positive-int32 constraint. Runtime
+  validation is unchanged (`422` outside `[1, 2147483647]`), but OpenAPI spells
+  the lower bound as `exclusiveMinimum: 0` instead of `minimum: 1` — regenerate
+  OpenAPI-derived schemas if a strict schema diff matters.
 - **Generated `alembic.ini` sets `path_separator = os`.** Alembic >= 1.16 emits
   `DeprecationWarning: No path_separator found in configuration` on every command
   when only the legacy `version_path_separator` is set — a single

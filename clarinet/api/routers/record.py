@@ -91,7 +91,7 @@ from clarinet.services.record_service import ensure_record_editable
 from clarinet.services.schema_hydration import hydrate_schema
 from clarinet.services.slicer.context import build_slicer_context_async
 from clarinet.settings import settings
-from clarinet.types import RecordData
+from clarinet.types import DbPositiveInt32, RecordData
 from clarinet.utils.validators import validate_finite_record_data
 
 if TYPE_CHECKING:
@@ -476,7 +476,7 @@ async def add_record(
     },
 )
 async def bulk_update_record_status(
-    record_ids: list[Annotated[int, Body(ge=1, le=2147483647)]],
+    record_ids: list[Annotated[DbPositiveInt32, Body()]],
     new_status: RecordStatus,
     service: RecordServiceDep,
     user: CurrentUserDep,
@@ -1229,7 +1229,7 @@ _UNSAFE_OUTPUT_FILENAME_RE = re.compile(r"[^A-Za-z0-9_.-]")
 
 @router.get("/{record_id}/output-files/{file_name}")
 async def download_output_file(
-    record_id: Annotated[int, FastAPIPath(ge=1, le=2147483647)],
+    record_id: Annotated[DbPositiveInt32, FastAPIPath()],
     file_name: Annotated[str, FastAPIPath(pattern=r"^[a-zA-Z_][a-zA-Z0-9_]*$")],
     _authorized_record: AuthorizedRecordDep,
     service: RecordServiceDep,

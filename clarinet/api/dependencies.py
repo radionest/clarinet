@@ -48,6 +48,7 @@ from clarinet.services.study_service import StudyService
 from clarinet.services.user_service import UserService
 from clarinet.services.viewer import ViewerRegistry
 from clarinet.settings import settings
+from clarinet.types import DbPositiveInt32
 from clarinet.utils.database import get_async_session
 from clarinet.utils.file_registry_resolver import FileRegistryEntry
 from clarinet.utils.logger import logger
@@ -606,7 +607,7 @@ ReportsAccessDep = Annotated[User, Depends(require_capability(Capability.REPORTS
 
 
 async def authorize_record_access(
-    record_id: Annotated[int, Path(ge=1, le=2147483647)],
+    record_id: Annotated[DbPositiveInt32, Path()],
     user: CurrentUserDep,
     repo: RecordRepositoryDep,
 ) -> Record:

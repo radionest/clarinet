@@ -167,7 +167,7 @@ class PipelineTaskRunFind(SQLModel):
 
     status: PipelineRunStatus | None = None
     task_name: str | None = None
-    record_id: int | None = None
+    record_id: DbPositiveInt32 | None = None
     patient_id: str | None = None
     since: datetime | None = None
     skip: int = 0

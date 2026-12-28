@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from pydantic import ValidationError
 
 from clarinet.models.pipeline_task_run import (
     PipelineTaskRunCreate,
@@ -279,6 +280,15 @@ class TestCreateSchemaEmptyIdentifiers:
 
     def test_find_schema_maps_empty_patient_filter_to_none(self):
         assert PipelineTaskRunFind(patient_id="").patient_id is None
+
+    @pytest.mark.parametrize("value", [None, 1, 2**31 - 1])
+    def test_find_accepts_positive_int32_record_id(self, value: int | None):
+        assert PipelineTaskRunFind(record_id=value).record_id == value
+
+    @pytest.mark.parametrize("value", [0, -1, 2**31])
+    def test_find_rejects_out_of_range_record_id(self, value: int):
+        with pytest.raises(ValidationError):
+            PipelineTaskRunFind(record_id=value)
 
     @pytest.mark.asyncio
     async def test_create_run_api_normalizes_empty_identifiers(self, client):

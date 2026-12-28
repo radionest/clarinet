@@ -44,6 +44,7 @@ from clarinet.services.workflow_graph import (
     make_record_type_id,
     subgraph_around_record_type,
 )
+from clarinet.types import DbPositiveInt32
 from clarinet.utils.logger import logger
 
 # /fire idempotency: each fired plan digest is cached for this many seconds
@@ -79,7 +80,7 @@ class TriggerKindRequest(str, Enum):
 
 
 class DryRunRequest(BaseModel):
-    record_id: int = Field(ge=1, le=2147483647)
+    record_id: DbPositiveInt32
     trigger_kind: TriggerKindRequest
     status_override: RecordStatus | None = Field(
         default=None,
@@ -199,7 +200,7 @@ async def get_graph(
     request: Request,
     _admin: AdminUserDep,
     repo: RecordRepositoryDep,
-    record_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
+    record_id: Annotated[DbPositiveInt32 | None, Query()] = None,
     expanded: Annotated[
         str | None, Query(description="Comma-separated list of pipeline names to inline.")
     ] = None,
@@ -355,7 +356,7 @@ class DispatchDryRunRequest(BaseModel):
     node_id: str = Field(
         min_length=1, description="Graph node id (e.g. 'call:mod.fn' or 'pipeline:name')."
     )
-    record_id: int = Field(ge=1, le=2147483647)
+    record_id: DbPositiveInt32
 
 
 class DispatchPreview(BaseModel):

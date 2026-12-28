@@ -168,7 +168,7 @@ class RecordBase(BaseModel):
     patient_id: str = Field(min_length=1, max_length=64)
 
     # Parent record link
-    parent_record_id: int | None = None
+    parent_record_id: DbPositiveInt32 | None = None
 
     # Anon UIDs — sibling-relationship snapshot used by Files
     # when the study/series relations are not eager-loaded.
@@ -343,7 +343,7 @@ class RecordRead(RecordBase):
     """Pydantic model for reading record data with related entities."""
 
     id: int
-    parent_record_id: int | None = None
+    parent_record_id: DbPositiveInt32 | None = None
     data: RecordData | None = None
     viewer_study_uids: list[str] | None = None
     viewer_series_uids: list[str] | None = None

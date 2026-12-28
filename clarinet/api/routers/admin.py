@@ -27,6 +27,7 @@ from clarinet.models.admin import (
 )
 from clarinet.models.base import RecordStatus
 from clarinet.settings import settings
+from clarinet.types import DbPositiveInt32
 from clarinet.utils.session import get_online_user_ids
 
 router = APIRouter(
@@ -68,7 +69,7 @@ async def get_admin_stats(
     },
 )
 async def admin_assign_record_user(
-    record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
+    record_id: Annotated[DbPositiveInt32, PathParam()],
     user_id: UUID,
     _current_user: AdminUserDep,
     service: RecordServiceDep,
@@ -97,7 +98,7 @@ async def admin_assign_record_user(
     },
 )
 async def admin_update_record_status(
-    record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
+    record_id: Annotated[DbPositiveInt32, PathParam()],
     record_status: RecordStatus,
     _current_user: AdminUserDep,
     service: RecordServiceDep,
@@ -120,7 +121,7 @@ async def admin_update_record_status(
 
 @router.delete("/records/{record_id}/user", response_model=RecordRead)
 async def admin_unassign_record_user(
-    record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
+    record_id: Annotated[DbPositiveInt32, PathParam()],
     _current_user: AdminUserDep,
     service: RecordServiceDep,
     actor: AuditActorDep,
@@ -147,7 +148,7 @@ async def admin_unassign_record_user(
     responses={409: {"description": "Subtree contains a record in 'inwork' status"}},
 )
 async def delete_record_cascade(
-    record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
+    record_id: Annotated[DbPositiveInt32, PathParam()],
     _current_user: AdminUserDep,
     service: RecordServiceDep,
     actor: AuditActorDep,
@@ -166,7 +167,7 @@ async def delete_record_cascade(
     responses={409: {"description": "The record is finished"}},
 )
 async def clear_record_output_files(
-    record_id: Annotated[int, PathParam(ge=1, le=2147483647)],
+    record_id: Annotated[DbPositiveInt32, PathParam()],
     _current_user: AdminUserDep,
     service: RecordServiceDep,
     actor: AuditActorDep,

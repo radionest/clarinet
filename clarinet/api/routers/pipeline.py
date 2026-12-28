@@ -29,6 +29,7 @@ from clarinet.models.pipeline_task_run import (
     PipelineTaskRunRead,
     PipelineTaskRunUpdate,
 )
+from clarinet.types import DbPositiveInt32
 
 router = APIRouter(
     responses={
@@ -62,7 +63,7 @@ async def list_pipeline_runs(
     pagination: PaginationDep,
     status: PipelineRunStatus | None = None,
     task_name: str | None = None,
-    record_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
+    record_id: Annotated[DbPositiveInt32 | None, Query()] = None,
     patient_id: str | None = None,
     since: datetime | None = None,
 ) -> list[PipelineTaskRunRead]:

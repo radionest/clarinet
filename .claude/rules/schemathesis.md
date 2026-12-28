@@ -97,9 +97,10 @@ The check fails only when schema-valid data yields a status outside
 allowed, so nonexistent-FK lookups don't trip it). Two failure classes:
 
 - **Unconstrained param → 422** (fixable): advertise the constraint in OpenAPI so
-  hypothesis can't generate rejectable values — `Path/Query(pattern=…, le=…)`.
+  hypothesis can't generate rejectable values — `Path/Query(pattern=…, le=…)`
+  or a `DbPositiveInt32` alias (`Gt(0)`/`Le(int32 max)`).
   Examples: `study.py` `PatientIdPath` (pattern), `pipeline.py` `record_id`
-  (`ge=1, le=2147483647`). This is the correct fix, **not** a disable. The #437
+  (`DbPositiveInt32`). This is the correct fix, **not** a disable. The #437
   int-overflow flake was exactly this.
 - **Semantic validation → 422** (not expressible in OpenAPI): cross-field
   validators, JSON-Schema data bodies, opaque cursors. In practice most such
