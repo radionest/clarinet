@@ -1,10 +1,19 @@
 """Tests for viewer plugin system — registry, adapters, and API endpoint."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
+import pytest_asyncio
 
 from clarinet.services.viewer import ViewerRegistry, build_viewer_registry
-from clarinet.services.viewer.adapters import RadiantAdapter, TemplateAdapter, WeasisAdapter
+from clarinet.services.viewer.adapters import (
+    OHIFAdapter,
+    RadiantAdapter,
+    TemplateAdapter,
+    WeasisAdapter,
+)
 from clarinet.services.viewer.registry import ViewerConfig
+from clarinet.settings import settings
 from tests.utils.urls import RECORDS_BASE
 
 # --- Unit tests: adapters ---
@@ -163,12 +172,59 @@ class TestBuildViewerRegistry:
 # --- Integration tests: API endpoints ---
 
 
+def _test_registry() -> ViewerRegistry:
+    """Registry with all four adapter kinds the URI tests observe."""
+    registry = ViewerRegistry()
+    registry.register(RadiantAdapter(pacs_name="TEST_PACS"))
+    registry.register(WeasisAdapter(base_url="http://weasis.test"))
+    registry.register(OHIFAdapter())
+    registry.register(
+        TemplateAdapter(name="tmpl", template="viewer://{patient_id}/{study_uid}/{series_uid}")
+    )
+    return registry
+
+
 @pytest.fixture
 def _inject_viewer_registry(client):
     """Inject a test viewer registry into the app state."""
-    registry = ViewerRegistry()
-    registry.register(RadiantAdapter(pacs_name="TEST_PACS"))
-    client._transport.app.state.viewer_registry = registry  # type: ignore[union-attr]
+    client._transport.app.state.viewer_registry = _test_registry()  # type: ignore[union-attr]
+
+
+@pytest_asyncio.fixture
+async def role_client(test_session, test_settings):
+    """Authenticated non-superuser holding the record type's role."""
+    from tests.conftest import create_authenticated_client, create_mock_user_with_role
+
+    user = await create_mock_user_with_role(
+        test_session, role_name="vwm-role", email="vwm-role@test.com"
+    )
+    async for ac in create_authenticated_client(user, test_session, test_settings):
+        ac._transport.app.state.viewer_registry = _test_registry()  # type: ignore[union-attr]
+        yield ac
+
+
+async def _seed_anon_record(test_session, pid, raw_study, raw_series, anon_study, anon_series):
+    """Seed a record of an anonymized patient; study and series carry anon UIDs."""
+    from tests.utils.factories import (
+        make_patient,
+        make_record_type,
+        make_series,
+        make_study,
+        seed_record,
+    )
+
+    rt = make_record_type("vwm-rt", role_name="vwm-role")
+    patient = make_patient(pid, "Real Name", auto_id=42, anon_name="Anon Name")
+    study = make_study(pid, uid=raw_study)
+    study.anon_uid = anon_study
+    series = make_series(raw_study, uid=raw_series)
+    series.anon_uid = anon_series
+
+    for obj in (rt, patient, study, series):
+        test_session.add(obj)
+    await test_session.commit()
+
+    return await seed_record(test_session, pid, raw_study, raw_series, "vwm-rt")
 
 
 @pytest.mark.asyncio
@@ -263,3 +319,75 @@ async def test_viewer_not_found(client, test_session):
 
     resp = await client.get(f"{RECORDS_BASE}/{record.id}/viewers/nonexistent")
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_list_viewer_uris_carry_masked_identifiers(role_client, test_session):
+    """GET /viewers builds every URI from the masked record identifiers."""
+    record = await _seed_anon_record(
+        test_session,
+        pid="VWM_RAW_PID",
+        raw_study="1.2.840.999.1",
+        raw_series="1.2.840.999.1.1",
+        anon_study="2.25.900.1",
+        anon_series="2.25.900.2",
+    )
+    masked_pid = f"{settings.anon_id_prefix}_42"
+
+    resp = await role_client.get(f"{RECORDS_BASE}/{record.id}/viewers")
+    assert resp.status_code == 200
+    data = resp.json()
+
+    assert parse_qs(urlsplit(data["weasis"]).query) == {
+        "studyUID": ["2.25.900.1"],
+        "patientID": [masked_pid],
+        "seriesUID": ["2.25.900.2"],
+    }
+    assert parse_qs(urlsplit(data["ohif"]).query) == {
+        "StudyInstanceUIDs": ["2.25.900.1"],
+        "SeriesInstanceUIDs": ["2.25.900.2"],
+    }
+    assert data["tmpl"] == f"viewer://{masked_pid}/2.25.900.1/2.25.900.2"
+    assert "2.25.900.1" in data["radiant"]
+
+    for raw in ("VWM_RAW_PID", "1.2.840.999.1", "1.2.840.999.1.1"):
+        assert raw not in resp.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("viewer_name", "pid", "raw_study", "raw_series", "anon_study", "anon_series"),
+    [
+        ("weasis", "VWM_RAW_W", "1.2.840.911.1", "1.2.840.911.1.1", "2.25.911.1", "2.25.911.2"),
+        ("ohif", "VWM_RAW_O", "1.2.840.912.1", "1.2.840.912.1.1", "2.25.912.1", "2.25.912.2"),
+        ("tmpl", "VWM_RAW_T", "1.2.840.913.1", "1.2.840.913.1.1", "2.25.913.1", "2.25.913.2"),
+    ],
+)
+async def test_viewer_uri_carries_masked_identifiers(
+    viewer_name, pid, raw_study, raw_series, anon_study, anon_series, role_client, test_session
+):
+    """GET /viewers/{name} builds the URI from the masked record identifiers."""
+    record = await _seed_anon_record(
+        test_session, pid, raw_study, raw_series, anon_study, anon_series
+    )
+    masked_pid = f"{settings.anon_id_prefix}_42"
+
+    resp = await role_client.get(f"{RECORDS_BASE}/{record.id}/viewers/{viewer_name}")
+    assert resp.status_code == 200
+    uri = resp.json()["uri"]
+
+    if viewer_name == "weasis":
+        assert parse_qs(urlsplit(uri).query) == {
+            "studyUID": [anon_study],
+            "patientID": [masked_pid],
+            "seriesUID": [anon_series],
+        }
+    elif viewer_name == "ohif":
+        assert parse_qs(urlsplit(uri).query) == {
+            "StudyInstanceUIDs": [anon_study],
+            "SeriesInstanceUIDs": [anon_series],
+        }
+    else:
+        assert uri == f"viewer://{masked_pid}/{anon_study}/{anon_series}"
+    for raw in (pid, raw_study, raw_series):
+        assert raw not in resp.text
