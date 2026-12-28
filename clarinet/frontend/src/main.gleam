@@ -116,6 +116,7 @@ fn init(_flags) -> #(Model, Effect(Msg)) {
       register_formosh_effect,
       check_session_effect,
       fetch_info_effect,
+      client_settings.sync_cookie_from_local_storage(),
     ]),
   )
 }

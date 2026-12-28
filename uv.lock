@@ -946,7 +946,7 @@ requires-dist = [
     { name = "cachetools", specifier = ">=7.0.0" },
     { name = "certifi", specifier = ">=2026.10.18" },
     { name = "cryptography", specifier = ">=50.0.0" },
-    { name = "dicom-anonymizer", specifier = ">=1.0.0" },
+    { name = "dicom-anonymizer", specifier = ">=2.1.0" },
     { name = "dimsechord", specifier = ">=0.8.0,<0.9" },
     { name = "dnspython", specifier = ">=2.9.2" },
     { name = "fastapi", specifier = ">=0.133.0" },

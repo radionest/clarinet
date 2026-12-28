@@ -9,6 +9,7 @@ import getpass
 from collections.abc import AsyncIterator
 from datetime import date, datetime
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
@@ -50,6 +51,58 @@ RecordRead.model_rebuild()
 # already exceeds that on record types costing >10 ms/record to serialize
 # (#586). Connect stays short so a dead host still fails fast.
 DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
+
+# Path segments that are static route words. Any other segment of a request
+# URL may be an identifier (record id, patient_id/MRN, study or series UID), so
+# the request log masks it: a route word missing here degrades to "{id}" and
+# never to a leaked value.
+_STATIC_PATH_SEGMENTS = frozenset(
+    {
+        "add_anonymized",
+        "admin",
+        "anonymize",
+        "auth",
+        "check-files",
+        "context-info",
+        "data",
+        "definition",
+        "download",
+        "file-events",
+        "find",
+        "fingerprint",
+        "invalidate",
+        "login",
+        "logout",
+        "me",
+        "patients",
+        "pipelines",
+        "prefill",
+        "random",
+        "records",
+        "reports",
+        "runs",
+        "session",
+        "series",
+        "status",
+        "studies",
+        "types",
+        "user",
+        "validate",
+    }
+)
+
+
+def _safe_path(url: str) -> str:
+    """Reduce a URL to its static route shape (#482).
+
+    The query string is dropped and every path segment that is not a static
+    route word becomes ``{id}``.
+    """
+    segments = urlsplit(url).path.split("/")
+    return "/".join(
+        "{id}" if segment and segment not in _STATIC_PATH_SEGMENTS else segment
+        for segment in segments
+    )
 
 
 class ClarinetAPIError(Exception):
@@ -129,7 +182,10 @@ class ClarinetClient:
             password: Password for authentication. If None and username is provided,
                      will prompt for password interactively
             auto_login: Automatically login on initialization (default: True)
-            log_requests: Enable request/response logging (default: False)
+            log_requests: Log request/response metadata at DEBUG (default:
+                         False): the method, the route with identifiers masked,
+                         JSON key names, the status and the response size —
+                         never payloads or query values (#482).
             verify_ssl: Verify SSL certificates (default: True). Set to False
                        for self-signed certificates.
             service_token: Static service token for internal clients. When set,
@@ -174,17 +230,28 @@ class ClarinetClient:
         """Close the HTTP client."""
         await self.client.aclose()
 
-    def _log_request(self, method: str, url: str, **kwargs: Any) -> None:
-        """Log HTTP request if logging is enabled."""
-        if self.log_requests:
-            logger.debug(f"API Request: {method} {url}", extra={"request_data": kwargs})
+    def _log_request(self, method: str, endpoint: str, **kwargs: Any) -> None:
+        """Log request metadata if logging is enabled.
+
+        Never logs a payload or an identifier: request bodies carry PHI
+        (``patient_id`` filters, record data) and ``login()`` passes the
+        password here, while the logger's scrubber leaves ``extra`` untouched
+        (#482). Only the route shape, top-level JSON key names and query
+        parameter names are rendered.
+        """
+        if not self.log_requests:
+            return
+        message = f"API Request: {method} {_safe_path(endpoint)}"
+        for label, value in (("keys", kwargs.get("json")), ("params", kwargs.get("params"))):
+            if isinstance(value, dict):
+                message += f" {label}=[{', '.join(sorted(str(key) for key in value))}]"
+        logger.debug(message)
 
     def _log_response(self, response: httpx.Response) -> None:
-        """Log HTTP response if logging is enabled."""
+        """Log response status and size if logging is enabled — never the body (#482)."""
         if self.log_requests:
             logger.debug(
-                f"API Response: {response.status_code}",
-                extra={"response_data": response.text},
+                f"API Response: {response.status_code} bytes={response.num_bytes_downloaded}"
             )
 
     async def _request(
@@ -212,10 +279,9 @@ class ClarinetClient:
             ClarinetAuthError: On authentication errors
         """
         url = endpoint if endpoint.startswith("http") else f"{self.base_url}{endpoint}"
-        # Log BEFORE the `content` rewrite below — caller dicts are human-readable,
-        # the post-rewrite `content` is raw bytes that loguru would serialize
-        # opaquely.
-        self._log_request(method, url, **kwargs)
+        # Log before the `content` rewrite below replaces the caller's dict with
+        # raw bytes — only the dict's top-level key names are rendered.
+        self._log_request(method, endpoint, **kwargs)
 
         # Serialize JSON via jiter so UUID/datetime values from caller dicts
         # don't crash on stdlib json's encoder (httpx default). Normalize headers

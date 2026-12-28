@@ -52,6 +52,7 @@ changes, active and archived.
 | D35 | [Sentinel is a custom element bridged through `event.on`](#d35-sentinel-is-a-custom-element-bridged-through-eventon) | `<clarinet-sentinel>` + IntersectionObserver dispatch a custom event; the "Load more" button stays as the fallback and the retry-only control after a failed page |
 | D36 | [Refresh refetches at the loaded depth](#d36-refresh-refetches-at-the-loaded-depth) | a stale list is refetched with `limit` = rows shown (100–1000) in one request instead of page 1 |
 | D37 | [Activity feed pages by offset with id-deduplicated appends](#d37-activity-feed-pages-by-offset-with-id-deduplicated-appends) | `skip` / `limit` plus a probe row, rows deduplicated by id, `skip` advancing by server rows consumed; pipeline runs tie-break on `id` |
+| D38 | [Nested reference UIDs are remapped by a root-bounded post-pass](#d38-nested-reference-uids-are-remapped-by-a-root-bounded-post-pass) | one recursive pass after the library call remaps `U` UIDs at any depth the profile does not reach; `X/Z/U*` reference sequences are kept via `base_rules_gen` |
 
 ## Decision entries
 
@@ -219,6 +220,21 @@ generations so a silent refresh neither clears an in-flight page's busy flag
 nor invalidates its result; and a failed load-more keeps rows on screen and
 offers button-only retry with a global error (401 escalates to logout alone)
 rather than auto-retrying or replacing the list with an error page.
+
+### D38: Nested reference UIDs are remapped by a root-bounded post-pass
+
+Settled 2026-12-28 (change: `fix-anon-nested-uids`). The library applies its
+rules top-level only and blanks `X/Z/U*` items, so one post-pass after the
+library call remaps `U` UIDs at any depth it does not reach and keeps the two
+`X/Z/U*` reference sequences (`ReferencedImageSequence`, `SourceImageSequence`)
+— neutralized to `keep` through the public `base_rules_gen` — with remapped
+UIDs. Library-owned sequences are skipped at the root only, so nothing is hashed
+twice and a `SourceImageSequence` nested in per-frame groups is still reached.
+Top-level behaviour and the 2023 rule tables are unchanged. Hardcoding the
+sequences of #631 was rejected because about 300 unhandled SQ tags carry `U`
+UIDs; patching library-private tables was rejected as module-global and
+upgrade-fragile. Retention stays top-level only (D30), and rejecting UID / SQ
+retain tags is #737, not this decision.
 
 ## Framework mapping
 

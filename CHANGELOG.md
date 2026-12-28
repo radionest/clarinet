@@ -568,6 +568,23 @@
 
 ### Fixed
 
+- **Sub-path deployments read their own Slicer storage-path cookie.** The
+  per-client storage path rode on one shared `clarinet_storage_path_client`
+  cookie for every project on a host: the `Cookie` header carries no `Path`
+  attribute, Starlette resolves same-name cookies last-wins, and browsers send
+  longer-path cookies first — so a header-less form submit could hand a
+  sub-path deployment the root project's value. The cookie name is now derived
+  per deployment (`clarinet_storage_path_client` on root,
+  `clarinet_storage_path_client_<hex of the base path>` under a sub-path), so
+  each deployment reads its own cookie and the value no longer depends on
+  cookie order. The frontend mirrors saves from path-scoped localStorage into
+  the scoped cookie and re-syncs it at startup, so paths saved after #653
+  migrate automatically with no manual re-save; the stale legacy cookie is
+  expired at `Path={base_path}/` without touching the root `Path=/` cookie.
+  Narrow pre-#653 case: a sub-path browser holding only the old unscoped
+  cookie (no path-scoped localStorage) may show an empty Settings field once —
+  save Settings once, mirroring the #653 advice to check Settings once per
+  project (#654).
 - **Confirm and fail prompts close on navigation.** Confirm delete/unassign/
   restart and fail-record modals no longer stay open after a route change
   (including browser Back), so confirming a stale prompt can no longer
@@ -577,9 +594,35 @@
   confirming runs the restart by the modal's stored `record_id` from a
   shared root-level handler that updates the cache and shows toasts even if
   you navigate away before the request finishes (#841).
+- **UIDs nested in DICOM sequences are anonymized instead of leaking raw
+  PACS identifiers.** `dicom-anonymizer` applies its rule tables to
+  top-level tags only, so `ReferencedSeriesSequence` and per-frame
+  functional groups kept raw `SeriesInstanceUID` / `ReferencedSOPInstanceUID`
+  values, linking anonymized SEG and enhanced multi-frame objects back to
+  raw instances, while the two `X/Z/U*` reference sequences were blanked
+  into hollow, IOD-violating items. A recursive post-pass now remaps every
+  `U`-table UID at any depth with the same salted hash — a nested reference
+  equals the anonymized UID of its target — and `ReferencedImageSequence` /
+  `SourceImageSequence` keep their items with remapped UIDs (no double
+  hashing; `dicom-anonymizer` floored at `>=2.1.0` for its
+  `base_rules_gen` hook). Deploying does not re-anonymize studies already
+  marked done (the skip-guard still skips them), and a re-run produces the
+  same top-level UIDs and disk paths — purge the leaked series (notably SEG
+  and multi-frame objects sent to `anon_extra_pacs_nodes`) from the
+  destination PACS before re-running, or the re-C-STORE of the same
+  `SOPInstanceUID` may be rejected as a duplicate. Nested dates inside such
+  sequences are not addressed (#735) — this fixes the nested-UID leak
+  (#631).
 
 ### Security
 
+- **`ClarinetClient(log_requests=True)` logs metadata only.** The per-request
+  DEBUG lines no longer carry request or response bodies or the raw URL. They
+  show the method, the route with every non-static path segment masked as
+  `{id}`, top-level JSON key names, query parameter names, the status and the
+  response size. Bodies held `patient_id` filters and record payloads, and the
+  login form put the password on the log record, where `scrub_sensitive` does
+  not reach (#482).
 - **Security floors are raised to the first patched releases of the current
   Dependabot advisories.** `aiohttp` rises to `>=3.14.4`, `mako` to `>=1.4.2`,
   `pillow` to `>=13.0.0`, `pyjwt` to `>=2.15.0` and `tornado` to `>=6.6.1`, and

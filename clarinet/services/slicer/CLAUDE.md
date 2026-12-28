@@ -38,22 +38,33 @@ storage_path_client: str | None  # Legacy global fallback for the prefix
 # that replaces the server POSIX path in
 # Slicer context. Overridden per-request
 # by the X-Clarinet-Storage-Path-Client
-# header (frontend ↔ `/settings` page →
-# localStorage).
+# header, else the deployment-scoped
+# storage-path cookie (frontend ↔
+# `/settings` page → per-project localStorage).
 ```
 
 ### Per-client storage path override
 
 Slicer-bound endpoints (`/slicer/records/{id}/open`, `/slicer/records/{id}/validate`,
 `/records/{id}/submit`) accept an optional `X-Clarinet-Storage-Path-Client` header.
-The frontend stores the value in `localStorage` (`utils/client_settings.gleam`)
-and injects it on every request via `api/http_client.build_request`. Backend
-reads it through `ClientStoragePathDep` and forwards as
-`client_storage_path` to `build_slicer_context_async()`. Fallback order
-inside `build_slicer_context_async`:
+The frontend stores the value in per-project `localStorage`
+(`utils/client_settings.gleam`) and injects the header only on the
+Slicer-bound requests (open/validate, submit) via
+`api/http_client.build_slicer_request`; it also mirrors the value into a
+deployment-scoped cookie (`clarinet_storage_path_client` on root,
+`clarinet_storage_path_client_<lowercase hex of the base path>` under a
+sub-path) — the mirror exists only for header-less formosh submits of
+editable forms with a `slicer_result_validator` (`record_types/edit` does not
+use this dependency). The backend reads it through `ClientStoragePathDep`,
+which already picks the non-empty header, else the deployment-scoped cookie,
+and forwards the result as `client_storage_path` to
+`build_slicer_context_async()`.
+Fallback order inside `build_slicer_context_async`:
 
-1. `client_storage_path` (from the header) — wins if set.
-2. `settings.storage_path_client` — global, legacy.
+1. `client_storage_path` (header or scoped cookie, resolved by the
+   dependency) — wins if set.
+2. `settings.storage_path_client` — global, legacy; used only when the
+   dependency returned `None`.
 3. `None` — no translation (server paths shipped verbatim).
 
 Set the header to whatever the user's Slicer can actually open: UNC

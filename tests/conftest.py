@@ -1,7 +1,7 @@
 """Global configuration for integration tests."""
 
 import os
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
 from uuid import uuid4
 
@@ -95,6 +95,20 @@ def caplog(caplog):
     )
     yield caplog
     logger.remove(handler_id)
+
+
+@pytest.fixture
+def captured_records() -> Iterator[list[dict]]:
+    """Capture every loguru record emitted during the test as raw dicts.
+
+    Unlike the ``caplog`` bridge these keep ``record["extra"]`` and the
+    originating module name, so a test can assert on structured fields and on
+    which logger a line came from.
+    """
+    records: list[dict] = []
+    sink_id = logger.add(lambda msg: records.append(msg.record), level="DEBUG")
+    yield records
+    logger.remove(sink_id)
 
 
 @pytest.fixture

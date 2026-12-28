@@ -1,12 +1,15 @@
 """Unit tests for DicomAnonymizer."""
 
 import hashlib
+import random
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 from dicomanonymizer import simpledicomanonymizer  # type: ignore[import-untyped]
 from pydicom import Dataset, config, dcmread
+from pydicom.datadict import dictionary_VR
 from pydicom.dataelem import RawDataElement
 from pydicom.multival import MultiValue
 from pydicom.tag import Tag
@@ -86,6 +89,97 @@ def _patient_dataset() -> Dataset:
     ds.StudyDescription = "CT CHEST"
     ds.SeriesDescription = "Axial"
     return ds
+
+
+def _seg_dataset() -> Dataset:
+    """SEG slice referencing a source CT series and two of its instances."""
+    ds = Dataset()
+    ds.PatientID = "REAL_PAT_001"
+    ds.PatientName = "Real^Patient"
+    ds.StudyInstanceUID = "1.2.3.4.5"
+    ds.SeriesInstanceUID = "1.2.3.4.5.9"
+    ds.SOPInstanceUID = "1.2.3.200.0"
+    ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.66.4"
+    ref_instances: list[Dataset] = []
+    for sop_uid in ("1.2.3.100.1", "1.2.3.100.2"):
+        item = Dataset()
+        item.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        item.ReferencedSOPInstanceUID = sop_uid
+        ref_instances.append(item)
+    ref_series = Dataset()
+    ref_series.SeriesInstanceUID = "1.2.3.4.5.6"
+    ref_series.ReferencedInstanceSequence = ref_instances
+    ds.ReferencedSeriesSequence = [ref_series]
+    return ds
+
+
+def _per_frame_dataset() -> Dataset:
+    """Multiframe slice whose per-frame groups chain down to source CT images."""
+    ds = Dataset()
+    ds.PatientID = "REAL_PAT_001"
+    ds.PatientName = "Real^Patient"
+    ds.StudyInstanceUID = "1.2.3.4.5"
+    ds.SeriesInstanceUID = "1.2.3.4.5.6"
+    ds.SOPInstanceUID = "1.2.3.200.0"
+    ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+    frames: list[Dataset] = []
+    for f in (1, 2, 3):
+        source = Dataset()
+        source.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        source.ReferencedSOPInstanceUID = f"1.2.3.200.{f}"
+        derivation = Dataset()
+        derivation.SourceImageSequence = [source]
+        reference = Dataset()
+        reference.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        reference.ReferencedSOPInstanceUID = f"1.2.3.200.{f}"
+        frame = Dataset()
+        frame.DerivationImageSequence = [derivation]
+        frame.ReferencedImageSequence = [reference]
+        frames.append(frame)
+    ds.PerFrameFunctionalGroupsSequence = frames
+    return ds
+
+
+def _leaf_values(ds: Dataset) -> list[str]:
+    """Every string leaf value in the dataset tree, recursing into sequence items."""
+    values: list[str] = []
+    for elem in ds.elements():
+        if elem.VR == "SQ":
+            for item in elem.value:
+                values.extend(_leaf_values(item))
+        elif isinstance(elem.value, MultiValue):
+            values.extend(str(value) for value in elem.value)
+        elif isinstance(elem.value, str):
+            values.append(elem.value)
+    return values
+
+
+def _reference_item(sop_uid: str) -> Dataset:
+    """Reference item with class UID, code item and frame number default profile rules used to blank."""
+    item = Dataset()
+    item.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+    item.ReferencedSOPInstanceUID = sop_uid
+    code = Dataset()
+    code.CodeValue = "12145"
+    code.CodingSchemeDesignator = "DCM"
+    code.CodeMeaning = "Image"
+    item.PurposeOfReferenceCodeSequence = [code]
+    item.ReferencedFrameNumber = 1
+    return item
+
+
+def _assert_item_intact(item: Dataset, sop_uid: str, anonymizer: DicomAnonymizer) -> None:
+    """The item kept its structure and its instance UID was remapped exactly once."""
+    expected = anonymizer.generate_anon_uid(sop_uid)
+    assert item.ReferencedSOPInstanceUID == expected
+    assert item.ReferencedSOPInstanceUID != ""
+    assert item.ReferencedSOPInstanceUID != anonymizer.generate_anon_uid(expected)
+    assert item.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+    code = item.PurposeOfReferenceCodeSequence[0]
+    assert code.CodeValue == "12145"
+    assert code.CodingSchemeDesignator == "DCM"
+    assert code.CodeMeaning == "Image"
+    assert item.ReferencedFrameNumber == 1
 
 
 class TestGenerateAnonUid:
@@ -584,6 +678,631 @@ class TestDateReplacement:
         )
         assert read.PatientSex == "F"
         assert read.PatientBirthDate == "19650312"
+
+
+class TestNestedReferenceUids:
+    """UIDs nested in sequences the profile pass does not process are remapped."""
+
+    def test_referenced_series_sequence_uids_remapped(self, anonymizer: DicomAnonymizer) -> None:
+        """SEG references to a source series and its instances are remapped in place."""
+        ds = _seg_dataset()
+        anonymizer.anonymize_dataset(ds)
+
+        ref_series = ds.ReferencedSeriesSequence[0]
+        assert ref_series.SeriesInstanceUID == anonymizer.generate_anon_uid("1.2.3.4.5.6")
+        instances = ref_series.ReferencedInstanceSequence
+        assert instances[0].ReferencedSOPInstanceUID == anonymizer.generate_anon_uid("1.2.3.100.1")
+        assert instances[1].ReferencedSOPInstanceUID == anonymizer.generate_anon_uid("1.2.3.100.2")
+        assert instances[0].ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+        assert instances[1].ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+
+        leaked = _leaf_values(ref_series)
+        assert "1.2.3.4.5.6" not in leaked
+        assert "1.2.3.100.1" not in leaked
+        assert "1.2.3.100.2" not in leaked
+
+    def test_per_frame_source_image_uids_remapped_at_depth(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """Per-frame derivation chains and same-frame references remap at depth."""
+        ds = _per_frame_dataset()
+        anonymizer.anonymize_dataset(ds)
+
+        frames = ds.PerFrameFunctionalGroupsSequence
+        assert len(frames) == 3
+        for f, frame in enumerate(frames, start=1):
+            expected = anonymizer.generate_anon_uid(f"1.2.3.200.{f}")
+            source = frame.DerivationImageSequence[0].SourceImageSequence[0]
+            assert source.ReferencedSOPInstanceUID == expected
+            assert source.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+            reference = frame.ReferencedImageSequence[0]
+            assert reference.ReferencedSOPInstanceUID == expected
+            assert reference.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+
+        leaked: list[str] = []
+        for frame in frames:
+            leaked.extend(_leaf_values(frame))
+        assert "1.2.3.200.1" not in leaked
+        assert "1.2.3.200.2" not in leaked
+        assert "1.2.3.200.3" not in leaked
+
+    def test_source_instance_sequence_uid_remapped(self, anonymizer: DicomAnonymizer) -> None:
+        """SourceInstanceSequence keeps its class UID and gets a remapped instance UID."""
+        ds = Dataset()
+        ds.PatientID = "REAL_PAT_001"
+        ds.PatientName = "Real^Patient"
+        ds.StudyInstanceUID = "1.2.3.4.5"
+        ds.SeriesInstanceUID = "1.2.3.4.5.6"
+        ds.SOPInstanceUID = "1.2.3.100"
+        ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        item = Dataset()
+        item.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        item.ReferencedSOPInstanceUID = "1.2.3.400.1"
+        ds.SourceInstanceSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        out = ds.SourceInstanceSequence[0]
+        assert out.ReferencedSOPInstanceUID == anonymizer.generate_anon_uid("1.2.3.400.1")
+        assert out.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+
+    def test_nested_reference_matches_anonymized_target(self, anonymizer: DicomAnonymizer) -> None:
+        """Nested references point at the UIDs the anonymized targets receive."""
+        seg = _seg_dataset()
+        anonymizer.anonymize_dataset(seg)
+
+        ct = Dataset()
+        ct.PatientID = "REAL_PAT_001"
+        ct.PatientName = "Real^Patient"
+        ct.StudyInstanceUID = "1.2.3.4.5"
+        ct.SeriesInstanceUID = "1.2.3.4.5.6"
+        ct.SOPInstanceUID = "1.2.3.100.1"
+        ct.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        anonymizer.anonymize_dataset(ct)
+
+        ref_series = seg.ReferencedSeriesSequence[0]
+        assert ct.SeriesInstanceUID == ref_series.SeriesInstanceUID
+        assert (
+            ct.SOPInstanceUID == ref_series.ReferencedInstanceSequence[0].ReferencedSOPInstanceUID
+        )
+
+        same_salt = DicomAnonymizer("test-salt", "CLARINET_1", "AnonName")
+        seg_same = _seg_dataset()
+        same_salt.anonymize_dataset(seg_same)
+        assert (
+            seg_same.ReferencedSeriesSequence[0].SeriesInstanceUID == ref_series.SeriesInstanceUID
+        )
+
+        other_salt = DicomAnonymizer("other-salt", "CLARINET_1", "AnonName")
+        seg_other = _seg_dataset()
+        other_salt.anonymize_dataset(seg_other)
+        nested = seg_other.ReferencedSeriesSequence[0].SeriesInstanceUID
+        assert nested != ref_series.SeriesInstanceUID
+        assert nested == other_salt.generate_anon_uid("1.2.3.4.5.6")
+
+    def test_nested_frame_of_reference_matches_top_level(self, anonymizer: DicomAnonymizer) -> None:
+        """A nested FrameOfReferenceUID agrees with the anonymized top-level one."""
+
+        def _slice(n: int) -> Dataset:
+            ds = Dataset()
+            ds.PatientID = "REAL_PAT_001"
+            ds.PatientName = "Real^Patient"
+            ds.StudyInstanceUID = "1.2.3.4.5"
+            ds.SeriesInstanceUID = "1.2.3.4.5.6"
+            ds.SOPInstanceUID = f"1.2.3.100.{n}"
+            ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+            ds.FrameOfReferenceUID = "1.2.3.4.5.7"
+            frame = Dataset()
+            frame.FrameOfReferenceUID = "1.2.3.4.5.7"
+            ds.PerFrameFunctionalGroupsSequence = [frame]
+            return ds
+
+        slices = [_slice(1), _slice(2)]
+        for ds in slices:
+            anonymizer.anonymize_dataset(ds)
+
+        for ds in slices:
+            nested = ds.PerFrameFunctionalGroupsSequence[0].FrameOfReferenceUID
+            assert nested == anonymizer.generate_anon_uid("1.2.3.4.5.7")
+            assert nested == ds.FrameOfReferenceUID
+        assert (
+            slices[0].PerFrameFunctionalGroupsSequence[0].FrameOfReferenceUID
+            == slices[1].PerFrameFunctionalGroupsSequence[0].FrameOfReferenceUID
+        )
+
+    def test_multivalue_uid_inside_unhandled_sequence_remapped(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """A multi-valued U element inside an unhandled item remaps value-wise, in order."""
+        ds = Dataset()
+        ds.PatientID = "REAL_PAT_001"
+        ds.PatientName = "Real^Patient"
+        ds.StudyInstanceUID = "1.2.3.4.5"
+        ds.SeriesInstanceUID = "1.2.3.4.5.6"
+        ds.SOPInstanceUID = "1.2.3.100"
+        ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        originals = ["1.2.3.300.1", "1.2.3.300.2", "1.2.3.300.3"]
+        item = Dataset()
+        item.IrradiationEventUID = originals
+        ds.ReferencedSeriesSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        remapped = ds.ReferencedSeriesSequence[0].IrradiationEventUID
+        assert len(remapped) == 3
+        for value, orig in zip(remapped, originals):
+            assert value == anonymizer.generate_anon_uid(orig)
+
+    def test_non_u_tag_class_uids_preserved(self, anonymizer: DicomAnonymizer) -> None:
+        """Class UIDs on a non-U tag keep their value, even synthetic non-standard ones."""
+        ds = _seg_dataset()
+        instances = ds.ReferencedSeriesSequence[0].ReferencedInstanceSequence
+        instances[1].ReferencedSOPClassUID = "9.9.9.9.9"
+
+        anonymizer.anonymize_dataset(ds)
+
+        instances = ds.ReferencedSeriesSequence[0].ReferencedInstanceSequence
+        assert instances[0].ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+        assert instances[1].ReferencedSOPClassUID == "9.9.9.9.9"
+        assert ds.SOPClassUID == "1.2.840.10008.5.1.4.1.1.66.4"
+
+    def test_nested_uids_read_from_file_remapped(
+        self, anonymizer: DicomAnonymizer, tmp_path: Path
+    ) -> None:
+        """Nested UIDs remap the same way when they arrive as RawDataElement."""
+        ds = _seg_dataset()
+        file_meta = Dataset()
+        file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
+        file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+        file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        ds.file_meta = file_meta
+        path = tmp_path / "seg.dcm"
+        ds.save_as(path, enforce_file_format=True)
+
+        read = dcmread(path)
+        assert any(isinstance(elem, RawDataElement) for elem in read.elements())
+
+        anonymizer.anonymize_dataset(read)
+
+        ref_series = read.ReferencedSeriesSequence[0]
+        assert ref_series.SeriesInstanceUID == anonymizer.generate_anon_uid("1.2.3.4.5.6")
+        instances = ref_series.ReferencedInstanceSequence
+        assert instances[0].ReferencedSOPInstanceUID == anonymizer.generate_anon_uid("1.2.3.100.1")
+        assert instances[1].ReferencedSOPInstanceUID == anonymizer.generate_anon_uid("1.2.3.100.2")
+
+
+class TestRetainedReferenceSequences:
+    """Top-level X/Z/U* reference sequences keep intact items with remapped UIDs."""
+
+    def test_referenced_image_sequence_kept_with_remapped_uids(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """Top-level ReferencedImageSequence keeps both items with remapped UIDs."""
+        ds = _patient_dataset()
+        ds.ReferencedImageSequence = [
+            _reference_item("1.2.3.500.1"),
+            _reference_item("1.2.3.500.2"),
+        ]
+
+        anonymizer.anonymize_dataset(ds)
+
+        items = ds.ReferencedImageSequence
+        assert len(items) == 2
+        _assert_item_intact(items[0], "1.2.3.500.1", anonymizer)
+        _assert_item_intact(items[1], "1.2.3.500.2", anonymizer)
+
+    def test_source_image_sequence_kept_with_remapped_uids(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """Top-level SourceImageSequence keeps both items with remapped UIDs."""
+        ds = _patient_dataset()
+        ds.SourceImageSequence = [
+            _reference_item("1.2.3.600.1"),
+            _reference_item("1.2.3.600.2"),
+        ]
+
+        anonymizer.anonymize_dataset(ds)
+
+        items = ds.SourceImageSequence
+        assert len(items) == 2
+        _assert_item_intact(items[0], "1.2.3.600.1", anonymizer)
+        _assert_item_intact(items[1], "1.2.3.600.2", anonymizer)
+
+    def test_top_level_reference_matches_nested_mapping(self, anonymizer: DicomAnonymizer) -> None:
+        """The same source UID maps identically at top level and nested depth."""
+        ds = _patient_dataset()
+        ds.ReferencedImageSequence = [_reference_item("1.2.3.700.1")]
+        frame = Dataset()
+        frame.ReferencedImageSequence = [_reference_item("1.2.3.700.1")]
+        ds.PerFrameFunctionalGroupsSequence = [frame]
+
+        anonymizer.anonymize_dataset(ds)
+
+        expected = anonymizer.generate_anon_uid("1.2.3.700.1")
+        top = ds.ReferencedImageSequence[0].ReferencedSOPInstanceUID
+        out_frame = ds.PerFrameFunctionalGroupsSequence[0]
+        nested = out_frame.ReferencedImageSequence[0].ReferencedSOPInstanceUID
+        assert top == expected
+        assert nested == expected
+        assert top == nested
+
+    def test_retained_reference_sequence_read_from_file(
+        self, anonymizer: DicomAnonymizer, tmp_path: Path
+    ) -> None:
+        """RawDataElement arrival remaps the kept reference sequence the same way."""
+        ds = _patient_dataset()
+        ds.ReferencedImageSequence = [
+            _reference_item("1.2.3.500.1"),
+            _reference_item("1.2.3.500.2"),
+        ]
+        file_meta = Dataset()
+        file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
+        file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+        file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        ds.file_meta = file_meta
+        path = tmp_path / "refs.dcm"
+        ds.save_as(path, enforce_file_format=True)
+
+        read = dcmread(path)
+        assert any(isinstance(elem, RawDataElement) for elem in read.elements())
+
+        anonymizer.anonymize_dataset(read)
+
+        items = read.ReferencedImageSequence
+        assert len(items) == 2
+        _assert_item_intact(items[0], "1.2.3.500.1", anonymizer)
+        _assert_item_intact(items[1], "1.2.3.500.2", anonymizer)
+
+    def test_profile_deleted_sequences_still_absent(self, anonymizer: DicomAnonymizer) -> None:
+        """Profile-deleted sequences with inner UIDs stay absent at the root."""
+        ds = _patient_dataset()
+        orig_attrs = Dataset()
+        orig_attrs.SOPInstanceUID = "1.2.3.800.1"
+        ds.OriginalAttributesSequence = [orig_attrs]
+        other_ids = Dataset()
+        other_ids.SOPInstanceUID = "1.2.3.800.1"
+        ds.OtherPatientIDsSequence = [other_ids]
+        modified = Dataset()
+        modified.SOPInstanceUID = "1.2.3.800.1"
+        ds.ModifiedAttributesSequence = [modified]
+
+        assert "OriginalAttributesSequence" in ds
+        assert "OtherPatientIDsSequence" in ds
+        assert "ModifiedAttributesSequence" in ds
+
+        anonymizer.anonymize_dataset(ds)
+
+        assert "OriginalAttributesSequence" not in ds
+        assert "OtherPatientIDsSequence" not in ds
+        assert "ModifiedAttributesSequence" not in ds
+
+
+_U_LEAF_KEYWORDS = (
+    "ReferencedSOPInstanceUID",
+    "SeriesInstanceUID",
+    "SOPInstanceUID",
+    "FrameOfReferenceUID",
+    "InstanceCreatorUID",
+)
+_TREE_SQ_KINDS = (
+    "ReferencedSeriesSequence",
+    "PerFrameFunctionalGroupsSequence",
+    "DerivationImageSequence",
+    "SourceImageSequence",
+    "ReferencedImageSequence",
+    "ReferencedPerformedProcedureStepSequence",
+    "OtherPatientIDsSequence",
+)
+_TREE_UID_POOL = tuple(f"1.2.3.1000.{k}" for k in range(12))
+_TREE_CLASS_UID = "1.2.840.10008.5.1.4.1.1.2"
+_TREE_MAX_DEPTH = 4
+_TREE_NODE_BUDGET = 30
+_TREE_MIN_NODES = 10
+
+
+class _PlantedLeaf(NamedTuple):
+    """A leaf planted in the random tree plus the bookkeeping needed to verify it."""
+
+    root_kind: str
+    path: tuple[str | int, ...]  # item path, alternating SQ keyword / item index
+    keyword: str
+    original: str
+    deleted_root: bool
+
+
+def _grow_item(
+    rng: random.Random,
+    depth: int,
+    item_path: tuple[str | int, ...],
+    root_kind: str,
+    deleted_root: bool,
+    budget: list[int],
+    planted: list[_PlantedLeaf],
+) -> Dataset:
+    """One sequence item with random nested SQ kinds and tracked UID leaves."""
+    budget[0] -= 1
+    item = Dataset()
+    if depth < _TREE_MAX_DEPTH:
+        for kind in rng.sample(_TREE_SQ_KINDS, rng.randint(1, 3)):
+            if budget[0] <= 0:
+                break
+            children = []
+            for i in range(rng.randint(1, 3)):
+                if budget[0] <= 0:
+                    break
+                children.append(
+                    _grow_item(
+                        rng,
+                        depth + 1,
+                        (*item_path, kind, i),
+                        root_kind,
+                        deleted_root,
+                        budget,
+                        planted,
+                    )
+                )
+            if children:
+                setattr(item, kind, children)
+    for keyword in rng.sample(_U_LEAF_KEYWORDS, rng.randint(0, 2)):
+        original = rng.choice(_TREE_UID_POOL)
+        setattr(item, keyword, original)
+        planted.append(_PlantedLeaf(root_kind, item_path, keyword, original, deleted_root))
+    if rng.randint(0, 1):
+        item.ReferencedSOPClassUID = _TREE_CLASS_UID
+        planted.append(
+            _PlantedLeaf(
+                root_kind, item_path, "ReferencedSOPClassUID", _TREE_CLASS_UID, deleted_root
+            )
+        )
+    return item
+
+
+def _grow_random_tree(
+    rng: random.Random,
+) -> tuple[Dataset, list[_PlantedLeaf], int, tuple[str, ...]]:
+    """Pseudo-random SQ tree: 10-30 items, depth at most 4, root kinds drawn randomly."""
+    ds = _patient_dataset()
+    planted: list[_PlantedLeaf] = []
+    root_kinds = tuple(rng.sample(_TREE_SQ_KINDS, rng.randint(3, len(_TREE_SQ_KINDS))))
+    node_count = 0
+    for root_kind in root_kinds:
+        allowance = [min(rng.randint(4, 6), _TREE_NODE_BUDGET - node_count)]
+        if allowance[0] <= 0:
+            break
+        deleted_root = root_kind == "OtherPatientIDsSequence"
+        children = []
+        start = allowance[0]
+        for i in range(rng.randint(1, 3)):
+            if allowance[0] <= 0:
+                break
+            children.append(
+                _grow_item(rng, 1, (root_kind, i), root_kind, deleted_root, allowance, planted)
+            )
+        node_count += start - allowance[0]
+        if children:
+            setattr(ds, root_kind, children)
+    return ds, planted, node_count, root_kinds
+
+
+def _resolve_item(dataset: Dataset, path: tuple[str | int, ...]) -> Dataset:
+    """Walk an alternating keyword/index path; pytest.fail names the path if broken."""
+    node = dataset
+    for i in range(0, len(path), 2):
+        keyword, index = path[i], path[i + 1]
+        try:
+            node = getattr(node, keyword)[index]
+        except (AttributeError, IndexError):
+            pytest.fail(f"cannot resolve planted path {path} at {keyword}[{index}]")
+    return node
+
+
+class TestNestedUidBoundaries:
+    """Boundary pins: single hashing, retention scope, non-UID leaves, random tree."""
+
+    def test_library_replaced_sequence_not_double_hashed(self, anonymizer: DicomAnonymizer) -> None:
+        """Library replace recursion hashes the step reference once; the post-pass skips it."""
+        step = Dataset()
+        step.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        step.ReferencedSOPInstanceUID = "1.2.3.900.1"
+        ds = _patient_dataset()
+        ds.ReferencedPerformedProcedureStepSequence = [step]
+
+        anonymizer.anonymize_dataset(ds)
+
+        expected = anonymizer.generate_anon_uid("1.2.3.900.1")
+        out = ds.ReferencedPerformedProcedureStepSequence[0]
+        assert out.ReferencedSOPInstanceUID == expected
+        assert out.ReferencedSOPInstanceUID != anonymizer.generate_anon_uid(expected)
+        assert out.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+
+    def test_library_handled_sequence_nested_in_unhandled_parent_is_remapped(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """A library-handled SQ nested in an unhandled parent is still reached by the post-pass."""
+        step = Dataset()
+        step.ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        step.ReferencedSOPInstanceUID = "1.2.3.910.1"
+        item = Dataset()
+        item.ReferencedPerformedProcedureStepSequence = [step]
+        ds = _patient_dataset()
+        ds.ReferencedSeriesSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        out = ds.ReferencedSeriesSequence[0].ReferencedPerformedProcedureStepSequence[0]
+        assert out.ReferencedSOPInstanceUID == anonymizer.generate_anon_uid("1.2.3.910.1")
+        assert out.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+
+    @pytest.mark.parametrize(
+        "keyword",
+        ["StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID", "FrameOfReferenceUID"],
+    )
+    def test_top_level_uids_hashed_once(self, anonymizer: DicomAnonymizer, keyword: str) -> None:
+        """Each identity UID hashes exactly once and file_meta follows SOPInstanceUID."""
+        ds = _patient_dataset()
+        ds.FrameOfReferenceUID = "1.2.3.4.5.7"
+        file_meta = Dataset()
+        file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
+        file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+        file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        ds.file_meta = file_meta
+        original = str(getattr(ds, keyword))
+
+        anonymizer.anonymize_dataset(ds)
+
+        expected = anonymizer.generate_anon_uid(original)
+        assert getattr(ds, keyword) == expected
+        assert getattr(ds, keyword) != anonymizer.generate_anon_uid(expected)
+        assert ds.file_meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID
+
+    def test_retained_top_level_sequence_kept_verbatim(self) -> None:
+        """Retained top-level SQ stays verbatim (D30, #737 open); a nested copy is remapped."""
+        anon = DicomAnonymizer(
+            "test-salt", "CLARINET_1", "AnonName", retain_tags=["ReferencedSeriesSequence"]
+        )
+        ds = _patient_dataset()
+        item = Dataset()
+        item.SeriesInstanceUID = "1.2.3.4.5.6"
+        item.ReferencedSOPInstanceUID = "1.2.3.100.1"
+        ds.ReferencedSeriesSequence = [item]
+        nested = Dataset()
+        nested.SeriesInstanceUID = "1.2.3.100.2"
+        other = Dataset()
+        other.SeriesInstanceUID = "1.2.3.4.5.6"
+        other.ReferencedSeriesSequence = [nested]
+        ds.DerivationImageSequence = [other]
+
+        anon.anonymize_dataset(ds)
+
+        kept = ds.ReferencedSeriesSequence[0]
+        assert kept.SeriesInstanceUID == "1.2.3.4.5.6"
+        assert kept.ReferencedSOPInstanceUID == "1.2.3.100.1"
+        assert ds.DerivationImageSequence[0].SeriesInstanceUID == anon.generate_anon_uid(
+            "1.2.3.4.5.6"
+        )
+        assert ds.DerivationImageSequence[0].ReferencedSeriesSequence[
+            0
+        ].SeriesInstanceUID == anon.generate_anon_uid("1.2.3.100.2")
+
+    def test_retained_top_level_leaf_does_not_exempt_nested_occurrence(self) -> None:
+        """Retention keeps the top-level leaf verbatim only; the nested one is remapped."""
+        anon = DicomAnonymizer(
+            "test-salt", "CLARINET_1", "AnonName", retain_tags=["InstanceCreatorUID"]
+        )
+        ds = _patient_dataset()
+        ds.InstanceCreatorUID = "1.2.3.950.1"
+        item = Dataset()
+        item.InstanceCreatorUID = "1.2.3.950.1"
+        ds.ReferencedSeriesSequence = [item]
+
+        anon.anonymize_dataset(ds)
+
+        assert ds.InstanceCreatorUID == "1.2.3.950.1"
+        assert ds.ReferencedSeriesSequence[0].InstanceCreatorUID == anon.generate_anon_uid(
+            "1.2.3.950.1"
+        )
+
+    def test_retained_reference_sequence_kept_verbatim(self) -> None:
+        """A retained X/Z/U* sequence is verbatim at the top level only (D30)."""
+        anon = DicomAnonymizer(
+            "test-salt", "CLARINET_1", "AnonName", retain_tags=["ReferencedImageSequence"]
+        )
+        ds = _patient_dataset()
+        ds.ReferencedImageSequence = [_reference_item("1.2.3.960.1")]
+        frame = Dataset()
+        frame.ReferencedImageSequence = [_reference_item("1.2.3.960.1")]
+        ds.PerFrameFunctionalGroupsSequence = [frame]
+
+        anon.anonymize_dataset(ds)
+
+        kept = ds.ReferencedImageSequence[0]
+        assert kept.ReferencedSOPInstanceUID == "1.2.3.960.1"
+        assert kept.ReferencedSOPClassUID == "1.2.840.10008.5.1.4.1.1.2"
+        assert kept.PurposeOfReferenceCodeSequence[0].CodeMeaning == "Image"
+        nested = ds.PerFrameFunctionalGroupsSequence[0].ReferencedImageSequence[0]
+        assert nested.ReferencedSOPInstanceUID == anon.generate_anon_uid("1.2.3.960.1")
+
+    def test_nested_empty_and_standard_uids_unchanged(self, anonymizer: DicomAnonymizer) -> None:
+        """A nested empty U leaf stays empty and a standard nested UID keeps its meaning."""
+        item = Dataset()
+        item.ReferencedSOPInstanceUID = ""
+        item.FrameOfReferenceUID = "1.2.840.10008.1.4.1.1"
+        ds = _patient_dataset()
+        ds.ReferencedSeriesSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        out = ds.ReferencedSeriesSequence[0]
+        assert out.ReferencedSOPInstanceUID == ""
+        assert out.FrameOfReferenceUID == "1.2.840.10008.1.4.1.1"
+
+    def test_non_uid_leaves_inside_unhandled_sequence_untouched(
+        self, anonymizer: DicomAnonymizer
+    ) -> None:
+        """US, LO and DS leaves inside an unhandled item keep their exact values."""
+        assert dictionary_VR("SegmentNumber") == "US"
+        assert dictionary_VR("CodeMeaning") == "LO"
+        vr = dictionary_VR("SliceThickness")
+        if vr != "DS":
+            pytest.fail(f"SliceThickness VR is {vr!r}, expected DS")
+        item = Dataset()
+        item.SegmentNumber = 7
+        item.CodeMeaning = "Image"
+        item.add_new(0x00180050, "DS", "1234.5")
+        ds = _patient_dataset()
+        ds.PerFrameFunctionalGroupsSequence = [item]
+
+        anonymizer.anonymize_dataset(ds)
+
+        out = ds.PerFrameFunctionalGroupsSequence[0]
+        assert out.SegmentNumber == 7
+        assert out.CodeMeaning == "Image"
+        assert str(out[0x00180050].value) == "1234.5"
+
+    def test_random_tree_no_leak_and_consistent_mapping(self, anonymizer: DicomAnonymizer) -> None:
+        """Random SQ tree leaks nothing, maps consistently and keeps structural UIDs intact."""
+        rng = random.Random(631)
+        ds, planted, node_count, root_kinds = _grow_random_tree(rng)
+        assert _TREE_MIN_NODES <= node_count <= _TREE_NODE_BUDGET
+        surviving = [leaf for leaf in planted if not leaf.deleted_root]
+        u_leaves = [leaf for leaf in surviving if leaf.keyword != "ReferencedSOPClassUID"]
+        assert len(u_leaves) >= 10, f"only {len(u_leaves)} surviving U leaves planted"
+        assert any(
+            leaf.root_kind == "ReferencedPerformedProcedureStepSequence" for leaf in u_leaves
+        ), "no surviving U leaf under a root ReferencedPerformedProcedureStepSequence"
+        assert any(
+            "ReferencedPerformedProcedureStepSequence" in leaf.path[2:] for leaf in surviving
+        ), "no surviving leaf nested inside a ReferencedPerformedProcedureStepSequence"
+        assert any(
+            "SourceImageSequence" in leaf.path[2:] or "ReferencedImageSequence" in leaf.path[2:]
+            for leaf in surviving
+        ), "no surviving leaf nested inside SourceImageSequence or ReferencedImageSequence"
+        original_counts: dict[str, int] = {}
+        for leaf in u_leaves:
+            original_counts[leaf.original] = original_counts.get(leaf.original, 0) + 1
+        repeated = max(original_counts.values())
+        assert repeated >= 2, "no pool original repeats in surviving U leaves"
+
+        anonymizer.anonymize_dataset(ds)
+
+        expected = {uid: anonymizer.generate_anon_uid(uid) for uid in _TREE_UID_POOL}
+        leaked = set(_leaf_values(ds))
+        for uid in _TREE_UID_POOL:
+            assert uid not in leaked
+        if "OtherPatientIDsSequence" in root_kinds:
+            assert "OtherPatientIDsSequence" not in ds
+        by_original: dict[str, set[str]] = {}
+        for leaf in planted:
+            if leaf.deleted_root:
+                continue
+            value = getattr(_resolve_item(ds, leaf.path), leaf.keyword)
+            if leaf.keyword == "ReferencedSOPClassUID":
+                assert value == leaf.original
+            else:
+                assert value == expected[leaf.original]
+                by_original.setdefault(leaf.original, set()).add(value)
+        for original, values in by_original.items():
+            assert len(values) == 1, f"original {original} mapped to {sorted(values)}"
 
 
 class TestFindInvalidVrValues:
