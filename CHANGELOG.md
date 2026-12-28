@@ -655,6 +655,16 @@
   it, #680) as a plain
   `UPDATE`, so a session deleted mid-request no longer turns that request into
   a 500 (#665).
+- **The nginx authz cache for the external DICOMweb backend is keyed on the
+  client IP as well.** The reference `auth_request` cache in
+  `docs/orthanc-dicomweb-proxy.md` keyed its verdict on the session cookie alone, so
+  with `session_ip_check` on a cookie replayed from another address was served the
+  owner's warm cached 200 for as long as the owner kept viewing — the IP check only ran
+  on a cache miss. The documented `proxy_cache_key` is now
+  `{base_path}:$cookie_clarinet_session|$remote_addr`, the same (cookie, client IP)
+  pair the builtin `/dicom-web` cache uses. Deployments that copied the snippet must
+  add `|$remote_addr` to `proxy_cache_key` and reload nginx; behind a load balancer,
+  configure the realip module first (#679).
 - **Changing a password logs out the user's existing sessions.** `PUT
   /api/user/{id}` with a `password` and `clarinet admin reset-password` rehashed
   the password but left every session valid, so a reset never locked out
