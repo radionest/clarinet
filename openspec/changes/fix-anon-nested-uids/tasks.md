@@ -1,6 +1,6 @@
 ## 0. Dependency floor (non-TDD setup)
 
-- [ ] 0.1 `pyproject.toml`: `dicom-anonymizer>=1.0.0` → `>=2.1.0` —
+- [x] 0.1 `pyproject.toml`: `dicom-anonymizer>=1.0.0` → `>=2.1.0` —
   `base_rules_gen` exists only from 1.0.13 and 2.1.0 is the version `uv.lock`
   already pins. Re-lock (`uv lock`), check that `uv.lock` changes only the
   `requires-dist` specifier line (no `revision` change, no other package moved),
@@ -20,7 +20,7 @@ with `PerFrameFunctionalGroupsSequence` → `DerivationImageSequence` →
 failure. Every UID assertion is exact equality with
 `anonymizer.generate_anon_uid(orig)` — never merely `!= orig`.
 
-- [ ] 1.1 Write the failing tests: `test_referenced_series_sequence_uids_remapped`
+- [x] 1.1 Write the failing tests: `test_referenced_series_sequence_uids_remapped`
   (`ReferencedSeriesSequence[0].SeriesInstanceUID == H(src_series_uid)`, each
   `ReferencedInstanceSequence[i].ReferencedSOPInstanceUID == H(src_sop_i)`,
   `ReferencedSOPClassUID` unchanged, and no source UID string survives anywhere in
@@ -52,24 +52,26 @@ failure. Every UID assertion is exact equality with
   pass; `test_non_u_tag_class_uids_preserved` is a guard that already holds at the
   base and passes there; no collection errors and no `KeyError` on
   `PatientID`/`PatientName`
-- [ ] 1.2 Implement in `clarinet/services/dicom/anonymizer.py` — steps 1 and 3 of
+- [x] 1.2 Implement in `clarinet/services/dicom/anonymizer.py` — steps 1 and 3 of
   the design algorithm only: in `__init__` compute `base = sda.initialize_actions()`
-  (NO version argument), `self.u_tag_keys` (two-tuples mapping to
-  `sda.replace_UID`), `self.xzu_sq_keys` (two-tuples mapping to
-  `sda.delete_or_empty_or_replace_UID`) and `self.library_root_sq_keys` (two-tuples
-  of the closure's output minus `xzu_sq_keys`), all `frozenset`; add the
+  (NO version argument), `self._u_tag_keys` (two-tuples mapping to
+  `sda.replace_UID`), `self._xzu_sq_keys` (two-tuples mapping to
+  `sda.delete_or_empty_or_replace_UID`) and `self._library_root_sq_keys`
+  (two-tuples of `base` minus `self._xzu_sq_keys` — the same key set the closure's
+  output yields), all `frozenset`; add the
   module-level function `_remap_unhandled_uids(ds, anonymizer, *, is_root, library_root_sq_keys,
   u_tag_keys)` exactly as in design.md (retain_tags skip for top-level SQs only,
   `isinstance(elem.value, DicomSequence)` descent guard, `library_root_sq_keys`
   skip at the root only, `elif not is_root and key in u_tag_keys` remap through
   `anonymizer._replace_uid` with `MultiValue`/`list` handled element-wise and
-  assignment via `ds[elem.tag] = ...`); call it from `anonymize_dataset` right
+  written through `ds[elem.tag].value = ...` — pydicom 3 refuses a plain
+  `ds[tag] = <value>`); call it from `anonymize_dataset` right
   after the `try/finally` that restores `sda.get_UID` and BEFORE the
   `date_replacement` pass. Deliberately do NOT pass `base_rules_gen` to the
   library yet — that is task 2
-- [ ] 1.3 Verify GREEN: `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t1-green.txt 2>&1`
+- [x] 1.3 Verify GREEN: `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t1-green.txt 2>&1`
   — 74 passed (66 + 8); `test_standard_uids_in_replaced_sequence_kept` stays green
-- [ ] 1.4 Commit `fix(anon): remap nested UIDs in sequences the profile pass does not reach`
+- [x] 1.4 Commit `fix(anon): remap UIDs inside unhandled nested sequences`
 
 ## 2. Retained X/Z/U* reference sequences keep valid non-empty UIDs and intact codes
 
@@ -96,7 +98,7 @@ Fixture items carry `ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"`,
   (blanked item) instead of `H(orig)`; `test_profile_deleted_sequences_still_absent`
   passes (79 collected, 74 pass)
 - [ ] 2.2 Implement: pass `base_rules_gen` to the library call in
-  `anonymize_dataset` — the closure mapping every key in `self.xzu_sq_keys` to
+  `anonymize_dataset` — the closure mapping every key in `self._xzu_sq_keys` to
   `sda.keep` over a fresh `sda.initialize_actions()` (design.md algorithm step 2),
   so the `X/Z/U*` sequences are no longer blanked and the T1 walker remaps their
   contained `U` UIDs; `extra_rules` still win because the library updates the base
@@ -105,7 +107,7 @@ Fixture items carry `ReferencedSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"`,
 - [ ] 2.3 Verify GREEN: `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t2-green.txt 2>&1`
   — 79 passed (74 + 5); `timeout 120 uv run pytest tests/test_anonymization_task.py -q > /tmp/test-anon-nested-uids-t2-task.txt 2>&1`
   — all pass (the library call signature changed)
-- [ ] 2.4 Commit `fix(anon): keep X/Z/U* reference sequences with remapped UIDs via base_rules_gen`
+- [ ] 2.4 Commit `fix(anon): remap X/Z/U* reference sequences instead of blanking items`
 
 ## 3. Boundaries, anti-double-hash, retention and non-goal guards
 
@@ -155,7 +157,7 @@ set `PatientID` and `PatientName`.
 - [ ] 3.2 Verify the whole suite stays green:
   `timeout 300 uv run pytest tests/test_anonymizer.py tests/test_settings.py -q > /tmp/test-anon-nested-uids-t3-suite.txt 2>&1`
   — all pass, `tests/test_anonymizer.py` contributing 89
-- [ ] 3.3 Commit `test(anon): pin nested UID remap boundaries, retention and no-double-hash`
+- [ ] 3.3 Commit `test(anon): pin anti-double-hash, MultiValue, retention and deletion invariants`
 
 ## 4. Documentation, CHANGELOG and whole-branch verification (non-TDD)
 
