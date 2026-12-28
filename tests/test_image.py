@@ -1,6 +1,7 @@
 """Tests for clarinet.services.image — Image, Segmentation, DICOM volume, COCO converter."""
 
 import json
+import shutil
 from pathlib import Path
 
 import nibabel
@@ -61,6 +62,33 @@ def nrrd_path(tmp_path: Path) -> Path:
     path = tmp_path / "test_volume.nrrd"
     nrrd.write(str(path), data, header)
     return path
+
+
+_CASE_VOXELS = np.arange(6 * 7 * 5, dtype=np.uint8).reshape(6, 7, 5)
+
+
+@pytest.fixture()
+def nrrd_case_twins(tmp_path: Path) -> Path:
+    """A lowercase 3-D uint8 NRRD plus byte-identical copies under uppercase names."""
+    lower = tmp_path / "mask_lower.nrrd"
+    img = Image()
+    img.img = _CASE_VOXELS
+    img.save_as(lower, FileType.NRRD)
+    for name in ("MASK_UPPER.NRRD", "mask_mixed.Seg.NRRD"):
+        shutil.copyfile(lower, tmp_path / name)
+    return lower
+
+
+@pytest.fixture()
+def nifti_case_paths(tmp_path: Path) -> Path:
+    """The same 3-D uint8 volume as a lowercase NIfTI and under uppercase names."""
+    for name in ("VOL_UPPER.NII.GZ", "vol_plain_upper.NII"):
+        img = Image()
+        img.img = _CASE_VOXELS
+        img.save_as(tmp_path / name, FileType.NIFTI)
+    img = Image()
+    img.img = _CASE_VOXELS
+    return img.save_as(tmp_path / "vol_lower.nii.gz", FileType.NIFTI)
 
 
 @pytest.fixture()
@@ -249,6 +277,51 @@ class TestImage:
         bad_file = tmp_path / "test.xyz"
         bad_file.write_text("not an image")
         with pytest.raises(ImageError, match="Unsupported file extension"):
+            Image().read(bad_file)
+
+    @pytest.mark.parametrize("name", ["MASK_UPPER.NRRD", "mask_mixed.Seg.NRRD"])
+    def test_read_accepts_uppercase_nrrd_extension(
+        self, nrrd_case_twins: Path, tmp_path: Path, name: str
+    ) -> None:
+        img = Image()
+        img.read(tmp_path / name)
+        assert img._filetype == FileType.NRRD
+        assert img.shape == (6, 7, 5)
+        np.testing.assert_array_equal(img.img, _CASE_VOXELS)
+        twin = Image()
+        twin.read(nrrd_case_twins)
+        np.testing.assert_array_equal(img.img, twin.img)
+
+    @pytest.mark.parametrize("name", ["VOL_UPPER.NII.GZ", "vol_plain_upper.NII"])
+    def test_read_accepts_uppercase_nifti_extension(
+        self, nifti_case_paths: Path, tmp_path: Path, name: str
+    ) -> None:
+        img = Image()
+        img.read(tmp_path / name)
+        assert img._filetype == FileType.NIFTI
+        assert img.shape == (6, 7, 5)
+        np.testing.assert_array_equal(img.img, _CASE_VOXELS)
+        twin = Image()
+        twin.read(nifti_case_paths)
+        np.testing.assert_array_equal(img.img, twin.img)
+
+    @pytest.mark.parametrize(
+        ("twin_fixture", "name"),
+        [("nrrd_case_twins", "MASK_UPPER.NRRD"), ("nifti_case_paths", "VOL_UPPER.NII.GZ")],
+    )
+    def test_read_slice_accepts_uppercase_extension(
+        self, request: pytest.FixtureRequest, tmp_path: Path, twin_fixture: str, name: str
+    ) -> None:
+        lower = request.getfixturevalue(twin_fixture)
+        np.testing.assert_array_equal(
+            Image().read_slice(tmp_path / name, 3, axis=2),
+            Image().read_slice(lower, 3, axis=2),
+        )
+
+    def test_unsupported_extension_error_keeps_the_suffix_as_written(self, tmp_path: Path) -> None:
+        bad_file = tmp_path / "test.MHA"
+        bad_file.write_text("not an image")
+        with pytest.raises(ImageError, match=r"Unsupported file extension: \.MHA\. "):
             Image().read(bad_file)
 
     def test_corrupt_file_raises_read_error(self, tmp_path: Path) -> None:

@@ -504,6 +504,36 @@ class TestReadGrid:
         assert grid_nifti.shape == grid_nrrd.shape
         assert grid_relation(grid_nifti, grid_nrrd).kind is RelationKind.SAME
 
+    @pytest.mark.parametrize(
+        ("name", "filetype"),
+        [
+            ("vol.NRRD", FileType.NRRD),
+            ("vol.Seg.NRRD", FileType.NRRD),
+            ("VOL.NII.GZ", FileType.NIFTI),
+            ("vol.NII", FileType.NIFTI),
+        ],
+    )
+    def test_uppercase_volume_extensions_read_spatial_grid(
+        self, tmp_path: Path, name: str, filetype: FileType
+    ) -> None:
+        shape = (10, 12, 8)
+        path = _write_volume(
+            tmp_path / name,
+            filetype,
+            shape=shape,
+            spacing=(0.5, 0.6, 0.7),
+            origin=(1.0, -2.5, 3.25),
+            direction=_OBLIQUE_DIRECTION,
+        )
+
+        grid = read_grid(path)
+
+        img = Image()
+        img.read(path, load_data=False)
+        expected = Grid.from_components(img.shape, img.spacing, img.origin, img.direction)
+        assert grid.shape == expected.shape == shape
+        assert np.allclose(grid.affine, expected.affine, atol=1e-6)
+
     def test_unsupported_extension_raises(self, tmp_path: Path) -> None:
         path = tmp_path / "vol.mha"
 
