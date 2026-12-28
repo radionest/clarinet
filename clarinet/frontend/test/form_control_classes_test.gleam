@@ -5,6 +5,8 @@
 // the tests pin the rendered class attribute — computed CSS is checked in a
 // browser, not here.
 import api/models
+import api/types
+import api/workflow_models.{StatusTrigger, WorkflowGraph}
 import cache
 import clarinet_frontend/i18n
 import gleam/dict
@@ -13,10 +15,12 @@ import gleam/string
 import gleeunit/should
 import lustre/element
 import main
+import pages/records/execute
 import pages/search as search_page
 import router
 import shared
 import store
+import utils/load_status
 
 fn make_admin() -> models.User {
   models.User(
@@ -72,11 +76,83 @@ fn fail_modal_html() -> String {
   main.view(model) |> element.to_string
 }
 
+fn make_record() -> models.Record {
+  models.Record(
+    id: Some(42),
+    context_info: None,
+    context_info_html: None,
+    status: types.Pending,
+    study_uid: None,
+    series_uid: None,
+    record_type_name: "test_type",
+    user_id: None,
+    patient_id: "P001",
+    parent_record_id: None,
+    study_anon_uid: None,
+    series_anon_uid: None,
+    viewer_study_uids: None,
+    viewer_series_uids: None,
+    clarinet_storage_path: None,
+    files: None,
+    file_checksums: None,
+    file_links: None,
+    patient: None,
+    study: None,
+    series: None,
+    record_type: None,
+    data: None,
+    created_at: None,
+    changed_at: None,
+    started_at: None,
+    finished_at: None,
+    radiant: None,
+    display_anon_id: None,
+    is_editable: True,
+    shared_editing: False,
+  )
+}
+
+/// The record page as seen by an admin, trigger picker open on a status
+/// trigger — the state in which the status-override dropdown renders.
+fn picker_html() -> String {
+  let ctx =
+    shared.Shared(
+      ..make_shared(),
+      cache: cache.put_record(cache.init(), make_record()),
+    )
+  let #(initial, _eff, _out) = execute.init("42", ctx)
+  execute.view(
+    execute.Model(
+      ..initial,
+      record_load_status: load_status.Loaded,
+      workflow_load_status: load_status.Loaded,
+      workflow_graph: Some(
+        WorkflowGraph(nodes: [], edges: [], width: 100.0, height: 100.0),
+      ),
+      trigger_picker: execute.PickerOpen("record_type:p", StatusTrigger, None),
+    ),
+    ctx,
+  )
+  |> element.to_string
+}
+
 // --- Fail prompt: the reason textarea carries form-textarea ---
 
 pub fn fail_prompt_textarea_uses_form_textarea_class_test() {
   let open_tag = open_tag_after(fail_modal_html(), "modal-title", "<textarea")
   open_tag |> string.contains("class=\"form-textarea\"") |> should.be_true
+  open_tag |> string.contains("form-input") |> should.be_false
+}
+
+// --- Status override: the dropdown carries form-select ---
+
+pub fn status_override_select_uses_form_select_class_test() {
+  // Anchored on the picker's own container, not on "the first <select>" of
+  // the page, so the assertion names this dropdown structurally even if an
+  // earlier <select> is ever rendered above it.
+  let open_tag =
+    open_tag_after(picker_html(), "workflow-trigger-picker", "<select")
+  open_tag |> string.contains("class=\"form-select\"") |> should.be_true
   open_tag |> string.contains("form-input") |> should.be_false
 }
 
