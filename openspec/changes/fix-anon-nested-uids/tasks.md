@@ -117,17 +117,23 @@ failure here means the T1/T2 implementation deviates from a design invariant
 (name the invariant in the follow-up, do not adjust the test to the code). Helpers
 set `PatientID` and `PatientName`.
 
-- [ ] 3.1 Write the pinning tests: `test_library_replaced_sequence_not_double_hashed`
+- [x] 3.1 Write the pinning tests: `test_library_replaced_sequence_not_double_hashed`
   (`ReferencedPerformedProcedureStepSequence[0].ReferencedSOPInstanceUID == H(orig)`
   and `!= H(H(orig))`; `ReferencedSOPClassUID` unchanged — existing
   `test_standard_uids_in_replaced_sequence_kept` stays green);
+  `test_library_handled_sequence_nested_in_unhandled_parent_is_remapped`
+  (`ReferencedSeriesSequence[0].ReferencedPerformedProcedureStepSequence[0].ReferencedSOPInstanceUID == H(orig)`
+  — the library applies its rules top-level only, so the post-pass must still
+  descend into a library-handled sequence nested in an unhandled parent);
   `test_top_level_uids_hashed_once` parametrized over `StudyInstanceUID`,
   `SeriesInstanceUID`, `SOPInstanceUID`, `FrameOfReferenceUID` → each `== H(orig)`
   and `!= H(H(orig))`; `file_meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID`;
   `test_retained_top_level_sequence_kept_verbatim` (`retain_tags=
   ["ReferencedSeriesSequence"]` keeps that top-level SQ subtree verbatim — pre-#737
   D30 contract — while the same `SeriesInstanceUID` value inside an unrelated,
-  non-retained unhandled SQ is remapped to `H(value)`);
+  non-retained unhandled SQ is remapped to `H(value)`, and so is a nested
+  `ReferencedSeriesSequence` inside that unhandled SQ: retention exempts the
+  top-level sequence only);
   `test_retained_top_level_leaf_does_not_exempt_nested_occurrence`
   (`retain_tags=["InstanceCreatorUID"]` keeps the top-level `InstanceCreatorUID`
   verbatim, while an `InstanceCreatorUID` nested inside an unhandled SQ item is
@@ -150,14 +156,24 @@ set `PatientID` and `PatientName`.
   anywhere outside a deleted root `X` sequence, (b) every surviving planted `U`
   leaf equals `H(tracked_original)` — double hashing would yield `H(H(orig))`,
   which is not in the expected set, (c) equal original UIDs map to equal output
-  UIDs across the whole output tree, (d) structural UIDs unchanged). Verify:
+  UIDs across the whole output tree, (d) structural UIDs unchanged; the test also
+  asserts its own non-vacuity for the seed — at least 10 surviving planted `U`
+  leaves, one under a root `ReferencedPerformedProcedureStepSequence`, one with
+  that sequence and one with `SourceImageSequence` / `ReferencedImageSequence` at
+  a non-root position of its path, and a repeated original). Verify:
   `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-t3.txt 2>&1`
-  — all 7 new test functions pass immediately (10 collected items —
-  `test_top_level_uids_hashed_once` contributes 4), 89 passed total (79 + 10)
-- [ ] 3.2 Verify the whole suite stays green:
+  — all 8 new test functions pass immediately (11 collected items —
+  `test_top_level_uids_hashed_once` contributes 4), 90 passed total (79 + 11).
+  Evidence that the pins bite, kept outside the repository: run against the base
+  commit `43577861`, 4 of the 11 fail (`test_library_handled_sequence_nested_in_unhandled_parent_is_remapped`,
+  `test_random_tree_no_leak_and_consistent_mapping`, the two retention tests);
+  against four single-line mutants of the post-pass (drop `not is_root`; skip
+  library-handled sequences at every depth; apply `retain_tags` at every depth,
+  leaf and SQ flavours) each mutant is caught by at least one of these tests
+- [x] 3.2 Verify the whole suite stays green:
   `timeout 300 uv run pytest tests/test_anonymizer.py tests/test_settings.py -q > /tmp/test-anon-nested-uids-t3-suite.txt 2>&1`
-  — all pass, `tests/test_anonymizer.py` contributing 89
-- [ ] 3.3 Commit `test(anon): pin anti-double-hash, MultiValue, retention and deletion invariants`
+  — all pass, `tests/test_anonymizer.py` contributing 90
+- [x] 3.3 Commit `test(anon): pin anti-double-hash, retention and deletion invariants`
 
 ## 4. Documentation, CHANGELOG and whole-branch verification (non-TDD)
 
@@ -190,7 +206,7 @@ set `PatientID` and `PatientName`.
   project venv directly); re-`Read` every edited file before any further edit (ruff
   format may have rewritten them). Final:
   `timeout 300 uv run pytest tests/test_anonymizer.py -q > /tmp/test-anon-nested-uids-final.txt 2>&1`
-  — 89 passed
+  — 90 passed
 - [ ] 4.8 `(cd "C:/Users/radio/Projects/clarinet/.claude/worktrees/anon-nested-uids-631" && openspec validate fix-anon-nested-uids --strict --no-interactive)`
   exits 0; also `(cd "C:/Users/radio/Projects/clarinet/.claude/worktrees/anon-nested-uids-631" && openspec validate --specs --strict --no-interactive)`
   exits 0; tick the boxes in this tasks.md

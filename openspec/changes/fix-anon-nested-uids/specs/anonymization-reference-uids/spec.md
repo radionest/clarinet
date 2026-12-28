@@ -33,6 +33,15 @@ its value count and order, with each value remapped individually.
 - **THEN** the nested unhandled UIDs are remapped exactly as for an in-memory
   dataset
 
+#### Scenario: Library-handled sequence nested in an unhandled parent
+
+- **WHEN** a sequence the profile handles at the top level (for example
+  `ReferencedPerformedProcedureStepSequence`) occurs only inside a sequence the
+  profile never processes (for example `ReferencedSeriesSequence`)
+- **THEN** the `U` UIDs in that nested occurrence are remapped like any other
+  nested occurrence
+- **AND** a top-level occurrence of the same sequence is still hashed exactly once
+
 #### Scenario: Multi-valued U UID inside an unhandled sequence
 
 - **WHEN** `IrradiationEventUID` inside an unhandled sequence item carries three
@@ -112,6 +121,8 @@ inside a sequence the post-pass handles.
 - **THEN** that subtree is kept verbatim (D30 as it stands)
 - **AND** the same `SeriesInstanceUID` value inside an unrelated, non-retained
   unhandled sequence is remapped to `generate_anon_uid(value)`
+- **AND** a `ReferencedSeriesSequence` nested inside that unrelated sequence is
+  remapped the same way — retention exempts the top-level element only
 
 #### Scenario: Retained top-level leaf does not exempt a nested occurrence
 
