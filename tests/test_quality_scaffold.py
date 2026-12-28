@@ -20,6 +20,7 @@ from clarinet.utils.quality_scaffold import (
     payload_dir,
     scaffold_quality_config,
 )
+from tests.utils.write_spy import spy_write_text
 
 
 def test_payload_files_present() -> None:
@@ -86,6 +87,35 @@ def test_written_configs_still_parse_after_header(tmp_path: Path) -> None:
 
     ruff_parsed = tomllib.loads((tmp_path / PAYLOAD["ruff.toml"]).read_text(encoding="utf-8"))
     assert "lint" in ruff_parsed
+
+
+def test_init_writes_lf_regardless_of_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scaffolded files must not depend on the host's line separator (#831).
+
+    On POSIX the bytes are identical with or without an explicit LF ``newline``,
+    so the keyword argument itself is what is asserted here -- this is the half
+    that fails on Linux too. ``test_written_files_have_no_carriage_returns``
+    below checks the real file contents.
+    """
+    calls = spy_write_text(monkeypatch)
+    scaffold_quality_config(project_dir=tmp_path, mode="init")
+    assert calls == [(dest, "utf-8", "\n") for dest in PAYLOAD.values()]
+
+
+def test_written_files_have_no_carriage_returns(tmp_path: Path) -> None:
+    """Byte-level half of #831: raw contents of every destination stay LF.
+
+    Regression control on POSIX -- it already passes there before the fix,
+    because the platform default is LF -- and the test that goes red under
+    Windows Python, where the default turns every newline into CRLF.
+    """
+    scaffold_quality_config(project_dir=tmp_path, mode="init")
+    written = {dest: (tmp_path / dest).read_bytes() for dest in PAYLOAD.values()}
+    with_cr = [dest for dest, data in written.items() if b"\r" in data]
+    assert with_cr == [], f"carriage returns written into: {with_cr}"
+    assert all(b"\n" in data for data in written.values()), (
+        "empty destinations would pass vacuously"
+    )
 
 
 def test_init_never_writes_pyproject(tmp_path: Path) -> None:

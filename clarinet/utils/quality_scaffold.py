@@ -171,8 +171,11 @@ def scaffold_quality_config(
     # makes the state recoverable -- but only via `--force`, since a plain
     # `init` re-run now sees `managed` and refuses, so the message says so.
     try:
+        # newline="\n": read_text() above already normalised the payload to LF,
+        # so the written bytes must not depend on the host -- the platform
+        # default would emit CRLF under Windows Python (#831).
         for dest, text in contents.items():
-            (project_dir / dest).write_text(header + text, encoding="utf-8")
+            (project_dir / dest).write_text(header + text, encoding="utf-8", newline="\n")
             logger.info(f"Wrote {project_dir / dest}")
     except OSError as exc:
         raise QualityScaffoldError(
