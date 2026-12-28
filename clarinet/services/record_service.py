@@ -653,7 +653,11 @@ class RecordService:
 
         Returns:
             Tuple of (updated record, old status).
+
+        Raises:
+            RecordDataValidationError: If ``data`` contains non-finite floats.
         """
+        validate_finite_record_data(data)
         return await self.repo.update_data(record_id, data)
 
     async def update_data(

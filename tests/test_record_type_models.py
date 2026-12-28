@@ -176,3 +176,11 @@ class TestFindNonFinitePaths:
         from clarinet.utils.validators import validate_finite_floats
 
         validate_finite_floats({"a": 0.0, "b": [-1.5, 2], "c": "NaN"})
+
+    def test_decimal_fineness_checked_without_float_conversion(self):
+        from decimal import Decimal
+
+        from clarinet.utils.validators import find_non_finite_paths
+
+        assert find_non_finite_paths({"big": Decimal("1E+400")}) == []
+        assert find_non_finite_paths({"sn": Decimal("sNaN")}) == ["/sn"]

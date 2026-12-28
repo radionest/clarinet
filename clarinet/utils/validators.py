@@ -78,21 +78,29 @@ def find_non_finite_paths(value: Any, limit: int = MAX_NON_FINITE_PATHS) -> list
     return found
 
 
-def _is_non_finite(value: Any) -> bool:
-    return isinstance(value, (float, Decimal)) and not math.isfinite(value)
+def is_non_finite_number(value: Any) -> bool:
+    """True for a non-finite ``float`` or ``Decimal`` without float-converting Decimals.
+
+    ``math.isfinite`` casts ``Decimal`` to ``float``: huge finite Decimals
+    (``1E+400``) overflow to ``inf`` and ``sNaN`` raises ``ValueError``.
+    ``Decimal.is_finite`` handles both directly.
+    """
+    if isinstance(value, Decimal):
+        return not value.is_finite()
+    return isinstance(value, float) and not math.isfinite(value)
 
 
 def _collect_non_finite(value: Any, path: str, found: list[str], limit: int) -> None:
     if len(found) >= limit:
         return
     if isinstance(value, (float, Decimal)):
-        if _is_non_finite(value):
+        if is_non_finite_number(value):
             found.append(path)
         return
     if isinstance(value, dict):
         for key, item in value.items():
             child = f"{path}/{_pointer_key(key)}"
-            if _is_non_finite(key):
+            if is_non_finite_number(key):
                 found.append(child)
                 if len(found) >= limit:
                     return

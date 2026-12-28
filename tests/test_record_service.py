@@ -53,6 +53,18 @@ class TestRecordServiceTriggers:
             assert result_old_status == old_status
 
     @pytest.mark.asyncio
+    async def test_prefill_data_rejects_non_finite_before_repo_write(self) -> None:
+        """In-process prefill_data guard runs before touching the repository."""
+        from clarinet.exceptions.domain import RecordDataValidationError
+
+        repo_mock = AsyncMock()
+        service = RecordService(repo_mock)
+
+        with pytest.raises(RecordDataValidationError):
+            await service.prefill_data(1, {"x": float("inf")})
+        repo_mock.update_data.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_update_status_no_trigger_when_status_unchanged(self) -> None:
         """Test update_status does not fire trigger when status unchanged."""
         record_mock = MagicMock()

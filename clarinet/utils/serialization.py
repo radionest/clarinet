@@ -4,13 +4,15 @@ Single source of jiter options for the HTTP client, logger, and pipeline
 DLQ. Change here if encoder options need tuning.
 """
 
-import math
-from decimal import Decimal
 from typing import Any
 
 import jiter
 
-from clarinet.utils.validators import MAX_NON_FINITE_PATHS, find_non_finite_paths
+from clarinet.utils.validators import (
+    MAX_NON_FINITE_PATHS,
+    find_non_finite_paths,
+    is_non_finite_number,
+)
 
 
 def _replace_non_finite(value: Any) -> Any:
@@ -20,14 +22,12 @@ def _replace_non_finite(value: Any) -> Any:
     so containers are rebuilt once per offending payload, not per log line.
     Non-finite object keys become the string ``"null"`` (JSON keys are strings).
     """
-    if isinstance(value, (float, Decimal)):
-        return value if math.isfinite(value) else None
+    if is_non_finite_number(value):
+        return None
     if isinstance(value, dict):
         out: dict[Any, Any] = {}
         for key, item in value.items():
-            new_key = key
-            if isinstance(key, (float, Decimal)) and not math.isfinite(key):
-                new_key = "null"
+            new_key = "null" if is_non_finite_number(key) else key
             out[new_key] = _replace_non_finite(item)
         return out
     if isinstance(value, (list, tuple)):
@@ -59,7 +59,7 @@ def json_dumps_bytes(obj: object, *, null_non_finite: bool = False) -> bytes:
         # Lazy import: clarinet.utils.logger imports json_dumps_bytes itself.
         from clarinet.utils.logger import logger
 
-        shown = ", ".join(path or "<root>" for path in paths)
+        shown = ", ".join(ascii(path) if path else "<root>" for path in paths)
         if len(paths) >= MAX_NON_FINITE_PATHS:
             shown += ", …"
         logger.warning(f"Non-finite float values serialized as null at: {shown}")

@@ -943,6 +943,33 @@ class TestJSONSerialization:
         assert json.loads(raw) == {"d": None, "e": None, "null": 7}
         warn.assert_called_once()
 
+    def test_json_dumps_bytes_decimal_fineness_not_via_float_cast(self) -> None:
+        """Huge finite Decimals stay numbers, sNaN becomes null without raising."""
+        from decimal import Decimal
+
+        from clarinet.utils.logger import logger
+
+        with patch.object(logger, "warning") as warn:
+            raw = json_dumps_bytes(
+                {"big": Decimal("1E+400"), "sn": Decimal("sNaN")},
+                null_non_finite=True,
+            )
+        from decimal import Decimal as D
+
+        assert json.loads(raw, parse_float=D) == {"big": D("1E+400"), "sn": None}
+        warn.assert_called_once()
+        assert "/sn" in warn.call_args[0][0]
+
+    def test_json_dumps_bytes_warning_escapes_control_chars(self) -> None:
+        """Newlines in record keys cannot forge extra lines in the warning."""
+        from clarinet.utils.logger import logger
+
+        with patch.object(logger, "warning") as warn:
+            raw = json_dumps_bytes({"a\nforged": float("nan")}, null_non_finite=True)
+        assert json.loads(raw) == {"a\nforged": None}
+        message = warn.call_args[0][0]
+        assert "\n" not in message and "\\n" in message
+
     def test_json_dumps_bytes_null_non_finite_quiet_when_all_finite(self) -> None:
         """Finite payloads take the fast path without a warning."""
         from clarinet.utils.logger import logger
