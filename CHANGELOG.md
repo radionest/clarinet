@@ -595,6 +595,18 @@
   Both shapes now take the guard's usual `409` with `code: GRID_MISMATCH`,
   naming the pair; `validate-files` reports them as a `grid_mismatch` error.
   `UnsafePathError` still propagates unchanged.
+- **`FileRef` validates by keyword and reports bad input as a `ValidationError`.**
+  The hand-written `FileRef.__init__` declared `file` positional-only, and
+  pydantic calls `FileRef(**data)` on every validation path of a model with a
+  custom `__init__` — so `FileRef.model_validate(...)`, the keyword form
+  `FileRef(file=...)`, nested `RecordDef(files=[{...}])` dicts and
+  `RecordDef.model_validate(rd.model_dump())` round-trips all raised a raw
+  `TypeError: __init__() missing 1 required positional argument: 'file'`,
+  even when the payload was merely invalid. `file` is now positional-or-keyword
+  and defaults to the module's `_UNSET` sentinel, forwarded only when passed
+  (the `FileDef.__init__` pattern), so a missing or mistyped file surfaces as
+  a `ValidationError` with its field location; `FileRef(seg_mask, "input")`
+  is unchanged (#508).
 - **A 422 with a machine-readable `code` keeps its code in the SPA.** The
   frontend's 422 handling only recognised the field-errors envelope and
   reduced every other 422 to `ServerError(422, detail)`, so the INPUT
@@ -651,6 +663,19 @@
 
 ### Security
 
+- **Viewer launch URIs no longer expose an anonymized patient's real
+  identifiers.** `GET /api/records/{id}/viewers` and
+  `GET /api/records/{id}/viewers/{name}` built their Weasis, template and OHIF
+  links from the raw record, so a non-superuser who holds the record type's
+  role could read the real PatientID and SeriesInstanceUID straight from the
+  URI; the OHIF link also paired the anonymized StudyInstanceUID with the
+  original SeriesInstanceUID, a combination the DICOMweb cache rejects. The
+  identifiers now come from the caller's masked record, so a URI carries
+  exactly what `GET /api/records/{id}` returns to the same client. Callers
+  who already see real identifiers — superusers and record types with
+  `mask_patient_data=False` — now get a consistent real study/series pair
+  instead of the mixed one, and each opted-out request is audit-logged like
+  the record itself (#644).
 - **`ClarinetClient(log_requests=True)` logs metadata only.** The per-request
   DEBUG lines no longer carry request or response bodies or the raw URL. They
   show the method, the route with every non-static path segment masked as
@@ -690,6 +715,16 @@
   it, #680) as a plain
   `UPDATE`, so a session deleted mid-request no longer turns that request into
   a 500 (#665).
+- **The nginx authz cache for the external DICOMweb backend is keyed on the
+  client IP as well.** The reference `auth_request` cache in
+  `docs/orthanc-dicomweb-proxy.md` keyed its verdict on the session cookie alone, so
+  with `session_ip_check` on a cookie replayed from another address was served the
+  owner's warm cached 200 for as long as the owner kept viewing — the IP check only ran
+  on a cache miss. The documented `proxy_cache_key` is now
+  `{base_path}:$cookie_clarinet_session|$remote_addr`, the same (cookie, client IP)
+  pair the builtin `/dicom-web` cache uses. Deployments that copied the snippet must
+  add `|$remote_addr` to `proxy_cache_key` and reload nginx; behind a load balancer,
+  configure the realip module first (#679).
 - **Changing a password logs out the user's existing sessions.** `PUT
   /api/user/{id}` with a `password` and `clarinet admin reset-password` rehashed
   the password but left every session valid, so a reset never locked out
@@ -1151,7 +1186,7 @@
   upgrade every project on a host together — one still on an older release keeps
   setting `Path=/` and logs the others out; users log in once more per project.
   In nginx, give each project its own authz location (`{base_path}/_clarinet_authz`) and namespace its cache key,
-  `proxy_cache_key {base_path}:$cookie_clarinet_session;` (see
+  `proxy_cache_key {base_path}:$cookie_clarinet_session|$remote_addr;` (see
   `docs/orthanc-dicomweb-proxy.md`). A root deploy (`root_url=""`) on the same
   host as sub-path projects still collides; give it its own `cookie_name`.
 - The patient, study, series and record-type info cards lay out as a

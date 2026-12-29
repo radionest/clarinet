@@ -78,8 +78,8 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | `/api/records/{id}/invalidate` | POST | 200 | Invalidate record. Auth: `MutableRecordDep`. Hard mode: **409** for non-superusers when the record is finished and its type locks submitted records |
 | `/api/records/{id}/events` | GET | 200 | Audit trail (RecordEvent), oldest first; `actor_id=null` = system action. Auth: `AuthorizedRecordDep` |
 | `/api/records/{id}/runs` | GET | 200 | Pipeline task runs for this record, newest first. Auth: `AuthorizedRecordDep`; patient/study/series ids masked per record masking policy |
-| `/api/records/{id}/viewers` | GET | 200 | List viewer URIs for all enabled viewers |
-| `/api/records/{id}/viewers/{name}` | GET | 200 | Get viewer URI for a specific viewer |
+| `/api/records/{id}/viewers` | GET | 200 | List viewer URIs for all enabled viewers; patient/study/series ids in the URIs masked per record masking policy |
+| `/api/records/{id}/viewers/{name}` | GET | 200 | Get viewer URI for a specific viewer; patient/study/series ids in the URI masked per record masking policy |
 
 ### Record Types (`/api/records/types`)
 

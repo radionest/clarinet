@@ -2,6 +2,7 @@
 
 import inspect
 import typing
+from collections.abc import Callable
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -10,6 +11,7 @@ from clarinet.config import primitives
 from clarinet.config.primitives import fileref_to_file_definition
 from clarinet.flow import FileDef, FileRef, RecordDef
 from clarinet.models.base import DicomQueryLevel, ViewerMode
+from clarinet.models.file_schema import FileRole
 from clarinet.models.uniqueness import DEFAULT_UNIQUE_BY, legacy_unique_per_user
 
 
@@ -190,6 +192,149 @@ def test_recorddef_explicit_none_unique_by_beats_unique_per_user() -> None:
     with pytest.warns(DeprecationWarning):
         r = RecordDef(name="first-check", unique_by=None, unique_per_user=True)
     assert r.unique_by is None
+
+
+# --- FileRef validates by keyword. pydantic calls FileRef(**data) on every
+# validation path (model_validate, nesting in RecordDef.files, model_dump()
+# round-trips) because FileRef defines __init__, so `file` must be passable by
+# keyword and a missing one must be pydantic's own field error, not a raw
+# TypeError from the signature (#508). ---
+
+
+def _seg() -> FileDef:
+    return FileDef(name="seg", pattern="seg.nrrd", level="SERIES")
+
+
+def test_fileref_model_validate_accepts_keyword_payload() -> None:
+    file_def = _seg()
+    ref = FileRef.model_validate({"file": file_def, "role": "input"})
+    assert ref.file is file_def
+    assert ref.role is FileRole.INPUT
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(lambda: FileRef(role="input"), id="constructor"),
+        pytest.param(lambda: FileRef.model_validate({"role": "input"}), id="model_validate"),
+    ],
+)
+def test_fileref_missing_file_raises_validation_error(build: Callable[[], FileRef]) -> None:
+    # A required field that is omitted is pydantic's error to report, with a
+    # location — not a Python TypeError about the constructor signature.
+    with pytest.raises(ValidationError) as exc_info:
+        build()
+    (error,) = exc_info.value.errors()
+    assert error["loc"] == ("file",)
+    assert error["type"] == "missing"
+
+
+@pytest.mark.parametrize(
+    ("build", "expected_role"),
+    [
+        pytest.param(lambda fd: FileRef(fd, "input"), FileRole.INPUT, id="positional-role"),
+        pytest.param(
+            lambda fd: FileRef(fd, role=FileRole.INPUT), FileRole.INPUT, id="keyword-role"
+        ),
+        pytest.param(lambda fd: FileRef(fd), FileRole.OUTPUT, id="file-only"),
+    ],
+)
+def test_fileref_positional_file_argument_is_unchanged(
+    build: Callable[[FileDef], FileRef], expected_role: FileRole
+) -> None:
+    # Regression control (passes before and after #508): the documented DSL
+    # keeps working and the defaults stay put.
+    file_def = _seg()
+    ref = build(file_def)
+    assert ref.file is file_def
+    assert ref.role is expected_role
+    assert ref.required is True
+    assert ref.allow_path_collision is False
+
+
+def test_fileref_file_given_twice_is_a_type_error() -> None:
+    # Regression control (passes before and after #508): `file` by position
+    # AND by keyword is an ambiguous call that raises TypeError - before the
+    # fix from pydantic's own `__init__`, where the keyword collided with the
+    # explicitly forwarded `file=`; now Python rejects it at this signature.
+    with pytest.raises(TypeError, match="multiple values"):
+        FileRef(_seg(), file=_seg())
+
+
+def test_fileref_accepts_file_by_keyword() -> None:
+    file_def = _seg()
+    assert FileRef(file=file_def, role="input") == FileRef(file_def, "input")
+
+
+def test_recorddef_accepts_file_dicts_in_files() -> None:
+    file_def = _seg()
+    rd = RecordDef(
+        name="x",
+        files=[
+            {"file": file_def, "role": "input"},
+            {"file": {"name": "seg", "pattern": "seg.nrrd", "level": "SERIES"}, "role": "output"},
+        ],
+    )
+    assert rd.files == [FileRef(file_def, "input"), FileRef(_seg(), "output")]
+
+
+@pytest.mark.parametrize(
+    "round_trip",
+    [
+        pytest.param(lambda rd: RecordDef.model_validate(rd.model_dump()), id="model_dump"),
+        pytest.param(
+            lambda rd: RecordDef.model_validate(rd.model_dump(mode="json")),
+            id="model_dump_json_mode",
+        ),
+        pytest.param(
+            lambda rd: RecordDef.model_validate_json(rd.model_dump_json()),
+            id="model_validate_json",
+        ),
+    ],
+)
+def test_recorddef_round_trips_file_refs(round_trip: Callable[[RecordDef], RecordDef]) -> None:
+    original = RecordDef(name="x", files=[FileRef(_seg(), "input")])
+    restored = round_trip(original)
+    assert restored == original
+    assert restored.files[0].role is FileRole.INPUT
+    assert restored.files[0].file == FileDef(name="seg", pattern="seg.nrrd", level="SERIES")
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_loc", "expected_type"),
+    [
+        pytest.param(
+            lambda: FileRef.model_validate({"file": "not-a-file", "role": "input"}),
+            ("file",),
+            "model_type",
+            id="wrong-file-type",
+        ),
+        pytest.param(
+            lambda: FileRef.model_validate({"file": _seg(), "role": "nope"}),
+            ("role",),
+            "value_error",
+            id="unknown-role",
+        ),
+        pytest.param(
+            lambda: RecordDef.model_validate(
+                {"name": "x", "files": [{"file": _seg(), "role": "nope"}]}
+            ),
+            ("files", 0, "role"),
+            "value_error",
+            id="nested-unknown-role",
+        ),
+    ],
+)
+def test_fileref_invalid_payload_reports_location(
+    payload: Callable[[], object], expected_loc: tuple[int | str, ...], expected_type: str
+) -> None:
+    # "ValidationError with a proper loc" — the issue's ask: the error names
+    # the offending field, also when the FileRef sits inside a RecordDef.
+    with pytest.raises(ValidationError) as exc_info:
+        payload()
+    (error,) = exc_info.value.errors()
+    assert error["loc"] == expected_loc
+    assert error["type"] == expected_type
 
 
 # --- Guard: every mode="before" coercion validator has a matching, correctly-typed,
