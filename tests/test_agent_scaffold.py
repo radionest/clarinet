@@ -17,7 +17,7 @@ MANAGED = Path(".claude") / "rules" / "clarinet"
 DOCS = Path(clarinet.__file__).resolve().parent / "docs"
 AGENT_CLAUDE = DOCS / "agent" / "claude"
 REPO_ROOT = Path(clarinet.__file__).resolve().parent.parent
-RULES_DIR = REPO_ROOT / ".claude" / "rules"
+KB_SLICER_CONTEXT = REPO_ROOT / "docs" / "kb" / "slicer-context.md"
 PROJECT_TEMPLATE_RULES = REPO_ROOT / "examples" / "project_template" / ".claude" / "rules"
 PROJECT_TEMPLATE_CLAUDE_MD = REPO_ROOT / "examples" / "project_template" / ".claude" / "CLAUDE.md"
 
@@ -153,16 +153,16 @@ def test_cli_init_existing_exits(tmp_path: Path) -> None:
     assert exc.value.code == 1
 
 
-@pytest.mark.skipif(not RULES_DIR.is_dir(), reason="repo .claude/rules absent (installed wheel)")
+@pytest.mark.skipif(not KB_SLICER_CONTEXT.is_file(), reason="repo docs/kb absent (installed wheel)")
 def test_translated_agent_docs_have_no_cyrillic() -> None:
     """Regression guard for the Russian→English translation of agent-facing docs.
 
-    These docs have no byte-identical twin to diff against (unlike DEEP_DOCS), so this
+    These docs have no byte-identical twin to diff against, so this
     just asserts no Cyrillic text creeps back in on a future edit.
     """
     files = [
         *AGENT_CLAUDE.glob("*.md"),
-        RULES_DIR / "slicer-context.md",
+        KB_SLICER_CONTEXT,
         PROJECT_TEMPLATE_CLAUDE_MD,
         *PROJECT_TEMPLATE_RULES.glob("*.md"),
     ]
@@ -170,16 +170,6 @@ def test_translated_agent_docs_have_no_cyrillic() -> None:
     for md in files:
         assert not _CYRILLIC_RE.search(md.read_text(encoding="utf-8")), (
             f"{md} contains Cyrillic text"
-        )
-
-
-@pytest.mark.skipif(not RULES_DIR.is_dir(), reason="repo .claude/rules absent (installed wheel)")
-def test_deep_docs_identical_to_rules_seeds() -> None:
-    for name in DEEP_DOCS:
-        shipped = DOCS / f"{name}.md"
-        seed = RULES_DIR / f"{name}.md"
-        assert shipped.read_bytes() == seed.read_bytes(), (
-            f"clarinet/docs/{name}.md has drifted from .claude/rules/{name}.md — re-copy the seed"
         )
 
 

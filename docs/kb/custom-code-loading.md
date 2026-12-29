@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "clarinet/config/plan_package.py"
   - "clarinet/config/python_loader.py"
   - "clarinet/config/custom_registry.py"

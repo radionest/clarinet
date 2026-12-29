@@ -366,9 +366,19 @@ pub fn delete_ok_without_previous_falls_back_to_records_test() {
 // --- Back button label ---
 
 fn render_back_button_html(previous_route: Option(router.Route)) -> String {
+  render_back_button_html_for_user(previous_route, Some(make_admin_user()))
+}
+
+/// The page's HTML with the Back button as seen by `user` (`None` = logged
+/// out); the default helper above renders as an admin.
+fn render_back_button_html_for_user(
+  previous_route: Option(router.Route),
+  user: Option(models.User),
+) -> String {
   let shared_ctx =
     shared.Shared(
-      ..make_shared_with_cache(
+      ..make_shared_for_user(
+        user,
         previous_route,
         cache.put_record(cache.init(), make_record()),
       ),
@@ -394,6 +404,12 @@ pub fn back_button_label_names_series_target_test() {
   |> should.be_true
 }
 
+pub fn back_button_label_names_study_target_test() {
+  render_back_button_html(Some(router.StudyDetail("1.2.3")))
+  |> string.contains("Back to Study")
+  |> should.be_true
+}
+
 pub fn back_button_label_falls_back_to_records_test() {
   render_back_button_html(None)
   |> string.contains("Back to Records")
@@ -404,4 +420,26 @@ pub fn back_button_label_generic_for_other_routes_test() {
   let html = render_back_button_html(Some(router.Home))
   html |> string.contains("Back to") |> should.be_false
   html |> string.contains(">Back<") |> should.be_true
+}
+
+pub fn back_button_label_generic_for_non_admin_direct_entry_test() {
+  // Direct entry (no origin): the Records list is admin-gated, so a
+  // non-admin's Back leads to the dashboard and keeps the generic label.
+  let html =
+    render_back_button_html_for_user(None, Some(make_non_admin_user()))
+  html |> string.contains("Back to Records") |> should.be_false
+  html |> string.contains(">Back<") |> should.be_true
+  // Guards against a vacuous pass: the admin-only "Add Record" button is
+  // absent, so the page really rendered for a non-admin.
+  html |> string.contains("Add Record") |> should.be_false
+}
+
+pub fn back_button_label_generic_for_logged_out_direct_entry_test() {
+  // Defensive, mirroring `navigate_back_logged_out_falls_back_to_home_test`:
+  // the page is auth-gated, but the `None` user branch of `back_target`
+  // leads to Home, so the label must not promise the Records list.
+  let html = render_back_button_html_for_user(None, None)
+  html |> string.contains("Back to Records") |> should.be_false
+  html |> string.contains(">Back<") |> should.be_true
+  html |> string.contains("Add Record") |> should.be_false
 }

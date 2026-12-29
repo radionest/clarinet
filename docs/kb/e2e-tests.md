@@ -1,6 +1,6 @@
 ---
 description: E2E test context — frontend stack, VM sub-path, selectors
-paths:
+applies_to:
   - "deploy/test/e2e/**"
 ---
 

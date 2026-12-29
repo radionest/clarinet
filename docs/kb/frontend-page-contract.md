@@ -1,13 +1,13 @@
 ---
 description: Frontend page module contract — MVU lifecycle, Shared/OutMsg, effects, LoadStatus, cache, errors
-paths:
+applies_to:
   - "clarinet/frontend/src/**/*.gleam"
   - "clarinet/frontend/test/**/*.gleam"
 ---
 
 # Frontend MVU — Page Contract
 
-Page lifecycle, shared state, effects, and error handling. Auto-loaded when editing Gleam files. High-level overview is in `clarinet/frontend/CLAUDE.md`; **that** file + this one are the two sources of truth for the page module contract.
+Page lifecycle, shared state, effects, and error handling. High-level overview is in `clarinet/frontend/CLAUDE.md`; **that** file + this one are the two sources of truth for the page module contract.
 
 Related rules: `frontend-routing-forms.md` (API layer, routing, forms, server HTML), `frontend-reference.md` (decoder gotchas, logging, pitfalls, toolchain).
 

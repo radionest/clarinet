@@ -2,7 +2,7 @@
 
 Deep reference: [Backend architecture](../../docs/kb/architecture.md) (layers, exception flow, lifespan order).
 
-DI aliases, RBAC deps, factory patterns, DICOMweb endpoints: `.claude/rules/api-deps.md` (auto-loaded for dependencies.py and routers).
+DI aliases, RBAC deps, factory patterns, DICOMweb endpoints: `docs/kb/api-deps.md` (read when editing dependencies.py and routers).
 
 ### Router Auth Levels
 
@@ -27,7 +27,7 @@ Changing auth levels on routers has cascading impact on tests — check `tests/t
 Startup order (12 steps), fail-fast gates (`verify_migrations_applied`,
 `ConfigLoadError` → `StartupError`), `app.state.*` population and the
 non-reverse shutdown sequence: [Backend architecture — Application lifespan](../../docs/kb/architecture.md#application-lifespan).
-Plan-code loading contract: `.claude/rules/custom-code-loading.md`.
+Plan-code loading contract: `docs/kb/custom-code-loading.md`.
 
 ## Middleware (middleware.py)
 
@@ -98,6 +98,6 @@ directory before serving — a reverse proxy normalizing the URL is not a guard.
 
 ## URL Reference for Tests
 
-URL constants: `tests/utils/urls.py`. Full endpoint table: `.claude/rules/api-urls.md` (loaded automatically when editing tests or routers).
+URL constants: `tests/utils/urls.py`. Full endpoint table: `docs/kb/api-urls.md` (read when editing tests or routers).
 
 Status code conventions: 201 = POST create, 204 = DELETE/bulk, 200 = default.

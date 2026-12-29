@@ -79,7 +79,7 @@ logger.info(f"User {user_id} created new record")
 logger.error(f"Failed to connect to database: {error}")
 ```
 
-Log file format and jq recipes: `.claude/rules/test-debugging.md` (auto-loaded for tests/).
+Log file format and jq recipes: `docs/kb/test-debugging.md` (read when editing tests/).
 
 ## Configuration
 
