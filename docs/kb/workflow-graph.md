@@ -1,6 +1,6 @@
 # WorkflowGraph — visualization service
 
-Deep reference: [RecordFlow workflow engine](../../../docs/kb/recordflow.md).
+Deep reference: [RecordFlow workflow engine](./recordflow.md).
 
 Read-only introspection over `RecordFlowEngine` and the pipeline registry.
 Produces a typed `WorkflowGraph` Pydantic model that the Lustre frontend

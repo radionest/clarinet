@@ -57,7 +57,7 @@ so no traceback is rendered. The rule is that an *exception-attaching* log call
 is what leaks, not merely being off the request path.
 
 Worked example: the "Never log the value" part of
-[Files and anonymization → Path-safety guards](../../docs/kb/files-and-anonymization.md#path-safety-guards).
+[Files and anonymization → Path-safety guards](./files-and-anonymization.md#path-safety-guards).
 
 ## Headers — sanitize before logging
 

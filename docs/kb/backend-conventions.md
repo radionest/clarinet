@@ -5,7 +5,7 @@ applies_to:
 
 # Backend Development Guide
 
-Deep reference: [Backend architecture](../docs/kb/architecture.md) (layers, lifespan, async-session rule), [Files and the anonymized-path contract](../docs/kb/files-and-anonymization.md).
+Deep reference: [Backend architecture](./architecture.md) (layers, lifespan, async-session rule), [Files and the anonymized-path contract](./files-and-anonymization.md).
 
 ## Async Programming
 
@@ -74,7 +74,7 @@ except IntegrityError as e:
 
 ### RecordType Config System
 
-Config modes (TOML / Python) — see `clarinet/config/CLAUDE.md` for details.
+Config modes (TOML / Python) — see `docs/kb/config-package.md` for details.
 
 Config loader: `clarinet/utils/config_loader.py` (TOML/JSON discovery).
 - TOML takes precedence when both formats exist for the same stem
@@ -85,9 +85,9 @@ Bootstrap uses `reconcile_config()` from `clarinet/utils/bootstrap.py` — dispa
 
 ## Database & API
 
-- SQLModel for models; AsyncSession for operations — see `models/CLAUDE.md`
-- Repository pattern in `clarinet/repositories/` — see `repositories/CLAUDE.md`
-- API DI aliases and router patterns — see `api/CLAUDE.md`
+- SQLModel for models; AsyncSession for operations — see `docs/kb/models.md`
+- Repository pattern in `clarinet/repositories/` — see `docs/kb/repositories.md`
+- API DI aliases and router patterns — see `docs/kb/api-layer.md`
 - Never query DB directly in routers; use repository/service layer
 
 ## File path resolution
@@ -125,13 +125,13 @@ single = await Files.checksum(path)
 `AnonPathError`: also `PLACEHOLDER_REGEX` and three path-safety primitives —
 `validate_file_pattern`, `assert_path_safe_value`, `join_within` — meant to
 be imported the same way (`from clarinet.files import join_within`). See
-[Files and the anonymized-path contract — Path-safety guards](../docs/kb/files-and-anonymization.md#path-safety-guards)
+[Files and the anonymized-path contract — Path-safety guards](./files-and-anonymization.md#path-safety-guards)
 for what each one guards. Everything else under `clarinet/files/_*` is a
 private implementation leaf; never import those directly.
 
 ## Service Layer Overview
 
-Each service has its own CLAUDE.md — see `services/*/CLAUDE.md` for details.
+Each service has its own guide under `docs/kb/` — `recordflow-service.md`, `pipeline-service.md`, `dicomweb-proxy.md`, `dicom-client.md`, `slicer-service.md`, and the image-processing section of `imaging-stack.md`.
 
 - `services/recordflow/` — Record workflow DSL engine
 - `services/pipeline/` — Distributed task queue (TaskIQ + RabbitMQ)

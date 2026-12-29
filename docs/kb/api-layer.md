@@ -7,9 +7,9 @@ applies_to:
 
 # API Layer Guide
 
-Deep reference: [Backend architecture](../../docs/kb/architecture.md) (layers, exception flow, lifespan order).
+Deep reference: [Backend architecture](./architecture.md) (layers, exception flow, lifespan order).
 
-DI aliases, RBAC deps, factory patterns, DICOMweb endpoints: `docs/kb/api-deps.md` (read when editing dependencies.py and routers).
+DI aliases, RBAC deps, factory patterns, DICOMweb endpoints: [Dependency Injection Aliases](#dependency-injection-aliases-dependenciespy) (read when editing dependencies.py and routers).
 
 ### Router Auth Levels
 
@@ -33,8 +33,8 @@ Changing auth levels on routers has cascading impact on tests — check `tests/t
 
 Startup order (12 steps), fail-fast gates (`verify_migrations_applied`,
 `ConfigLoadError` → `StartupError`), `app.state.*` population and the
-non-reverse shutdown sequence: [Backend architecture — Application lifespan](../../docs/kb/architecture.md#application-lifespan).
-Plan-code loading contract: `docs/kb/custom-code-loading.md`.
+non-reverse shutdown sequence: [Backend architecture — Application lifespan](./architecture.md#application-lifespan).
+Plan-code loading contract: `docs/kb/config-package.md`.
 
 ## Middleware (middleware.py)
 
@@ -60,7 +60,7 @@ Uses `PipelineDefinitionRepositoryDep` + `PipelineTaskRunRepositoryDep`. Record-
 
 ## Config Mode Guards
 
-Config mode guards on `/types` endpoints — see `clarinet/config/CLAUDE.md`.
+Config mode guards on `/types` endpoints — see `docs/kb/config-package.md`.
 
 ## RecordFlow Integration
 

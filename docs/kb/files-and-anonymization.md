@@ -514,7 +514,7 @@ paths stay open:
   `Files` inside an entity flow fired via `engine.fire()`.
 
 `record.data` may carry PHI that log scrubbing does not redact
-(`docs/kb/logging-pii.md`); the working-directory path under
+(`docs/kb/logging.md`); the working-directory path under
 unanonymized fallback (`base`, embedded directly in `str(exc)`) remains a
 real, open exposure everywhere this section's guard does not reach.
 

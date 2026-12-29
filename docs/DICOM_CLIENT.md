@@ -17,7 +17,7 @@
 
 > **Note:** this page predates the move of the DIMSE core to the `dimsechord`
 > package. The current reference is
-> [`clarinet/services/dicom/CLAUDE.md`](../clarinet/services/dicom/CLAUDE.md)
+> [`docs/kb/dicom-client.md`](kb/dicom-client.md)
 > and [`docs/kb/imaging-stack.md`](kb/imaging-stack.md); the `DicomClient`
 > examples below still hold, the internals below do not.
 

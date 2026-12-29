@@ -244,4 +244,4 @@ A broken plan file must crash startup, never degrade silently.
   converts `ConfigLoadError` → `SystemExit(1)`.
 
 Full loading contract, including the test-sanitation fixtures:
-[`custom-code-loading.md`](custom-code-loading.md).
+the "Custom Code Loading from `plan/`" sections of [`config-package.md`](config-package.md).

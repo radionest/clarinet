@@ -57,7 +57,7 @@ asyncpg and <=2.0 raise it bare) rather than as an N+1. Match
   `session.delete()` a link that is still inside the loaded collection: the
   deleted objects stay there, and their remove events — through pydantic's
   value-based `__eq__` on link models — strip the freshly added links from it
-  (#567; mechanism in `clarinet/repositories/CLAUDE.md`, "M2M Link Lifecycle").
+  (#567; mechanism in [M2M Link Lifecycle](./repositories.md#m2m-link-lifecycle)).
 - For aggregates, batch-fetch instead of looping:
   `select(RecordType).where(RecordType.name.in_(names))` → build a dict.
 - The authenticated `User` (`read_token`, the `X-Internal-Token` admin row, the

@@ -14,7 +14,7 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
 
 - **P6.** Logger: `from clarinet.utils.logger import logger`. Never `import loguru` directly.
 - **P7.** Settings: `from clarinet.settings import settings`. No ad-hoc `os.environ[...]` for settings that already exist.
-- **P8.** Do NOT move runtime-needed imports into `TYPE_CHECKING` on FastAPI router files — DI uses `Annotated[...]` at runtime. (See `docs/kb/api-deps.md`.)
+- **P8.** Do NOT move runtime-needed imports into `TYPE_CHECKING` on FastAPI router files — DI uses `Annotated[...]` at runtime. (See `docs/kb/api-layer.md`.)
 
 ## Database / migrations
 
@@ -22,7 +22,7 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
 - **P10.** Self-referencing SQLModel relationships use `Optional["ClassName"]` / `list["ClassName"]` with `# noqa: UP045, UP037` and `sa_relationship_kwargs={"remote_side": ..., "foreign_keys": ...}`. Do not let ruff auto-fix these.
 - **P11.** Async DB URL conversion uses the `get_async_database_url()` helper from `clarinet.utils.db_manager`, not manual `str.replace("psycopg2", "asyncpg")`.
 - **P12.** The `script.py.mako` template written by `init_alembic_in_project` (`clarinet/utils/migrations.py`) stays self-contained: `import sqlmodel`, `from sqlalchemy import Text` (and any other symbols referenced in generated migrations) must be present. Env-level logic goes into `run_env()`, never into the generated `env.py` shim.
-- **P12a.** **New non-nullable columns on existing tables MUST declare `server_default`** (or be `Optional[...]`). Without it, alembic autogenerate emits `ALTER TABLE ... ADD COLUMN ... NOT NULL` and PostgreSQL refuses with `column "..." of relation "..." contains null values` on populated tables. For booleans use **`sql_expression.true()` / `sql_expression.false()`** from `sqlalchemy.sql` — NOT `text("1")`: a raw `text("1")` emits an integer literal on PG, which breaks CREATE TABLE and ALTER TABLE with "default for column is of type integer" because PG has no implicit int→bool cast. See in-line comment on `RecordTypeBase.mask_patient_data` and `clarinet/models/CLAUDE.md` → "Additive migrations on populated tables". Real bugs: PR #144 (the original) and PR #149 v1 (wrong fix).
+- **P12a.** **New non-nullable columns on existing tables MUST declare `server_default`** (or be `Optional[...]`). Without it, alembic autogenerate emits `ALTER TABLE ... ADD COLUMN ... NOT NULL` and PostgreSQL refuses with `column "..." of relation "..." contains null values` on populated tables. For booleans use **`sql_expression.true()` / `sql_expression.false()`** from `sqlalchemy.sql` — NOT `text("1")`: a raw `text("1")` emits an integer literal on PG, which breaks CREATE TABLE and ALTER TABLE with "default for column is of type integer" because PG has no implicit int→bool cast. See in-line comment on `RecordTypeBase.mask_patient_data` and `docs/kb/persistence.md` → "Additive migrations on populated tables". Real bugs: PR #144 (the original) and PR #149 v1 (wrong fix).
 - **P30.** A uniqueness/quota predicate (count/EXISTS) invoked where the candidate row is already persisted (claim/assign/update — not just create) must exclude the candidate row (`exclude_record_id`-style param) and have a test asserting the idempotent re-check case. Real bug: `ensure_unique_by` self-match at assignment → listed-but-unclaimable records.
 
 ## API surface
@@ -71,10 +71,10 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
 
 When the diff touches these paths, open the corresponding page before finishing the review:
 
-- `clarinet/api/routers/**`, `clarinet/api/dependencies.py` → `docs/kb/api-deps.md`, `docs/kb/api-urls.md`
-- `clarinet/repositories/record_repository.py`, `clarinet/repositories/record_type_repository.py` → `docs/kb/record-repo.md`
+- `clarinet/api/routers/**`, `clarinet/api/dependencies.py` → `docs/kb/api-layer.md`, `docs/kb/api-urls.md`
+- `clarinet/repositories/record_repository.py`, `clarinet/repositories/record_type_repository.py` → `docs/kb/repositories.md`
 - `clarinet/services/pipeline/**`, `tests/**/*pipeline*` → `clarinet/docs/pipeline-ops.md`
-- `clarinet/services/slicer/context*.py`, `tasks/**/slicer_hydrators.py` → `docs/kb/slicer-context.md`
+- `clarinet/services/slicer/context*.py`, `tasks/**/slicer_hydrators.py` → `docs/kb/slicer-service.md`
 - `clarinet/services/slicer/helper.py` → `clarinet/docs/slicer-helper-api.md`
 - `clarinet/services/recordflow/**`, `tasks/**/*_flow.py` → `clarinet/docs/recordflow-dsl.md`
 - `clarinet/models/file_schema.py`, `clarinet/repositories/file_definition_repository.py` → `clarinet/docs/file-registry.md`

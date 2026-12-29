@@ -9,7 +9,7 @@ applies_to:
 
 # Slicer Service Guide
 
-Deep reference: [Imaging stack](../../../docs/kb/imaging-stack.md).
+Deep reference: [Imaging stack](./imaging-stack.md).
 
 ## Overview
 
@@ -335,7 +335,7 @@ Decorator-based registry for async context enrichment. Mirrors `clarinet/service
 - `SlicerHydrationContext(frozen dataclass)` — holds `StudyRepository` and `RecordRepository`; created via `.from_session(session)`
 - `@slicer_context_hydrator("name")` — registers an async function that returns `dict[str, Any]` to merge into context
 - `hydrate_slicer_context(context, record, session, names)` — runs named hydrators sequentially, merges results
-- `load_custom_slicer_hydrators(folder)` — loads `slicer_hydrators.py` (the `config_context_hydrators_file` default) from the tasks folder at startup as the `clarinet_plan.slicer_hydrators` submodule; raises `ConfigLoadError` on a broken file (loading contract: `docs/kb/custom-code-loading.md`)
+- `load_custom_slicer_hydrators(folder)` — loads `slicer_hydrators.py` (the `config_context_hydrators_file` default) from the tasks folder at startup as the `clarinet_plan.slicer_hydrators` submodule; raises `ConfigLoadError` on a broken file (loading contract: `docs/kb/config-package.md`)
 
 ### RecordType field
 

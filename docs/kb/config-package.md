@@ -13,7 +13,7 @@ applies_to:
 
 # Config Package Guide
 
-Deep reference: [Project configuration and the clarinet_plan package](../../docs/kb/plan-package.md).
+Deep reference: [Project configuration and the clarinet_plan package](./plan-package.md).
 
 Two mutually exclusive config modes: [Two config modes](./plan-package.md#two-config-modes)
 
@@ -69,7 +69,7 @@ def validate_grid_conformance(rt: RecordTypeCreate | Any) -> None
 The rule list: [Grid-conformance declarations must be resolvable](./plan-package.md#grid-conformance-declarations-must-be-resolvable).
 
 Runtime enforcement, the OUTPUT decision table, and the adoption order:
-[`docs/grid-workflows.md`](../../docs/grid-workflows.md#runtime-grid-conformance-enforcement).
+[`docs/grid-workflows.md`](../grid-workflows.md#runtime-grid-conformance-enforcement).
 
 ## Reconciler (`reconciler.py`)
 

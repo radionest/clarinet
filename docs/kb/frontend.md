@@ -1,6 +1,6 @@
 # Frontend Development Guide
 
-How the SPA sits in the overall system: [Backend architecture](../../docs/kb/architecture.md).
+How the SPA sits in the overall system: [Backend architecture](./architecture.md).
 
 Gleam + Lustre SPA. MVU (Model-View-Update) architecture. Single JS bundle served by FastAPI at `{root_url}/clarinet_frontend.js` via the SPA catch-all — there is no `/static` mount.
 

@@ -1,6 +1,6 @@
 # RecordFlow — Workflow Automation
 
-Deep reference: [RecordFlow workflow engine](../../../docs/kb/recordflow.md).
+Deep reference: [RecordFlow workflow engine](./recordflow.md).
 
 Event-driven workflow engine that creates/updates/invalidates records on status changes or data updates. Behaviour and triggers: [RecordFlow workflow engine](./recordflow.md).
 

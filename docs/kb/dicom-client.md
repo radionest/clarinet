@@ -1,6 +1,6 @@
 # DICOM Service
 
-Deep reference: [Imaging stack](../../../docs/kb/imaging-stack.md), [Files and the anonymized-path contract](../../../docs/kb/files-and-anonymization.md).
+Deep reference: [Imaging stack](./imaging-stack.md), [Files and the anonymized-path contract](./files-and-anonymization.md).
 
 Async DICOM client for Query/Retrieve operations against external PACS servers (e.g. Orthanc).
 
@@ -195,7 +195,7 @@ Env vars use `CLARINET_` prefix (e.g. `CLARINET_PACS_HOST`).
 
 - Host: `localhost` by default; override via `CLARINET_TEST_PACS_HOST` (see `tests/config.py` and `.env.test.example`)
 - DICOM port: `4242`, AET: `ORTHANC`
-- REST API: `http://<host>:8042`. The deploy VM's Orthanc has HTTP auth on (stock `orthanc:orthanc`, see `deploy/CLAUDE.md`); tests send `CLARINET_TEST_PACS_REST_USER`/`_PASS`
+- REST API: `http://<host>:8042`. The deploy VM's Orthanc has HTTP auth on (stock `orthanc:orthanc`, see `docs/kb/deployment.md`); tests send `CLARINET_TEST_PACS_REST_USER`/`_PASS`
 - Stock Orthanc allows C-ECHO and C-STORE from anyone but answers C-FIND/C-GET/C-MOVE from an unregistered AET with **zero matches, not an error** (`DicomAlwaysAllowFind/Get/Move = false`). Tests register their calling AET and seed their own dataset through `require_test_pacs()` (`tests/utils/dicom.py`)
 
 ## Usage
@@ -283,7 +283,7 @@ Skip-guard policy: `study.anon_uid is set` AND `prev Record data has no error` A
 
 The HTTP endpoint `POST /api/dicom/studies/{uid}/anonymize` resolves a tracking Record by `settings.anon_record_type_name` (default `"anonymize-study"`); when present, sync mode runs the orchestrator and background mode dispatches `anonymize_study_pipeline` (or in-process orchestrator when `pipeline_enabled=False`); without a Record, sync runs raw and background returns 404.
 
-`_run_orchestrator_in_process` accepts `record_id: int` (not `int | None`). Callers must `assert record.id is not None` after `_find_anonymize_record` to satisfy mypy — see `clarinet/models/CLAUDE.md` → "Primary keys after insert/get".
+`_run_orchestrator_in_process` accepts `record_id: int` (not `int | None`). Callers must `assert record.id is not None` after `_find_anonymize_record` to satisfy mypy — see `docs/kb/persistence.md` → "Pitfalls".
 
 ## Anonymization contract: backend vs UX paths
 

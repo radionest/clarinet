@@ -6,7 +6,7 @@ applies_to:
 ---
 # Record data API methods
 
-Deep reference: [Domain model](../../docs/kb/domain-model.md) (status lifecycle, data vs context_info).
+Deep reference: [Domain model](./domain-model.md) (status lifecycle, data vs context_info).
 
 ## `record.data` — structured form payload
 

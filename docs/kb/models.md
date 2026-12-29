@@ -1,6 +1,6 @@
 # Models Guide
 
-Deep reference: [Domain model](../../docs/kb/domain-model.md) (entities, levels, status lifecycle), [Persistence conventions](../../docs/kb/persistence.md) (schema naming, migrations).
+Deep reference: [Domain model](./domain-model.md) (entities, levels, status lifecycle), [Persistence conventions](./persistence.md) (schema naming, migrations).
 
 ## Schema Naming Convention
 

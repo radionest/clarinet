@@ -90,8 +90,10 @@ Guide sections: [Overview](./slicer-service.md#overview),
 `clarinet/services/image/` is a synchronous, CPU-bound library (NIfTI/NRRD read
 and write, DICOM series read-only, segmentation morphology and set operations,
 a component-correspondence engine). Call it from pipeline tasks inside
-`asyncio.to_thread()`. Full behavioural reference:
-[`docs/image-service.md`](../image-service.md). See also
+`asyncio.to_thread()`. Full behavioural reference
+([`docs/image-service.md`](../image-service.md)): cross-format spacing, set
+operation semantics, the HU correction pipeline, the COCO converter and the
+DICOM reader. See also
 [`docs/grid-workflows.md`](../grid-workflows.md) for the voxel-grid model,
 grid-relation classification (SAME/REARRANGED/FOREIGN), and conform-on-export.
 It also carries the `Grid`/`GridRelation`/`RelationKind` vocabulary, the
