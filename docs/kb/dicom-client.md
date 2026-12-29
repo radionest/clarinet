@@ -48,7 +48,8 @@ classes, each across the compressed transfer syntaxes, plus 16 non-image ones
 uncompressed — broad on syntax, narrow on SOP class. The Storage SCP only
 *accepts*, matching whatever the peer proposes, so it covers pynetdicom's 120
 `StoragePresentationContexts` with every transfer syntax and never spends the
-budget.
+budget. A PACS may therefore send compressed objects verbatim instead of
+failing sub-operations.
 
 So c-get needs nothing from the network, and c-move covers far more classes.
 **On c-get, check your modalities first**: a SOP class outside
@@ -102,9 +103,10 @@ worker claim the same port, and whichever starts second crash-loops. Give each
 process its own AET and port instead; for a worker that is what `--dicom` is.
 
 A bind collision raises at startup with the port, the AET and those three ways
-out. `start_storage_scp` deliberately does **not** fall back to a free port: the
-PACS was never told to route there, so the listener would receive nothing and
-every retrieve would time out instead of failing.
+out — as a `StartupError` in the API, and as the same message on an `OSError`
+in the worker. `start_storage_scp` deliberately does **not** fall back to a
+free port: the PACS was never told to route there, so the listener would
+receive nothing and every retrieve would time out instead of failing.
 
 `_retrieve_via_move` translates the call and hands it to dimsechord: the Q/R
 level comes from whether a `series_uid` was passed, the storage mode from
@@ -113,10 +115,12 @@ whether an `output_dir` was, the destination from `settings.dicom_aet`, and
 bounds the association. Everything after that — the collect session, driving
 the C-MOVE, the arrival target, the wait, the disk write — is
 `DicomOperations.retrieve_via_move`, which Clarinet used to own and which was
-ported into dimsechord unchanged. **Do not reimplement it here.** The arrival
-target in particular has to be read from the *first* pending response: a final
-Success response may omit the sub-operation counters (PS3.4 C.4.2.1.6), so a
-total summed at the end sees a stale `NumberOfRemainingSuboperations`.
+ported into dimsechord unchanged. **Do not reimplement it here.** The result's
+instance count is taken from what actually arrived — the collect session's
+received count, not the mover's tally. The arrival target in particular has to
+be read from the *first* pending response: a final Success response may omit
+the sub-operation counters (PS3.4 C.4.2.1.6), so a total summed at the end
+sees a stale `NumberOfRemainingSuboperations`.
 
 Two known rough edges in that upstream code, both pre-dating the move to the
 package: the target is the peer's *announced* total, so a retrieve with failed
@@ -283,59 +287,14 @@ The HTTP endpoint `POST /api/dicom/studies/{uid}/anonymize` resolves a tracking 
 
 ## Anonymization contract: backend vs UX paths
 
-Storage-path rendering lives in `clarinet/files/` — the same template
-engine (`_storage.render_all_levels` + `_storage.derive_anon_patient_id`)
-feeds the writer, every reader, the CLI migration tool, and the pipeline
-via `Files(record)` (the public entry point). One rendering point means a
-custom `disk_path_template` produces the same path everywhere — there is no
-writer / reader divergence to worry about. Routers and services call the
-path resolver through `Files` (`from clarinet.files import Files`), which
-is the only public entry point — models carry no path logic.
-
-Studies may be anonymized mid-pipeline (PR #250 — asymmetric anonymization),
-so a `Record` created before the anonymization run carries
-`record.study_anon_uid = None` even though `study.anon_uid` has since been
-populated. Silently falling back to the raw UID in this window made backend
-tasks load the wrong dataset or address files that the writer no longer
-produces under that identifier.
-
-Resolvers therefore default to **safe-by-default** mode — when the
-anonymized identifier is missing they raise `AnonPathError`
-(`clarinet.exceptions.AnonPathError`) instead of returning the raw UID.
-UX call sites opt in to the legacy fallback via `Files(record, fallback=True)`
-or `Files.for_reader(record)`.
-
-Backend (no fallback — default):
-- `AnonymizationService._save_series_to_disk` (the writer)
-- `DicomWebCache._resolve_dcm_anon_dir` (the reader; catches
-  `AnonPathError` and returns `None` so the cache simply misses)
-- `prefetch_dicom_web._has_dcm_anon` (anonymized cache lookup; same
-  catch pattern)
-- `clarinet anon migrate-paths` (per-record failures are logged and the
-  CLI moves on)
-- `ctx.files` in pipeline tasks (`Files(record)` from `build_task_context`)
-- `Files(record)` constructor (raises on missing anon —
-  routers catch and serve `null` for UX endpoints)
-
-UX (`Files(record, fallback=True)` / `Files.for_reader(record)`):
-- `build_slicer_context` (Slicer is the UI layer — opens in-flight
-  records on the raw UID when anonymization has not propagated yet)
-- `build_template_vars` in `slicer/context.py` (renders the same
-  `{study_anon_uid}` placeholders for user-authored args)
-- `Files.for_reader(record)` for backend services that must tolerate the
-  pre-anon flow: `validate_record_files`,
-  `RecordService._collect_output_file_paths`,
-  `RecordService.check_files`, cascade delete
-- `viewer.py` inline fallbacks for external viewer URIs
-
 `RecordRead` / `SeriesRead` / `StudyRead` / `PatientRead` carry no
 path-resolution logic — `working_folder` / `slicer_*_args_formatted`
 fields and the `_format_path` / `_get_working_folder` /
 `_format_slicer_kwargs` helpers were removed. Routers compose paths
 explicitly via `Files`; the frontend no longer decodes a `working_folder` key.
 
-If you add a new resolver call, pick the side first — the boolean lives
-in the call site, not in the entity.
+See [Safe by default: no silent raw-UID fallback](./files-and-anonymization.md#safe-by-default-no-silent-raw-uid-fallback)
+for the backend/UX split and the per-call-site inventory.
 
 ## Key conventions
 

@@ -30,68 +30,14 @@ other services that speak DICOM; the synchronous pynetdicom work crosses over
 via `asyncio.to_thread()`. What stays in Clarinet is the retrieve-mode
 dispatch, the SCP lifecycle, anonymization and the series filter.
 
-- **Retrieve mode is a setting, not a call site.** `dicom_retrieve_mode`
-  selects C-GET (default) or C-MOVE-to-self for every `get_*` call, so the same
-  code works against a PACS that offers only one of them. The c-move path is
-  delegated to dimsechord's `retrieve_via_move`, which registers a collect
-  session on the Storage SCP, moves with `dicom_aet` as the destination, and
-  takes the instance count from what actually arrived.
-- **Which mode.** The 128-context association budget forces a choice. The C-GET
-  SCU has to *propose* storage contexts, so it negotiates 26 curated classes (10
-  image ones across their compressed transfer syntaxes, 16 non-image ones
-  uncompressed); the Storage SCP only *accepts* — matching whatever the peer
-  proposes — so it covers pynetdicom's 120 `StoragePresentationContexts` with
-  every transfer syntax without spending the budget. c-get needs nothing from
-  the network, but a class outside those 26 — X-Ray Radiation Dose SR, X-Ray
-  Angiographic, Nuclear Medicine, Digital Mammography, Enhanced XA, Breast
-  Tomosynthesis, the VL family — comes back as a short series rather than an
-  error. c-move needs a route back and covers pynetdicom's 120 classes; a class
-  outside those — private (Siemens CSA Non-Image) or a newer standard one
-  (Radiopharmaceutical Radiation Dose SR) — is refused in both modes.
-- **Short retrieves.** `num_completed` cannot tell a whole retrieve from a
-  short one — a timed-out C-MOVE and a C-GET with failed sub-operations both
-  return what did arrive. `retrieve_is_complete()` reads `status` and
-  `num_failed` instead, and every cache, prefetch and conversion consumer checks
-  it: a short series is never cached or converted, and a short study keeps only
-  the series whose arrivals reach their C-FIND instance count — the rest are
-  retrieved one series at a time. A series the peer *refuses* (nothing arrived,
-  every instance failed: usually a SOP class this side cannot store) can never
-  arrive, so the viewer is served the study without it, with a warning; prefetch
-  skips it once a per-series run sees it, which needs C-FIND counts.
-- `clarinet/services/dicom/scp.py` owns the Storage SCP singleton
-  (`dimsechord.StorageSCP`). It accepts 120 storage classes with every transfer
-  syntax, so a PACS may send compressed objects verbatim instead of failing
-  sub-operations.
-- **Listener ownership.** A port belongs to one process and the PACS routes
-  C-MOVE by destination AET, so each retrieving process needs its own registered
-  `(AET, port)`: `storage_scp_wanted()` decides for the API, a worker takes one
-  only when asked (`clarinet worker --dicom AET:PORT`, or `dicom_scp_enabled=true`
-  per process), and `dicom_scp_enabled=false` opts a process out. A collision
-  names the port and the ways out rather than falling
-  back to a port the PACS cannot route to — as a `StartupError` in the API, and
-  as the same message on an `OSError` in the worker.
-- dimsechord's SCU holds a global **`threading.Semaphore`** (not asyncio — it is
-  acquired inside the `to_thread` worker) limiting concurrent associations
-  across DICOMweb, anonymization and import; sized from
-  `dicom_max_concurrent_associations` by `install_association_cap()`, which
-  both the app lifespan and `run_worker` call. It is per process, not fleet-wide: the API plus N workers can
-  hold (N+1) × the setting at once.
-- `AssociationError` — an unreachable or refusing PACS — maps to 409 in
-  `api/exception_handlers.py`, as it did before. Routers let it propagate.
-- `store_instances_batch` sends many datasets over **one** association, versus
-  `store_instance` which opens one per dataset. Anonymization uses it per series,
-  fanning out to every destination node sequentially; one node's failure never
-  aborts the rest.
-- `SeriesFilter` drops non-image series (SR, KO, PR, tiny series) at import
-  and/or anonymization time. Pure logic over a `SeriesFilterCriteria` DTO, so it
-  works from both C-FIND results and DB models.
-
-Connection settings live under `pacs_*` and `dicom_*` (env: `CLARINET_PACS_HOST`
-and friends). The test PACS is Orthanc on `localhost:4242`, AET `ORTHANC`, with
-its REST API on `:8042` (HTTP auth on the deploy VM, stock `orthanc:orthanc`).
-Stock Orthanc answers C-FIND/C-GET from an unregistered AET with zero matches
-rather than an error, so the DICOM tests register their calling AET and seed a
-synthetic dataset themselves — see `require_test_pacs()` in `tests/utils/dicom.py`.
+Guide sections: [Architecture](./dicom-client.md#architecture),
+[Retrieve modes](./dicom-client.md#retrieve-modes),
+[Short retrieves](./dicom-client.md#short-retrieves),
+[Settings](./dicom-client.md#settings-clarinetsettingspy),
+[Series Filter](./dicom-client.md#series-filter),
+[Association Semaphore](./dicom-client.md#association-semaphore),
+[Errors](./dicom-client.md#errors),
+[Anonymization API surface](./dicom-client.md#anonymization-api-surface).
 
 Anonymization, and the path contract that governs where anonymized files land,
 are covered in [Files and the anonymized-path contract](./files-and-anonymization.md).

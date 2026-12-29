@@ -42,9 +42,10 @@ await Files(record).checksums()                          # registered files
 await Files.checksum(path)
 ```
 
-`_storage.render_all_levels` is the single template engine behind all of these,
-so a custom `settings.disk_path_template` produces identical paths for the
-writer (`AnonymizationService`), every reader (`DicomWebCache`,
+`_storage.render_all_levels` — with `_storage.derive_anon_patient_id`
+co-located in the same module — is the single template engine behind all of
+these, so a custom `settings.disk_path_template` produces identical paths for
+the writer (`AnonymizationService`), every reader (`DicomWebCache`,
 `prefetch_dicom_web`), `clarinet anon migrate-paths`, and `ctx.files` inside
 pipeline tasks. There is no writer/reader divergence to reason about.
 
@@ -57,21 +58,23 @@ When `settings.disk_path_template` references an anonymized identifier,
 not of the mode — a template that never references an anonymized identifier
 never triggers anon resolution and so can never raise.
 
-The reason is **asymmetric anonymization**: a study can flip from non-anon to
-anon mid-pipeline, so a `Record` created before the run still carries
-`record.study_anon_uid = None` while `study.anon_uid` is already populated.
-Falling back to the raw UID in that window made downstream tasks load the wrong
-dataset, or address files the writer no longer produces under that identifier.
+The reason is **asymmetric anonymization** (PR #250): a study can flip from
+non-anon to anon mid-pipeline, so a `Record` created before the run still
+carries `record.study_anon_uid = None` while `study.anon_uid` is already
+populated. Falling back to the raw UID in that window made downstream tasks
+load the wrong dataset, or address files the writer no longer produces under
+that identifier.
 
 Choosing the mode is a **call-site decision, not a property of the entity**. If
 you add a resolver call, pick the side first.
 
 | Mode | Where |
 |---|---|
-| Strict, and lets it propagate | the writer `AnonymizationService._save_series_to_disk`; `ctx.files` in pipeline tasks |
-| Strict, but catches `AnonPathError` to degrade | `DicomWebCache` (`services/dicomweb/cache.py`) and `prefetch_dicom_web` (`services/pipeline/tasks/cache_dicomweb.py`) — the cache simply misses; `clarinet anon migrate-paths` (`cli/anon.py`) logs, counts the failure and moves to the next record |
-| `Files(record, fallback=True)` | `build_slicer_context` (`services/slicer/context.py`) — Slicer is the UI layer and must open in-flight records |
-| `Files.for_reader(record)` | `validate_record_files` and `report_record_files` (`services/file_validation.py`); `RecordService.check_files` and its checksum collection (`services/record_service.py`) |
+| Strict, and lets it propagate | the writer `AnonymizationService._save_series_to_disk`; `ctx.files` in pipeline tasks (`Files(record)` from `build_task_context`) |
+| Strict, but catches `AnonPathError` to degrade | `DicomWebCache._resolve_dcm_anon_dir` (`services/dicomweb/cache.py`) and `prefetch_dicom_web._has_dcm_anon` (`services/pipeline/tasks/cache_dicomweb.py`) — the cache simply misses; `clarinet anon migrate-paths` (`cli/anon.py`) logs, counts the failure and moves to the next record |
+| `Files(record, fallback=True)` | `build_slicer_context` and `build_template_vars` (`services/slicer/context.py`) — Slicer is the UI layer and must open in-flight records |
+| `Files.for_reader(record)` | `validate_record_files` and `report_record_files` (`services/file_validation.py`); `RecordService._collect_output_file_paths`, `RecordService.check_files` and its checksum collection, cascade delete (`services/record_service.py`) |
+| Not a `Files` call site — the masking layer | `viewer.py` external viewer URIs: identifiers come from `mask_record_patient_data` (`api/masking.py`), which falls back inline in the pre-anon window |
 
 `Files.for_reader()` is itself implemented as "try strict, catch, rebuild with
 `fallback=True`" (`files/facade.py`), so it is itself the fourth catch site.
