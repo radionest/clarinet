@@ -223,6 +223,9 @@ jobs:
       - name: Rewrite ssh GitHub remotes to https
         run: git config --global url."https://github.com/".insteadOf "git@github.com:"
 
+      - name: Check frontend formatting
+        run: make frontend-format-check
+
       - name: Type-check frontend
         run: make frontend-check
 

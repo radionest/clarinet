@@ -61,5 +61,6 @@ Tags in current use: `router`, `auth`, `api`, `cache`, `preload`. Pick the close
 - **Binary**: if `gleam` is not in PATH, use `/home/linuxbrew/.linuxbrew/bin/gleam`
 - **CWD**: always run gleam commands from `clarinet/frontend/` (where `gleam.toml` lives)
 - **Quick check**: `make frontend-check` (type-checks without building)
+- **Format**: `make frontend-format` (rewrites `src/` and `test/`); CI enforces `make frontend-format-check` (`gleam format --check src test`) on the Gleam version pinned in `.github/workflows/ci.yml` — run the formatter with that same version, and avoid mixing formatting-only hunks into feature PRs.
 - **Full build**: `make frontend-build`
 - **Never** run `gleam check` from project root — it will fail with "gleam.toml not found"

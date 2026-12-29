@@ -59,6 +59,8 @@ make db-migration               # Create new migration
 # Frontend (gleam wrappers — faster than CLI)
 make frontend-build             # Production build
 make frontend-check             # Type-check (gleam check)
+make frontend-format            # Format frontend src/test (gleam format)
+make frontend-format-check      # Check Gleam formatting (CI gate)
 make frontend-deps              # Install dependencies
 
 # Build & cleanup

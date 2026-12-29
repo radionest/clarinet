@@ -68,6 +68,14 @@ frontend-clean: ## Clean frontend build artifacts
 frontend-check: ## Type-check frontend (no build)
 	@cd clarinet/frontend && gleam check
 
+.PHONY: frontend-format
+frontend-format: ## Format frontend Gleam sources and tests
+	@cd clarinet/frontend && gleam format src test
+
+.PHONY: frontend-format-check
+frontend-format-check: ## Check frontend Gleam formatting (CI gate)
+	@cd clarinet/frontend && gleam format --check src test
+
 .PHONY: run-dev
 run-dev: ## Run development server with frontend (default)
 	@echo "Starting development server with frontend..."
