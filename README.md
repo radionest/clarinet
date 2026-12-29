@@ -37,7 +37,8 @@ segment_ct = RecordDef(
     label="CT Segmentation",
     level="STUDY",
     role="inspector_CT",
-    min_records=2, max_records=4,
+    min_records=2,
+    max_records=4,
     slicer_script="scripts/segment.py",
     slicer_result_validator="validators/segment_validator.py",
     files=[FileRef(segmentation, "output")],
@@ -75,8 +76,10 @@ study().on_creation().create_record("first-check")
     .on_finished()
     .if_record(F.is_good == True)
     .match(F.study_type)
-    .case("CT").create_record("segment-ct", "segment-ct-archive")
-    .case("UT").create_record("segment-ut")
+    .case("CT")
+    .create_record("segment-ct", "segment-ct-archive")
+    .case("UT")
+    .create_record("segment-ut")
 )
 
 # Segmentation finished → run automatic comparison
@@ -94,11 +97,13 @@ Tasks requiring computation (GPU segmentation, DICOM anonymization, annotation c
 from clarinet.services.pipeline import pipeline_task, PipelineMessage, SyncTaskContext
 from clarinet.settings import settings
 
+
 @pipeline_task(queue=settings.gpu_queue_name)
 def run_segmentation(msg: PipelineMessage, ctx: SyncTaskContext) -> None:
     image = ctx.files.resolve("ct_image")
     output = ctx.files.resolve("segmentation")
     model.predict(image, output)
+
 
 @pipeline_task(auto_submit=True)
 def compare_with_model(msg: PipelineMessage, ctx: SyncTaskContext) -> dict:
@@ -158,3 +163,15 @@ make run-dev
 ## Status
 
 Clarinet is in **alpha**. The API, DSL, and configuration format are still evolving and **will** change. Use it for exploration and pilot studies, but expect breaking changes
+
+## License
+
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
+Clarinet is free software under the **GNU Affero General Public License v3.0**
+(SPDX: `AGPL-3.0-only`); the full text is in [LICENSE](LICENSE). Its network
+clause (§ 13) applies: whoever runs a modified version as a network service
+must offer its users the corresponding source of that version.
+
+The fonts under `clarinet/frontend/public/fonts/` are distributed under the
+SIL Open Font License 1.1; see the `LICENSE-*-OFL.txt` files next to them.

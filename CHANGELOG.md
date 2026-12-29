@@ -535,6 +535,15 @@
 
 ### Changed
 
+- **The package metadata names the AGPL-3.0 license the repository ships.**
+  `pyproject.toml` declared `license = "MIT"` from the first commit on — a
+  template leftover — while `LICENSE` has held the GNU AGPL-3.0 text since
+  April 2026, so every wheel paired the AGPL text with `License: MIT` and the
+  GitHub page said AGPL-3.0. The project now declares `AGPL-3.0-only` as a
+  PEP 639 license expression, the README names the license, and `LICENSE` is
+  restored to the verbatim FSF text (two lines of its appendix had been
+  re-wrapped). The terms do not change: the code has been AGPL-3.0 since the
+  `LICENSE` file landed; only what tooling reports about it does.
 - **The request session ends with the path operation function.** `SessionDep`
   (`clarinet/utils/database.py`) is now the single declaration of the per-request
   `AsyncSession` and carries FastAPI's `scope="function"`: the session is committed and

@@ -263,4 +263,7 @@ When contributing to the frontend:
 
 ## License
 
-Part of the Clarinet imaging framework.
+Part of the Clarinet imaging framework and distributed under its license,
+AGPL-3.0-only (see `LICENSE` in the repository root). The fonts under
+`public/fonts/` are third-party assets under the SIL Open Font License 1.1;
+their license texts sit next to the font files.

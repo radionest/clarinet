@@ -11,10 +11,13 @@ authors = [
     {name = "Denis Nesterov"}
 ]
 requires-python = ">=3.12"
-license = {text = "MIT"}
+# PEP 639: the SPDX expression of the shipped LICENSE (its bare version-3 text
+# grants no later version). No license classifier on purpose -- a second place
+# for the license to disagree from (pinned by tests/test_license_metadata.py).
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Development Status :: 3 - Alpha"
 ]
 dependencies = [
