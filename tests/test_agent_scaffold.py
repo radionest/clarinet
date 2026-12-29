@@ -18,7 +18,7 @@ MANAGED = Path(".claude") / "rules" / "clarinet"
 DOCS = Path(clarinet.__file__).resolve().parent / "docs"
 AGENT_CLAUDE = DOCS / "agent" / "claude"
 REPO_ROOT = Path(clarinet.__file__).resolve().parent.parent
-KB_SLICER_CONTEXT = REPO_ROOT / "docs" / "kb" / "slicer-context.md"
+KB_SLICER_SERVICE = REPO_ROOT / "docs" / "kb" / "slicer-service.md"
 PROJECT_TEMPLATE_RULES = REPO_ROOT / "examples" / "project_template" / ".claude" / "rules"
 PROJECT_TEMPLATE_CLAUDE_MD = REPO_ROOT / "examples" / "project_template" / ".claude" / "CLAUDE.md"
 
@@ -175,7 +175,7 @@ def test_cli_init_existing_exits(tmp_path: Path) -> None:
     assert exc.value.code == 1
 
 
-@pytest.mark.skipif(not KB_SLICER_CONTEXT.is_file(), reason="repo docs/kb absent (installed wheel)")
+@pytest.mark.skipif(not KB_SLICER_SERVICE.is_file(), reason="repo docs/kb absent (installed wheel)")
 def test_translated_agent_docs_have_no_cyrillic() -> None:
     """Regression guard for the Russian→English translation of agent-facing docs.
 
@@ -184,7 +184,7 @@ def test_translated_agent_docs_have_no_cyrillic() -> None:
     """
     files = [
         *AGENT_CLAUDE.glob("*.md"),
-        KB_SLICER_CONTEXT,
+        KB_SLICER_SERVICE,
         PROJECT_TEMPLATE_CLAUDE_MD,
         *PROJECT_TEMPLATE_RULES.glob("*.md"),
     ]
