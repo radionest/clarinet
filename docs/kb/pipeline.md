@@ -125,11 +125,14 @@ definition and fingerprint endpoints stay open for workers).
 
 `AuditMiddleware` writes every execution to `pipeline_task_run` (PK = the TaskIQ
 `task_id`): `pre_execute` POSTs a `running` row, `post_execute` PATCHes the
-terminal status. Writes go through `ClarinetClient` with the service token,
-fire-and-forget, but the PATCH awaits its own POST so it never races the insert,
-and a late `retrying` never downgrades a terminal status. Absent entity ids are
-stored as NULL, never `''` — except `queue`, which workers legitimately send
-empty. Read via `GET /api/pipelines/runs` (admin) or `GET /api/records/{id}/runs`.
+terminal status — `succeeded`, `failed` or `retrying` (`NoResultError` ⇒
+`retrying`, the same guard the DLQ uses). Writes go through `ClarinetClient`
+with the service token, fire-and-forget, but the PATCH awaits its own POST so
+it never races the insert, and a late `retrying` never downgrades a terminal
+status. A failed audit write is logged and swallowed — it never fails the task.
+Absent entity ids are stored as NULL, never `''` — except `queue`, which
+workers legitimately send empty. Read via `GET /api/pipelines/runs` (admin)
+or `GET /api/records/{id}/runs`.
 
 ## Workers
 

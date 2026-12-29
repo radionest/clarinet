@@ -139,10 +139,7 @@ fire-and-forget via `engine.fire()`. The engine is injected by
 collects flows once. Flow files may import siblings in either direction using
 the `clarinet_plan.` prefix or relative imports.
 
-`clarinet/services/workflow_graph/` renders the whole thing: a pure
-`build_graph(engine, pipelines, ...)` walks the registries and emits nodes and
-edges, `apply_layout()` assigns coordinates with a cycle-tolerant Kahn layered
-layout, and the frontend draws native SVG. An `Edge.firings` list that is empty
-means "potential"; non-empty means it actually fired. Admin endpoints under
-`/api/admin/workflow` also offer dry-run, fire and dispatch with a plan digest
-so a stale plan cannot be replayed.
+`clarinet/services/workflow_graph/` renders the registries as a typed graph
+the frontend draws as native SVG — see [Workflow graph](./workflow-graph.md).
+Admin endpoints under `/api/admin/workflow` also offer dry-run, fire and
+dispatch with a plan digest so a stale plan cannot be replayed.

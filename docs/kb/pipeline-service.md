@@ -6,13 +6,7 @@ TaskIQ-based distributed task pipeline for long-running operations (GPU processi
 
 ## Architecture
 
-- **TaskIQ** as task queue (not FastStream) — built-in retry, DLQ, FastAPI DI compatibility
-- **AioPikaBroker** connects to RabbitMQ via existing `settings.rabbitmq_*` configuration
-- **Direct exchange** (`settings.rabbitmq_exchange`, default `clarinet`) with **per-queue brokers**: each queue gets its own `AioPikaBroker` instance via `get_broker_for(queue_name)`
-- **Project-namespaced, versioned queues**: queue names are `{settings.pipeline_task_namespace}.<12-hex>.{default,gpu,dicom,quarto}` plus the unversioned `{namespace}.dead_letter` (see Queue Routing below). With the default `project_name = "Clarinet"` that is `clarinet.<12-hex>.default`/`.gpu`/`.dicom`/`.quarto` and `clarinet.dead_letter`. Other projects (e.g. `project_name = "Acme"`) get their own isolated queues
-- **routing_key = full queue name** — guarantees no cross-project routing collisions on a shared exchange
-- **Tasks are bound to brokers at decoration time**: `@pipeline_task(queue=...)` registers on `get_broker_for(queue)`. `task.kicker().kiq()` always publishes to the correct queue without any routing-key juggling
-- **PipelineChainMiddleware** advances multi-step pipelines via DB-backed definitions (HTTP API lookup); next-step dispatch goes through the next task's own broker
+The transport, per-queue brokers and chain advancement: [Pipeline task queue](./pipeline.md).
 
 ## Module Structure
 
@@ -42,15 +36,11 @@ imaging_pipeline = (
 )
 ```
 
-`Pipeline.step(task, queue=...)` is allowed only when the explicit queue
-matches the task's own `_pipeline_queue`; mismatch raises
-`PipelineConfigError` (the task is already bound to a different broker
-and silently re-routing would publish to the wrong queue).
+The explicit-queue rule: [Chains](./pipeline.md#chains).
 
 ### Define a task
 
-Use `@pipeline_task()` — it handles PipelineMessage parsing, ClarinetClient lifecycle,
-and TaskContext construction automatically:
+Decorator behaviour and the TaskContext contract: [Defining a task](./pipeline.md#defining-a-task):
 
 ```python
 from clarinet.services.pipeline import pipeline_task, PipelineMessage, TaskContext
@@ -64,18 +54,8 @@ async def fetch_dicom(msg: PipelineMessage, ctx: TaskContext):
     await ctx.client.update_record_data(msg.record_id, {"status": "fetched"})
 ```
 
-Use `settings.default_queue_name`, `settings.gpu_queue_name`,
-`settings.dicom_queue_name`, `settings.dlq_queue_name` instead of
-hard-coding `"clarinet.gpu"` etc.  This keeps your project's queues
-isolated from other Clarinet deployments on the same RabbitMQ.
-
 The decorator also auto-registers the task in `_TASK_REGISTRY` (no manual `register_task()` needed).
-Retries are enabled by default (3x, exponential backoff + jitter). Extra kwargs are forwarded
-to `broker.task()`.
-
-**Sync task support**: `pipeline_task()` auto-detects sync handlers via `inspect.iscoroutinefunction`.
-Sync handlers run in a thread (`asyncio.to_thread()`) and receive `SyncTaskContext` with
-sync wrappers (`SyncRecordQuery`, `SyncPipelineClient`) instead of async originals.
+Extra kwargs are forwarded to `broker.task()`.
 
 ```python
 from clarinet.services.pipeline import pipeline_task, PipelineMessage, SyncTaskContext
@@ -87,20 +67,13 @@ def my_cpu_bound_task(msg: PipelineMessage, ctx: SyncTaskContext) -> None:
     ctx.client.submit_record_data(msg.record_id, {"done": True})
 ```
 
-**`auto_submit` parameter**: When `auto_submit=True` and handler returns a `dict`, the decorator
-automatically calls `client.submit_record_data(msg.record_id, result)`. Runs before file
-change detection. Skipped for non-dict results or when `record_id` is None.
-
 ```python
 @pipeline_task(auto_submit=True)
 def compare_task(msg: PipelineMessage, ctx: SyncTaskContext) -> dict:
     return {"score": 0.95}  # auto-submitted
 ```
 
-**Automatic file change detection**: After successful task execution, the wrapper computes
-checksums for all files accessed via `ctx.files` (resolve/exists/glob) and compares them
-with pre-task snapshots. Changed files are reported to `POST /patients/{id}/file-events`,
-which triggers RecordFlow file flows (e.g. `file(master_model).on_update().invalidate_all_records(...)`).
+**Automatic file change detection**: after a successful run the wrapper takes a second full-registry `Files.checksums()` map and reports every file definition whose on-disk state changed — added, modified or removed — to `POST /patients/{id}/file-events`, which triggers RecordFlow file flows (e.g. `file(master_model).on_update().invalidate_all_records(...)`). Only files declared on the record type count: `Files.checksums()` iterates `record_type.file_registry` and `files.accessed` is not consulted, so a task that writes an undeclared file emits no event (#542) — declare it, as `intermediate` when the record does not otherwise own it (#544).
 
 **Legacy pattern** — `@broker.task` still works for simple tasks that don't need TaskContext:
 
@@ -116,7 +89,7 @@ async def simple_task(msg: dict) -> dict:
 ```
 
 For standalone `@broker.task` tasks not added via `.step()`, call `register_task(simple_task)`
-explicitly so `PipelineChainMiddleware` can dispatch them by name.
+explicitly so `PipelineChainMiddleware` can dispatch them by name. Chain dispatch: [Chains](./pipeline.md#chains).
 
 ### Execute from RecordFlow
 
@@ -135,11 +108,10 @@ uv run clarinet worker --dicom WORKER:4006    # with Storage SCP for C-MOVE
 
 ## Queue Routing
 
-- Exchange: `settings.rabbitmq_exchange` (direct type)
-- Queue name = `{settings.pipeline_task_namespace}.{fingerprint}.{kind}` where `kind ∈ {default, gpu, dicom, quarto}` and `fingerprint` is the 12-hex `queue_version_segment()` (clarinet version + `plan/` content) — omitted when `pipeline_version_check_enabled=false`. The dead-letter queue is never versioned: `{namespace}.dead_letter`
-- For default `project_name = "Clarinet"`: `clarinet.<12-hex>.default`/`.gpu`/`.dicom`/`.quarto`, `clarinet.dead_letter`
-- For projects with custom `project_name` (e.g. `"Acme Project"`): `acme_project.<12-hex>.default`/`.gpu`/`.dicom`/`.quarto`, `acme_project.dead_letter`
-- **routing_key = full queue name** (not the suffix) — guarantees no cross-project collisions
+Queue naming and versioning: [Queues and brokers](./pipeline.md#queues-and-brokers).
+
+The 12-hex `fingerprint` segment is `queue_version_segment()` (clarinet version + `plan/` content); the dead-letter queue is never versioned.
+
 - Default queue: `settings.default_queue_name` (all workers)
 - GPU queue: `settings.gpu_queue_name` (workers with `have_gpu=True`)
 - DICOM queue: `settings.dicom_queue_name` (workers with `have_dicom=True`)
@@ -151,14 +123,7 @@ uv run clarinet worker --dicom WORKER:4006    # with Storage SCP for C-MOVE
 
 ## Chain Advancement (DB-backed)
 
-Pipeline definitions are stored in the `pipeline_definition` DB table (model: `clarinet/models/pipeline_definition.py`).
-Core sync logic lives in `persist_definitions(repo)` — iterates the registry and upserts each definition.
-At startup, `sync_pipeline_definitions()` wraps it with a db_manager session (bootstrap pattern).
-The `POST /api/pipelines/sync` endpoint calls `persist_definitions` directly with the DI-provided repo.
-`Pipeline.run()` only dispatches the first step — no DB writes.
-Task labels carry only `pipeline_id` + `step_index` (no serialized chain).
-After each step, `PipelineChainMiddleware.post_execute()` fetches the definition from the HTTP API
-(`GET /api/pipelines/{name}/definition`) and dispatches the next step. Chain stops on error.
+`persist_definitions(repo)` (called by `sync_pipeline_definitions()` at startup and by `POST /api/pipelines/sync`) upserts each registered definition into the `pipeline_definition` table (model `clarinet/models/pipeline_definition.py`). Chain state and dispatch: [Chains](./pipeline.md#chains).
 
 
 ## Built-in Tasks
@@ -167,58 +132,36 @@ Located in `tasks/` — auto-imported when broker starts:
 - `convert_series_to_nifti` (queue `settings.dicom_queue_name`) — downloads DICOM via C-GET, converts to NIfTI with correct affine/spacing. Requires `msg.series_uid`. Idempotent (skips if output exists). Raises on a short retrieve instead of converting a truncated series. Output: `VOLUME_NIFTI` FileDef, level=SERIES.
 - `prefetch_dicom_web` (queue `settings.dicom_queue_name`) — prefetches a study into the DICOMweb disk cache via direct C-GET to `{storage_path}/dicomweb_cache/{study}/{series}/`. Requires `msg.study_uid`. Bypasses the API memory tier. Idempotent (skips series with valid disk cache or `dcm_anon/` copy). A short retrieve publishes only the series that arrived whole, then raises naming the rest; a series the PACS refuses outright (nothing arrived, every instance failed — a SOP class this side cannot store) is skipped with a warning once a per-series run sees it (needs C-FIND counts), while one that arrives partially every time spends the retries and lands in the DLQ. Payload knob: `skip_if_anon` (default `True`).
 
-Task name collision: `register_task()` in `chain.py` prevents project tasks from shadowing built-in tasks (identity check `existing is not task` → `PipelineConfigError`).
-
-### auto_submit
-
-`@pipeline_task(auto_submit=True)` — if handler returns a `dict`, automatically calls `client.submit_record_data(msg.record_id, result)` before file-change detection. Skipped when `record_id` is None.
+Task name collision: `register_task()` (`chain.py`) refuses a project task that shadows a built-in — identity check `existing is not task` → `PipelineConfigError`.
 
 ## Retry & DLQ
 
 - **Retries enabled by default** via `RetryMiddleware` with `default_retry_label=True`
-- 3 retries, exponential backoff + jitter, max delay 120s (all configurable via settings)
-- **Business errors (4xx) are never retried.** `RetryMiddleware` (extends `SmartRetryMiddleware`) checks `ClarinetAPIError.status_code` — if 400–499, the retry is skipped and the error goes straight to DLQ. Rationale: HTTP 4xx means a business-logic violation (409 Conflict, 404 Not Found, 422 Validation Error) that will fail identically on every attempt. Retrying wastes time and delays error visibility. 5xx errors and non-HTTP exceptions (`ConnectionError`, `TimeoutError`) are retried normally.
-- **`DLQPublisher`** — shared AMQP connection to `settings.dlq_queue_name` (e.g. `clarinet.dead_letter`). One instance is created in `create_broker()` and passed to both `DeadLetterMiddleware` and `PipelineChainMiddleware` (composition pattern). Lifecycle owned by `DeadLetterMiddleware`.
-- **`DeadLetterMiddleware`** routes terminal failures to DLQ after all retries are exhausted
 - `RetryMiddleware` sets `NoResultError` on retry; DeadLetterMiddleware skips those and only publishes real errors to DLQ
-- **`pipeline_ack_type`** controls when messages are acknowledged (default `when_executed` — message redelivered if worker crashes)
-- Middleware order: Retry → Logging → Audit → DeadLetter → Chain (DeadLetter must be before Chain so DLQPublisher is started before chain middleware needs it)
+
+Retry counts, 4xx policy, DLQ publishing, `pipeline_ack_type` and middleware order: [Retry, DLQ and ordering](./pipeline.md#retry-dlq-and-ordering).
 
 ## Task Run Audit
 
-**`AuditMiddleware`** records every task execution to the `pipeline_task_run` table
-(model: `clarinet/models/pipeline_task_run.py`, PK = TaskIQ `task_id`).
-`pre_execute` POSTs a `running` row; `post_execute` PATCHes the terminal status
-(`succeeded` / `failed` / `retrying` — NoResultError ⇒ retrying, same guard as DLQ).
-Writes go through `ClarinetClient` with the service token, fire-and-forget
-(`asyncio.create_task`); the PATCH awaits its task's POST (never races the
-row insert), a late `retrying` PATCH never downgrades a terminal status,
-failures are logged and swallowed, pending writes are drained in
-`shutdown()`. Queue falls back to the broker's `queue_name` when the
-message has no `queue` label (first step, direct `kiq()`). Absent entity
-ids are written as NULL, never `''`: patient-less tasks carry the
-`PipelineMessage` required-`str` sentinel `""`, which `pre_execute`
-normalizes (`or None`) and `PipelineTaskRunCreate` re-normalizes at the
-POST boundary. `queue` is deliberately NOT normalized — workers
-legitimately send `""`, which is also why the schema must not inherit
-clarinet `BaseModel.empty_to_none`. Query via
-`GET /api/pipelines/runs` (admin) or `GET /api/records/{id}/runs`
-(record-scoped, identifiers masked per record masking policy). Downstream
-projects need an alembic migration for the new table.
+Row lifecycle and status guards: [Run audit](./pipeline.md#run-audit).
+
+- Rows live in the `pipeline_task_run` table (model `clarinet/models/pipeline_task_run.py`, PK = the TaskIQ `task_id`).
+- Queue falls back to the broker's `queue_name` when the message has no `queue` label (first step, direct `kiq()`)
+- Absent entity ids are written as NULL, never `''`: `pre_execute` normalizes the `PipelineMessage` required-`str` sentinel `""` (`or None`) and `PipelineTaskRunCreate` re-normalizes at the POST boundary
+- `queue` is deliberately NOT normalized — workers legitimately send `""`, which is also why the schema must not inherit clarinet `BaseModel.empty_to_none`
+- identifiers masked per record masking policy on the record-scoped `GET /api/records/{id}/runs`
+- `AuditMiddleware.shutdown()` drains the pending writes.
 
 ## TaskContext System
 
-`pipeline_task()` decorator provides `TaskContext` with: `files` (`Files`), `records` (RecordQuery), `client` (ClarinetClient), `msg` (PipelineMessage). Sync tasks get `SyncTaskContext` with sync wrappers.
+The context contract (`files`, `records`, `client`, `msg`, `ctx.files_for(record)`): [Defining a task](./pipeline.md#defining-a-task).
 
-`ctx.files` is a `Files(record)` instance for the task's own record. To resolve files of *another* record you already hold (parent, reloaded copy, cross-patient), use `ctx.files_for(record)` — returns `Files(record)`. For lookup-by-criteria use `ctx.records.file_path(...)` instead.
+Sync tasks get `SyncTaskContext` with sync wrappers.
 
 `build_task_context(msg, client)` fallback: record_id → series_uid → study_uid → empty context.
 
-`@broker.task()` still works for simple tasks without TaskContext.
-
 ## RecordFlow Integration
 
-`PipelineAction` in `flow_action.py` dispatches a pipeline from a RecordFlow trigger.
-The engine builds a `PipelineMessage` from the record context and calls `pipeline.run()`.
+`PipelineAction` (`flow_action.py`) builds a `PipelineMessage` from the record context and calls `pipeline.run()`. Action models: [Actions](./recordflow.md#actions).
 
 Settings, testing, and dependencies: `clarinet/docs/pipeline-ops.md` (read when editing pipeline files).
