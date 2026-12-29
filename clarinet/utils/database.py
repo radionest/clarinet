@@ -33,9 +33,11 @@ async def create_db_and_tables_async() -> None:
 async def get_async_session() -> AsyncGenerator[AsyncSession]:
     """Get an async database session as a FastAPI dependency.
 
+    Use SessionDep in FastAPI routes; get_async_session is wrapped by it with scope="function".
+
     Usage:
         @app.get("/items")
-        async def get_items(session: AsyncSession = Depends(get_async_session)):
+        async def get_items(session: SessionDep):
             result = await session.execute(select(Item))
             return result.scalars().all()
 

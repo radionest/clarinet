@@ -103,7 +103,8 @@ class Stream:
         try:
             await asyncio.wait_for(self.task, 5)
         except Exception as exc:
-            return f"{type(exc).__name__}: {exc}"
+            self.error = f"{type(exc).__name__}: {exc}"
+            return self.error
         return None
 
     async def disconnect(self) -> str | None:

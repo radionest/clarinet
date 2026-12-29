@@ -59,7 +59,7 @@ change accepts all three:
 - `CHANGELOG.md`: the Fixed entry (#673) and the Changed entry with the
   downstream note.
 - `docs/kb/architecture.md`: "Request session lifetime".
-- `.claude/rules/api-deps.md`: the `SessionDep` row.
+- `docs/kb/api-deps.md`: the `SessionDep` row.
 
 Non-Goals:
 
@@ -91,7 +91,8 @@ None.
   `clarinet/api/routers/sse.py` is not edited.
 - Tests: new `tests/utils/asgi_probe.py`, new tests in
   `tests/integration/test_sse_endpoint.py` and the new
-  `tests/test_session_scope.py` — all written before the implementation and
-  failing before it (tasks.md).
-- Docs: `CHANGELOG.md`, `docs/kb/architecture.md`, `.claude/rules/api-deps.md`.
+  `tests/test_session_scope.py` — all written before the implementation: the
+  five contract tests fail before it, and the regression controls pass before
+  and after (tasks.md).
+- Docs: `CHANGELOG.md`, `docs/kb/architecture.md`, `docs/kb/api-deps.md`.
 - No DB migration, no settings change, no frontend change, no OpenAPI change.

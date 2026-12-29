@@ -525,6 +525,10 @@
   what it needs before returning, or open its own session with
   `db_manager.get_async_session_context()`. Do not declare `Depends(get_async_session)`
   directly: that reintroduces the old lifetime for every route that uses both (#673).
+  Also, `get_user_db` (`clarinet/api/auth_config.py`) is now a plain coroutine factory: call
+  `await get_user_db(session)` instead of `async for`, and declare `get_user_db` overrides
+  as plain coroutines rather than `yield` generators (a `yield` override taking
+  `SessionDep` raises `DependencyScopeError`).
 - **`record_id` int32 bounds use the shared `DbPositiveInt32` alias.** Inline
   `ge=1, le=2147483647` literals on pipeline, admin, workflow and record
   endpoints now come from `DbPositiveInt32` (`Gt(0)`/`Le(int32 max)`), and
