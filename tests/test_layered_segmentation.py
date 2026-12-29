@@ -1,13 +1,14 @@
 """Tests for clarinet.services.image.LayeredSegmentation — 4-D overlapping NRRD I/O."""
 
 from pathlib import Path
+from typing import Any
 
 import nrrd
 import numpy as np
 import pytest
 
-from clarinet.exceptions.domain import ImageError
-from clarinet.services.image import LayeredSegmentation
+from clarinet.exceptions.domain import ImageError, ImageReadError
+from clarinet.services.image import Image, LayeredSegmentation
 
 
 def _overlapping_layers() -> tuple[np.ndarray, np.ndarray]:
@@ -48,6 +49,16 @@ def _packed_layer_nrrd(path: Path) -> tuple[np.ndarray, np.ndarray]:
     }
     nrrd.write(str(path), data, header)
     return np.where(layer == 1, layer, 0), np.where(layer == 2, layer, 0)
+
+
+_LPS = "left-posterior-superior"
+_DIRS = np.diag([0.5, 0.6, 0.7])
+
+
+def _write_raw_nrrd(path: Path, shape: tuple[int, ...], header: dict[str, Any]) -> Path:
+    """Write a zero uint8 NRRD of *shape* with exactly *header* — no implied geometry."""
+    nrrd.write(str(path), np.zeros(shape, dtype=np.uint8), header)
+    return path
 
 
 class TestLayeredSegmentationWrite:
@@ -236,3 +247,140 @@ class TestLayeredSegmentationRead:
             hdr.read_layer(path, 99)
         with pytest.raises(ImageError, match="out of range"):
             hdr.read_layer(path, -1)
+
+
+class TestLayeredSegmentationReadHeaderArity:
+    """The mirror of ``Image.read_nrrd``'s 3-D guard."""
+
+    @pytest.mark.parametrize(
+        "header",
+        [
+            pytest.param(
+                {
+                    "space": _LPS,
+                    "space directions": _DIRS,
+                    "space origin": np.array([10.0, 20.0, 30.0]),
+                },
+                id="space-directions",
+            ),
+            pytest.param({"space": "RAS", "spacings": [0.5, 0.6, 0.7]}, id="ras-spacings"),
+            pytest.param({"spacings": [0.5, 0.6, 0.7]}, id="spacings-no-space"),
+            pytest.param({}, id="no-geometry"),
+            pytest.param({"space directions": _DIRS}, id="directions-without-space"),
+        ],
+    )
+    def test_read_header_rejects_3d_nrrd_whatever_its_geometry(
+        self, tmp_path: Path, header: dict[str, Any]
+    ) -> None:
+        """A 3-D header is refused with ``ImageReadError``, whatever geometry it carries.
+
+        The resolver's bare errors must not escape, and the arity — not the ``space``
+        field — is what is wrong, so the message carries no ``declare_nrrd_space`` hint.
+        """
+        path = _write_raw_nrrd(tmp_path / "flat.seg.nrrd", (4, 5, 6), header)
+        assert len(nrrd.read_header(str(path))["sizes"]) == 3  # fixture guard: really 3-D
+        with pytest.raises(ImageReadError, match=r"got a 3-D header \(sizes=\[4, 5, 6\]\)") as info:
+            LayeredSegmentation.read_header(path)
+        assert str(path) in str(info.value)
+        assert "Image.read_nrrd" in str(info.value)
+
+    @pytest.mark.parametrize(
+        ("shape", "header", "arity"),
+        [
+            pytest.param((4,), {}, 1, id="1-d"),
+            pytest.param((4, 5), {"space": _LPS, "space directions": _DIRS[:2]}, 2, id="2-d"),
+            pytest.param(
+                (2, 3, 4, 5, 6),
+                {
+                    "dimension": 5,
+                    "space": _LPS,
+                    "kinds": ["list", "domain", "domain", "domain", "domain"],
+                    "space directions": np.vstack([np.full(3, np.nan), _DIRS, np.full(3, np.nan)]),
+                },
+                5,
+                id="5-d-directions",
+            ),
+            pytest.param((2, 3, 4, 5, 6), {}, 5, id="5-d-no-geometry"),
+        ],
+    )
+    def test_read_header_rejects_every_non_4d_arity(
+        self, tmp_path: Path, shape: tuple[int, ...], header: dict[str, Any], arity: int
+    ) -> None:
+        """Fewer axes leak the same bare errors as the 3-D case; a 5-D header used to read
+        silently as 4-D with its last axis dropped.
+        """
+        path = _write_raw_nrrd(tmp_path / "odd.nrrd", shape, header)
+        with pytest.raises(ImageReadError, match=rf"got a {arity}-D header"):
+            LayeredSegmentation.read_header(path)
+
+    @pytest.mark.parametrize(
+        ("header", "spacing", "origin", "direction"),
+        [
+            pytest.param(
+                {
+                    "dimension": 4,
+                    "space": _LPS,
+                    "kinds": ["list", "domain", "domain", "domain"],
+                    "space directions": np.vstack([np.full(3, np.nan), _DIRS]),
+                    "space origin": np.array([10.0, 20.0, 30.0]),
+                },
+                (0.5, 0.6, 0.7),
+                (10.0, 20.0, 30.0),
+                np.eye(3),
+                id="space-directions",
+            ),
+            pytest.param(
+                {"dimension": 4, "space": "RAS", "spacings": [1.0, 0.5, 0.6, 0.7]},
+                (0.5, 0.6, 0.7),
+                (0.0, 0.0, 0.0),
+                np.diag([-1.0, -1.0, 1.0]),
+                id="ras-spacings",
+            ),
+            pytest.param(
+                {"dimension": 4},
+                (1.0, 1.0, 1.0),
+                (0.0, 0.0, 0.0),
+                np.eye(3),
+                id="no-geometry",
+            ),
+        ],
+    )
+    def test_read_header_still_reads_4d_layered_headers(
+        self,
+        tmp_path: Path,
+        header: dict[str, Any],
+        spacing: tuple[float, float, float],
+        origin: tuple[float, float, float],
+        direction: np.ndarray,
+    ) -> None:
+        """Valid 4-D (L, X, Y, Z) headers keep reading — same shape, grid and segments."""
+        path = _write_raw_nrrd(
+            tmp_path / "layered.seg.nrrd",
+            (1, 4, 5, 6),
+            {**header, "Segment0_Name": "a", "Segment0_Layer": "0", "Segment0_LabelValue": "1"},
+        )
+        seg = LayeredSegmentation.read_header(path)
+        assert seg.shape == (4, 5, 6)
+        assert seg.spacing == pytest.approx(spacing)
+        assert seg.origin == pytest.approx(origin)
+        np.testing.assert_allclose(seg.direction, direction)
+        assert seg.segments == [("a", 0, 1)]
+
+    @pytest.mark.parametrize(
+        ("header", "spacing"),
+        [
+            pytest.param({"spacings": [0.5, 0.6, 0.7]}, (0.5, 0.6, 0.7), id="spacings-only"),
+            pytest.param({}, (1.0, 1.0, 1.0), id="no-geometry"),
+        ],
+    )
+    def test_3d_headers_without_space_fields_read_through_image_read_nrrd(
+        self, tmp_path: Path, header: dict[str, Any], spacing: tuple[float, float, float]
+    ) -> None:
+        """The reader the arity error recommends must still accept a space-less 3-D header."""
+        path = _write_raw_nrrd(tmp_path / "flat.nrrd", (4, 5, 6), header)
+        img = Image()
+        img.read_nrrd(path, load_data=False)
+        assert img.shape == (4, 5, 6)
+        assert img.spacing == pytest.approx(spacing)
+        assert img.origin == pytest.approx((0.0, 0.0, 0.0))
+        np.testing.assert_allclose(img.direction, np.eye(3))

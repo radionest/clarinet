@@ -23,7 +23,7 @@ config_validators_file: str = "validators.py"  # record-data validators
 
 All paths are relative to `config_tasks_path` and are imported as
 `clarinet_plan.`-prefixed submodules off that single root — never via `sys.path`.
-See `.claude/rules/custom-code-loading.md`.
+See `docs/kb/custom-code-loading.md`.
 
 ## Primitives (`primitives.py`)
 
@@ -158,7 +158,7 @@ tasks/
 
 - Imports through the `clarinet_plan` anchor (`plan_package.py`) — catalog +
   `record_types` via `_ensure_record_types_imported(folder)`, no `sys.path`
-  (full contract: `.claude/rules/custom-code-loading.md`)
+  (full contract: `docs/kb/custom-code-loading.md`)
 - Fail-fast: a broken `record_types.py`/`files_catalog.py` raises `ConfigLoadError`
   (→ `StartupError` in lifespan) instead of silently reconciling zero record types
 - `files_catalog.py` imports as a `clarinet_plan.` submodule, cached so
@@ -170,7 +170,7 @@ tasks/
 deactivate, `module_name_for`, `import_plan_module`). `custom_registry.py` —
 `CustomCodeRegistry[T]`: single owner for the three decorator registries (schema
 hydrators, slicer context hydrators, record validators). See
-`.claude/rules/custom-code-loading.md`.
+`docs/kb/custom-code-loading.md`.
 
 ## TOML Exporter (`toml_exporter.py`)
 

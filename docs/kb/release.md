@@ -1,6 +1,6 @@
 ---
 description: How releases are cut — push a vX.Y.Z tag, CI builds the wheel and publishes the GitHub Release
-paths:
+applies_to:
   - ".github/workflows/release.yml"
   - "pyproject.toml"
 ---

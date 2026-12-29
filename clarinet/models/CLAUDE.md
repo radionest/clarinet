@@ -86,7 +86,7 @@ invariant closes at claim/assign time via the same check with `user_id` now
 bound. A type selecting only `{"parent"}` has no such gap — it dedupes at
 creation regardless of assignment. Enforcement lives in
 `RecordRepository.ensure_unique_by` (create/claim/assign) plus read-side pool
-filters — full method list in `.claude/rules/record-repo.md`.
+filters — full method list in `docs/kb/record-repo.md`.
 
 **`max_records` is an orthogonal, total quota** — it caps how many records of
 the type may coexist at a DICOM-level context *in total*, regardless of
@@ -122,7 +122,7 @@ raises `IntegrityError` at flush — test code must provide it (or use factories
 
 ## File Registry System
 
-Detailed reference: `.claude/rules/file-registry.md` (auto-loaded when editing `file_schema.py`).
+Detailed reference: `clarinet/docs/file-registry.md` (read when editing `file_schema.py`).
 
 Key points:
 - M2M: `FileDefinition` ↔ `RecordType` via `RecordTypeFileLink`, and `FileDefinition` ↔ `Record` via `RecordFileLink`

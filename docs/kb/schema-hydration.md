@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "clarinet/services/schema_hydration.py"
   - "tasks/**/schema_hydrators.py"
   - "plan/**/schema_hydrators.py"
@@ -11,7 +11,7 @@ Deep reference: [Project configuration and the clarinet_plan package](../../docs
 
 ## How it works
 
-JSON Schema fields with `x-options` markers get resolved to `oneOf` arrays at runtime via registered hydrator callbacks. Built-in hydrators are registered at import time (`_register_builtin_hydrators`); project-specific ones live in `plan/schema_hydrators.py` (the `config_schema_hydrators_file` default), loaded automatically via `load_custom_hydrators` as the `clarinet_plan.schema_hydrators` submodule (see `.claude/rules/custom-code-loading.md`).
+JSON Schema fields with `x-options` markers get resolved to `oneOf` arrays at runtime via registered hydrator callbacks. Built-in hydrators are registered at import time (`_register_builtin_hydrators`); project-specific ones live in `plan/schema_hydrators.py` (the `config_schema_hydrators_file` default), loaded automatically via `load_custom_hydrators` as the `clarinet_plan.schema_hydrators` submodule (see `docs/kb/custom-code-loading.md`).
 
 ## Reconcile-time validation
 

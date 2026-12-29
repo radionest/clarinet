@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "clarinet/api/auth_config.py"
   - "clarinet/api/routers/auth.py"
   - "clarinet/utils/logger.py"
