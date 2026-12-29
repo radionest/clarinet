@@ -103,12 +103,23 @@ its plain name string; the object form is reduced to a name at
 config-resolution time, once file names have been assigned from module
 variables. TOML supplies the name string directly.
 
+`on_grid_mismatch` is consulted for OUTPUT files on every submission/update
+endpoint (`POST`/`PATCH /data`, `POST`/`PATCH /submit`), including the
+destructive `delete` action on the metadata-only `PATCH /data`.
+
 `validate_grid_conformance` (`clarinet/config/grid_conformance.py`) runs in
 the same `RecordTypeCreate` validator as `validate_output_path_uniqueness`
-above and rejects a declaration the runtime could not resolve — unresolvable
-reference, self-reference, level inversion, a collection on either side, or
-a pattern that isn't grid-readable — naming the RecordType and the declaring
-file. The exact rule list lives with the rest of the behaviour.
+above and, naming the RecordType and the declaring file, rejects: an
+unresolvable reference (an unknown name and a name bound to a different
+RecordType raise the identical error), a self-reference, a level inversion
+in either direction (either side's effective level — its own `level`, or the
+RecordType's when unset — finer than the RecordType's own level, or the
+reference's finer than the declaring file's), `multiple=True` on either
+side, a pattern that isn't a grid-readable format (`.nii`, `.nii.gz`,
+`.nrrd`), a reference that itself declares `grid_conform_to` (chains and
+cycles unsupported), or `on_grid_mismatch` set without `grid_conform_to`.
+An INPUT referencing an OUTPUT of the same type is legal and logs a
+`WARNING` — the record stays `blocked` until that OUTPUT exists.
 
 Full runtime behavior — the two enforcement seams, the OUTPUT decision
 table, the four-endpoint submission scope, and the recommended adoption
@@ -125,8 +136,9 @@ skip if identical → warn or delete orphans → single commit, returning a
 
 It compares fields explicitly set in config. Fields with a concrete non-`None`
 default additionally **heal toward that default** when left unset, so a DB row
-that drifted (a migration backfill, a past model/`server_default` mismatch)
-converges on restart. Unset nullable fields keep "don't touch the DB".
+that drifted (a migration backfill, a past model/`server_default` mismatch —
+issue #389) converges on restart. Unset nullable fields keep "don't touch the
+DB".
 
 ## One import root, no sys.path
 
@@ -218,14 +230,18 @@ A broken plan file must crash startup, never degrade silently.
   `ConfigurationError` on unknown names. The guard covers config-defined record
   types only; types mutated through the API in TOML mode and orphaned DB rows are
   caught by runtime logs alone.
-- `reconcile_record_types` rejects, before any DB write, a config in which two
-  record types declare the same file with different row-level fields (pattern,
-  description, multiple, level, `grid_conform_to`, `on_grid_mismatch`) — a
-  `FileDefinition` row is shared by every type binding it, so the types must
-  agree or the row would flip to whichever type reconciled last.
+- `reconcile_record_types` rejects (`RecordConstraintViolationError`, before
+  any DB write) a config in which two record types declare the same file with
+  different row-level fields (pattern, description, multiple, level,
+  `grid_conform_to`, `on_grid_mismatch`) — a `FileDefinition` row is shared by
+  every binder and upserted once per type in config order, so last-write-wins
+  would flip it on every reconcile pass and silently drop one type's
+  `grid_conform_to`; the types must agree. Binding-level fields (role,
+  required, `allow_path_collision`) may differ between the types.
 - `app.py` converts `ConfigLoadError` (and any other `ConfigurationError` or
-  `RecordConstraintViolationError` from `reconcile_config`) → `StartupError`;
-  `run_worker` converts `ConfigLoadError` → `SystemExit(1)`.
+  `RecordConstraintViolationError` from `reconcile_config`) →
+  `StartupError(component="Config", disableable=False)`; `run_worker`
+  converts `ConfigLoadError` → `SystemExit(1)`.
 
 Full loading contract, including the test-sanitation fixtures:
 [`custom-code-loading.md`](custom-code-loading.md).

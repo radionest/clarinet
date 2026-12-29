@@ -15,9 +15,7 @@ applies_to:
 
 Deep reference: [Project configuration and the clarinet_plan package](../../docs/kb/plan-package.md).
 
-Two mutually exclusive config modes per project:
-- **TOML mode** (default): Bidirectional sync — TOML files <-> DB via API
-- **Python mode**: Python files = single source of truth, API mutations disabled
+Two mutually exclusive config modes: [Two config modes](./plan-package.md#two-config-modes)
 
 ## Settings
 
@@ -33,10 +31,6 @@ config_context_hydrators_file: str = "slicer_hydrators.py"  # slicer context hyd
 config_schema_hydrators_file: str = "schema_hydrators.py"  # schema hydrators
 config_validators_file: str = "validators.py"  # record-data validators
 ```
-
-All paths are relative to `config_tasks_path` and are imported as
-`clarinet_plan.`-prefixed submodules off that single root — never via `sys.path`.
-See `docs/kb/custom-code-loading.md`.
 
 ## Primitives (`primitives.py`)
 
@@ -54,9 +48,9 @@ defect_segmentation = RecordDef(
 )
 ```
 
-- `FileDef`: pattern, multiple, level (str or `DicomQueryLevel`, **required**), description, name (auto-derived), `grid_conform_to` (another `FileDef` — preferred, typo-proof, survives a rename — or its plain name; reduced to a name at config-resolution time since a referenced `FileDef`'s own name isn't assigned until after its module imports), `on_grid_mismatch` (`"conform" \| "delete" \| "reject"`, consulted for OUTPUT files on every submission/update endpoint — `POST`/`PATCH /data`, `POST`/`PATCH /submit` — including the destructive `delete` action on the metadata-only `PATCH /data`; unset = `reject`)
+- `FileDef`: pattern, multiple, level (str or `DicomQueryLevel`, **required**), description, name (auto-derived), `grid_conform_to` (another `FileDef` — preferred, typo-proof, survives a rename — or its plain name; reduced to a name at config-resolution time since a referenced `FileDef`'s own name isn't assigned until after its module imports), `on_grid_mismatch` (`"conform" \| "delete" \| "reject"`, unset = `reject`; consulted for OUTPUT files on every submission/update endpoint — [Grid-conformance declarations must be resolvable](./plan-package.md#grid-conformance-declarations-must-be-resolvable))
 - `FileRef(file, role, required, allow_path_collision)`: binds FileDef to RecordDef with role; role accepts str (`"input"`) or `FileRole` enum; `allow_path_collision` opts a binding out of the default path-collision guard (default False)
-- `RecordDef`: full RecordType definition; `role` is user-friendly alias for `role_name`; `level` accepts str or enum; `unique_by`: uniqueness partition set, subset of `{"user", "parent"}`, scoped within the type's own DICOM level (default `{"user", "parent"}`; `None`/TOML `false` disables; an empty set is rejected — use `None` for off, or `max_records=1` for one-per-level); deprecated `unique_per_user=True/False` kwarg still works (translates to `{"user"}`/`None`, emits `DeprecationWarning`, ignored if `unique_by` is also given); `editable`: non-superusers may update a finished record (default True); `shared_editing`: any role-holder may edit any record of this type — each edit reassigns ownership to the editor (requires `'user' not in unique_by`, default False)
+- `RecordDef`: full RecordType definition; `role` is user-friendly alias for `role_name`; `level` accepts str or enum; `unique_by`: uniqueness partition set, subset of `{"user", "parent"}` (default `{"user", "parent"}`; `None`/TOML `false` disables; empty set rejected); deprecated `unique_per_user=True/False` kwarg; `editable` (default True); `shared_editing` (default False) — flag semantics: [RecordType flags and uniqueness](./record-types.md#flags)
 
 ## Path Uniqueness Validator (`path_uniqueness.py`)
 
@@ -64,33 +58,7 @@ defect_segmentation = RecordDef(
 def validate_output_path_uniqueness(rt: RecordTypeCreate | Any) -> None
 ```
 
-Fail-fast check run on every `RecordTypeCreate` construction — Python config
-load, TOML load, and the API PATCH guard (which re-validates the *merged*
-effective state before writing, so a patch that stops satisfying its own
-OUTPUT patterns is rejected at PATCH time, not at the next startup). Every
-non-collection OUTPUT `FileRef` that hasn't opted out via
-`allow_path_collision=True` must embed the placeholder that discriminates
-coexisting records of that RecordType, or `RecordConstraintViolationError` is
-raised:
-
-- `{id}` anywhere in the pattern always passes (a record's own id is globally unique).
-- `"user"` in `unique_by` requires `{user_id}`.
-- `"parent"` in `unique_by` + `parent_required=True` requires `{parent_id}`
-  (the FK column, resolvable independent of whether the parent was loaded) —
-  `{origin_type}` only names the parent's *type*, never a same-type instance,
-  so it never satisfies this.
-- An OUTPUT file whose own `level` is coarser than the RecordType's requires
-  the RecordType's own level-UID placeholder.
-- `unique_by=None` with `max_records` allowing 2+ coexisting records requires
-  `{id}` — nothing else distinguishes the rows.
-
-**String coercion:** `level` and `role` fields accept plain strings (`"SERIES"`, `"input"`) — validators coerce to enums automatically.
-
-**Backward compat aliases:** `File = FileDef`, `RecordTypeDef = RecordDef` (old names still work).
-When searching for usages of `FileDef` or `RecordDef`, always search for both the canonical
-name and the alias (e.g., `(FileDef|File)\(`) — tests and user configs may use either.
-
-**Single-file mode:** If no `files_catalog.py` exists, FileDef names are auto-derived from `record_types.py`.
+The rule and its placeholder cases: [Output paths must discriminate coexisting records](./plan-package.md#output-paths-must-discriminate-coexisting-records).
 
 ## Grid Conformance Validator (`grid_conformance.py`)
 
@@ -98,20 +66,7 @@ name and the alias (e.g., `(FileDef|File)\(`) — tests and user configs may use
 def validate_grid_conformance(rt: RecordTypeCreate | Any) -> None
 ```
 
-Fail-fast check run in the same `RecordTypeCreate` model validator as
-`validate_output_path_uniqueness` above — Python config load, TOML load, and
-RecordType `POST`/`PATCH`. For every file that sets `grid_conform_to`,
-rejects (naming the RecordType and the declaring file) when: the reference
-isn't bound to this RecordType (an unknown name and a name bound to a
-different RecordType raise the identical error); it's a self-reference;
-either side's effective level (own `level`, or the RecordType's when unset)
-is finer than the RecordType's own level, or the reference's finer than the
-declaring file's; either side has `multiple=True`; either pattern isn't a
-grid-readable format (`.nii`, `.nii.gz`, `.nrrd`); the reference itself
-declares `grid_conform_to` (chains/cycles unsupported); or `on_grid_mismatch`
-is set without `grid_conform_to`. An INPUT referencing an OUTPUT of the same
-type logs a `WARNING` (legal, but the record stays `blocked` until that
-OUTPUT exists).
+The rule list: [Grid-conformance declarations must be resolvable](./plan-package.md#grid-conformance-declarations-must-be-resolvable).
 
 Runtime enforcement, the OUTPUT decision table, and the adoption order:
 [`docs/grid-workflows.md`](../../docs/grid-workflows.md#runtime-grid-conformance-enforcement).
@@ -127,20 +82,11 @@ async def reconcile_record_types(
 ) -> ReconcileResult
 ```
 
-Algorithm: SELECT all → for each config: CREATE if new, UPDATE if changed, skip if identical → orphans warned/deleted → single commit.
-
-Before touching the DB, `validate_shared_file_definitions` rejects
-(`RecordConstraintViolationError`) a config in which two RecordTypes declare
-the same file with different row-level fields (`FILE_DEFINITION_FIELDS` in
-`file_schema.py`: pattern, description, multiple, level, `grid_conform_to`,
-`on_grid_mismatch`). A `FileDefinition` row is shared by every binder and
-upserted once per type in config order, so last-write-wins would flip it on
-every reconcile pass and silently drop one type's `grid_conform_to`.
-Binding-level fields (role, required, `allow_path_collision`) may differ.
+Algorithm, orphan handling and heal-toward-default: [Reconciliation](./plan-package.md#reconciliation)
 
 `ReconcileResult`: created, updated, unchanged, orphaned, errors.
 
-Compares fields explicitly set in config. Fields with a concrete (non-None) default additionally heal toward that default when left unset — a DB row that drifted (migration backfill, a past model != server_default mismatch) reconciles on restart; unset nullable fields keep "don't touch DB" (issue #389).
+The shared-file check (`validate_shared_file_definitions`, over `FILE_DEFINITION_FIELDS` in `file_schema.py`): [Fail-fast contract](./plan-package.md#fail-fast-contract)
 
 ## Python Loader (`python_loader.py`)
 
@@ -171,19 +117,11 @@ tasks/
 
 - Imports through the `clarinet_plan` anchor (`plan_package.py`) — catalog +
   `record_types` via `_ensure_record_types_imported(folder)`, no `sys.path`
-  (full contract: `docs/kb/custom-code-loading.md`)
-- Fail-fast: a broken `record_types.py`/`files_catalog.py` raises `ConfigLoadError`
-  (→ `StartupError` in lifespan) instead of silently reconciling zero record types
+  (anchor machinery: [Anchor machinery (`plan_package.py`)](#anchor-machinery-plan_packagepy))
 - `files_catalog.py` imports as a `clarinet_plan.` submodule, cached so
   `record_types.py` can import it (e.g. `from clarinet_plan.files_catalog import seg`)
 - File names auto-derived from variable names (in `files_catalog.py` or `record_types.py`)
 - Resolves `data_schema`: dict as-is, `.json` path, or `{name}.schema.json` sidecar
-
-`plan_package.py` — the `clarinet_plan` anchor machinery (activate/ensure/
-deactivate, `module_name_for`, `import_plan_module`). `custom_registry.py` —
-`CustomCodeRegistry[T]`: single owner for the three decorator registries (schema
-hydrators, slicer context hydrators, record validators). See
-`docs/kb/custom-code-loading.md`.
 
 ## TOML Exporter (`toml_exporter.py`)
 
@@ -219,10 +157,11 @@ In TOML mode, these endpoints also trigger background TOML export/delete.
 ## Bootstrap Integration
 
 `reconcile_config()` in `bootstrap.py`:
-- Dispatches by `settings.config_mode`
 - TOML: discover files → load → resolve file refs → reconcile
 - Python: `load_python_config()` → reconcile
 - Called from `app.py` lifespan, stores mode in `app.state.config_mode`
+
+Dispatch by mode: [Reconciliation](./plan-package.md#reconciliation)
 
 ## Custom Code Loading from `plan/`
 
@@ -233,27 +172,7 @@ are imported at startup. Single owner: the anchor package in
 never touch `sys.path` in a loader** — that's how the hydrators-silently-missing
 incident happened.
 
-## `plan/` is the single `clarinet_plan` root
-
-At startup an in-memory anchor package `clarinet_plan` is installed whose
-`__path__` is the ONE root — `settings.config_tasks_path`. Every plan file is an
-ordinary submodule imported only from that root:
-
-```python
-from clarinet_plan.record_types import master_model
-from clarinet_plan.utils.study_type import classify
-from clarinet_plan.workflows.ct_flow import ...
-from .callbacks import notify          # relative imports also work
-```
-
-No directory is ever placed on `sys.path`. Consequences: the "wrong directory on
-sys.path" bug class is inexpressible; stdlib shadowing (`plan/logging.py`) cannot
-happen; a file has exactly one dotted name; cross-flow imports work in both
-directions (native module cache ⇒ exactly-once execution, no sorted-order limit).
-
-Sibling-by-stem imports (`from record_types import ...`, `from tasks import ...`)
-do **not** exist — a leftover one raises `ConfigLoadError` with a migration hint
-naming the `clarinet_plan.`-prefixed spelling.
+The import contract: [One import root, no sys.path](./plan-package.md#one-import-root-no-syspath)
 
 ## Anchor machinery (`plan_package.py`)
 
@@ -322,25 +241,16 @@ reads of `FileDef.name` see `""`.
 
 ## Fail-fast contract
 
-A broken plan file must crash startup, never degrade silently:
-
 - loaders raise `ConfigLoadError` (`clarinet/exceptions/domain.py`, subclass of
   `ConfigurationError`; original error in `__cause__`)
+- `reconcile_config` checks the `data_validators` / `slicer_context_hydrators` /
+  `x-options.source` names through `_validate_registry_refs`
+  (`clarinet/utils/bootstrap.py`)
 - multi-file loaders (`load_and_register_flows`, `worker.load_task_modules`)
   attempt every file/path, then raise one `ConfigLoadError.aggregate(...)`
   (individual errors kept on `.failures`)
-- a file that imports cleanly but registers nothing logs a WARNING
-- `reconcile_config` (`bootstrap.py`) validates RecordType references against the
-  populated registries via `_validate_registry_refs` — `data_validators`,
-  `slicer_context_hydrators`, and `x-options.source` names inside `data_schema`
-  (schema hydrators) raise `ConfigurationError` on unknown names; loaders
-  therefore run BEFORE reconcile in the lifespan. Boundary: the guard covers
-  config-defined RecordTypes only — types mutated via the API (TOML mode) and
-  orphaned DB rows are caught only by the runtime ERROR/WARNING log
-- `app.py` lifespan converts `ConfigLoadError` — and any other `ConfigurationError`
-  or `RecordConstraintViolationError` raised by `reconcile_config` — →
-  `StartupError(component="Config", disableable=False)`; `worker.run_worker`
-  converts `ConfigLoadError` → `SystemExit(1)`
+
+The contract: [Fail-fast contract](./plan-package.md#fail-fast-contract)
 
 ## Test sanitation
 
