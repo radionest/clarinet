@@ -585,6 +585,16 @@
   case-insensitively) and then failed every submission with a 409 `GRID_MISMATCH`
   blaming the extension. Unsupported extensions are still rejected, and the error
   text keeps the suffix exactly as written on disk (#570).
+- **An unresolvable grid-conformance declaration is a 409, not a 500.** A
+  `grid_conform_to` pair declared at a level finer than the record's own, or
+  bound as a collection (`multiple=True`), is rejected at config load — but a
+  row that reached the database outside `RecordTypeCreate` had no runtime
+  net: the submit-time OUTPUT guard let a bare `KeyError` escape as a generic
+  500 on all four submit/data endpoints and on `validate-files`, and a
+  collection surfaced as a 422 quoting an internal message with no `code`.
+  Both shapes now take the guard's usual `409` with `code: GRID_MISMATCH`,
+  naming the pair; `validate-files` reports them as a `grid_mismatch` error.
+  `UnsafePathError` still propagates unchanged.
 - **A 422 with a machine-readable `code` keeps its code in the SPA.** The
   frontend's 422 handling only recognised the field-errors envelope and
   reduced every other 422 to `ServerError(422, detail)`, so the INPUT

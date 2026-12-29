@@ -260,8 +260,12 @@ attach file links separately, so a dangling `grid_conform_to` can still
 arrive at runtime, where both enforcement paths fail closed instead —
 `enforce_output_grids` with a 409 (the unbound-reference branch of
 `_resolve_pair`, `grid_policy.py:159-168`), `FileValidator` with a
-`grid_mismatch` error (`file_validation.py:148-158`). Naming the
-RecordType and the declaring file, it rejects:
+`grid_mismatch` error (`file_validation.py:148-158`). So can a finer level
+or a collection (shapes 3 and 4 below): the OUTPUT guard folds both into the
+same 409 (the unresolvable-declaration branch of `_resolve_pair`,
+`grid_policy.py:171-187`) instead of the bare `KeyError` / `ValueError`
+they used to escape as — a 500, and a 422 quoting an internal message.
+Naming the RecordType and the declaring file, it rejects:
 
 1. a reference name not bound to *this* RecordType — an unknown name and a
    name bound to some other RecordType raise the identical error, since
@@ -346,7 +350,7 @@ existence: a subject present while its reference is missing is itself a
 `grid_mismatch` error, not a skip (`file_validation.py:161-169`) — the same
 asymmetry as OUTPUT, just landing on `blocked`/422 instead of a 409.
 
-**OUTPUT.** `enforce_output_grids` (`clarinet/services/grid_policy.py:291`)
+**OUTPUT.** `enforce_output_grids` (`clarinet/services/grid_policy.py:308`)
 runs pre-commit inside `_process_submission`, after any
 `slicer_result_validator` has written its output and before the record data
 is written — the last point in the submit flow that can still reject (the
@@ -411,8 +415,9 @@ only when a repair actually happened — so `RecordFileLink.checksum` describes
 the repaired bytes rather than the pre-repair ones, and file-change triggers
 fire for the mutation. Every 409 raised on a *classified* mismatch carries
 both grids' `summary()` output; the branches that never got a grid to
-classify (a dangling reference, a reference missing from disk, an unreadable
-file) name the file and the reason instead. All of them are an
+classify (a dangling reference, a declaration that cannot be resolved for
+the record — a finer level or a collection — a reference missing from disk,
+an unreadable file) name the file and the reason instead. All of them are an
 `OutputGridMismatchError` (a `BusinessRuleViolationError`) whose body carries
 `code: GRID_MISMATCH` — the same code as the INPUT seam's 422, so a client
 branches on the code and lets the status say which side.
@@ -429,7 +434,7 @@ fail-open hole the four-endpoint scope exists to close. See
 
 **Preview without side effects.** `POST /records/{id}/validate-files`
 (`report_record_files`, `clarinet/services/file_validation.py`) dry-runs the
-guard through `preview_output_grids` (`grid_policy.py:364`): the same pairs are
+guard through `preview_output_grids` (`grid_policy.py:385`): the same pairs are
 resolved and classified and the same `decide()` table is consulted, but
 nothing is carried out. A pair the guard would repair (`conform` on an
 exactly-repairable `REARRANGED` subject) passes here as it does there; a
