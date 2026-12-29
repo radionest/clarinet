@@ -1,7 +1,8 @@
 # agent-docs-kb Specification
 
 ## Purpose
-TBD - created by archiving change harness-independent-agent-docs. Update Purpose after archive.
+The repository's agent-facing documentation has one home: the knowledge base under `docs/kb/`, routed by `AGENTS.md`. It is harness-independent — no per-directory instruction file and no harness-specific rule directory shadows it — and it stays navigable: every relative link resolves to a tracked file, every page scope glob matches tracked files, and the index lists every page.
+
 ## Requirements
 ### Requirement: Agent documentation lives in the knowledge base
 

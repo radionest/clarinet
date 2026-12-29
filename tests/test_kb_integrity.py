@@ -3,7 +3,8 @@
 The agent-facing documentation lives in docs/kb with AGENTS.md as its router;
 this module pins that layout: no stale rule references outside the allowlist,
 every KB link resolves to a tracked file, every applies_to glob matches
-tracked files, and the index lists every page.
+tracked files, and the index lists every page, and no instruction file
+(`CLAUDE.md`, `AGENTS.md`) is tracked outside the repository root allowlist.
 """
 
 import re
@@ -37,6 +38,14 @@ STALE_ALLOWLIST = (
     "CHANGELOG.md",
     "openspec/**",
     "tests/test_kb_integrity.py",
+)
+
+# The root symlink every harness but zcode reads, the root router, the template (PR-C).
+INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
+INSTRUCTION_FILE_ALLOWLIST = (
+    "CLAUDE.md",
+    "AGENTS.md",
+    "examples/project_template/.claude/CLAUDE.md",
 )
 
 _MD_LINK_RE = re.compile(r"\[[^\]]*\]\((?:<([^>]*)>|([^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?)\)")
@@ -98,6 +107,18 @@ def test_no_stale_rules_references() -> None:
         if not any(fnmatch(path, pattern) for pattern in STALE_ALLOWLIST)
     ]
     assert not stale, f"{STALE_MARKER} referenced outside the allowlist: {stale}"
+
+
+def test_no_nested_instruction_files() -> None:
+    instruction_files = sorted(
+        path
+        for path in _tracked_files()
+        if PurePosixPath(path).name in INSTRUCTION_FILES and path not in INSTRUCTION_FILE_ALLOWLIST
+    )
+    assert not instruction_files, (
+        "instruction files outside the repository root allowlist "
+        f"{INSTRUCTION_FILE_ALLOWLIST}: {instruction_files}"
+    )
 
 
 def test_kb_links_resolve() -> None:
