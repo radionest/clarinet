@@ -532,6 +532,11 @@
   fixtures that override `current_active_user` (or `current_role_holder`) to
   reach `/dicom-web` must also override
   `clarinet.api.dependencies.current_dicomweb_user`.
+- **`clarinet.utils.session.extend_session` is gone.** It carried the same
+  ORM-mutating expiry write the session refresh endpoint did, with no
+  production callers; the endpoint's criteria-based Core `UPDATE` (#672) is the
+  one refresh path left. Downstream callers compute the new expiry and issue
+  the `update(AccessToken)` themselves.
 
 ### Changed
 
@@ -608,6 +613,14 @@
 
 ### Fixed
 
+- **`POST /api/auth/session/refresh` answers 401 instead of 500 when the
+  session row is deleted mid-request.** The endpoint extended the session by
+  mutating the loaded `AccessToken` row and committing, so a logout, revoke or
+  session-limit eviction that deleted the row between its `SELECT` and its
+  commit surfaced as `StaleDataError`. The expiry is now written as the same
+  criteria-based Core `UPDATE` the sliding refresh uses in `read_token` (#665):
+  a row deleted meanwhile matches 0 rows and the endpoint answers 401, like an
+  unknown session (#672).
 - **Framed scripts keep stdout for their own output.** The `@script` frame no
   longer writes to stdout: its run epilogue (the tally summary with recorded
   failures and the `DRY-RUN` rerun hint), `ctx.would()` dry-run lines and the
