@@ -185,7 +185,8 @@ def nrrd_grid_from_header(
     Warning:
         *spatial* is not validated against the header, and the arity guard lives in the
         callers, not here: ``Image.read_nrrd`` rejects a header whose ``sizes`` is not
-        length 3 before it reaches this function. A direct caller has no such guard, and
+        length 3, and ``LayeredSegmentation.read_header`` rejects one that is not length 4,
+        before either reaches this function. A direct caller has no such guard, and
         every way of getting *spatial* wrong fails badly. Resolving a 4-D header with the
         default ``slice(0, 3)`` reads the ``none`` list-axis row (``[nan, nan, nan]``) as
         a spatial direction: the result is a grid with a ``nan`` spacing entry and a

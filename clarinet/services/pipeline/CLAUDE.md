@@ -221,4 +221,4 @@ projects need an alembic migration for the new table.
 `PipelineAction` in `flow_action.py` dispatches a pipeline from a RecordFlow trigger.
 The engine builds a `PipelineMessage` from the record context and calls `pipeline.run()`.
 
-Settings, testing, and dependencies: `.claude/rules/pipeline-ops.md` (auto-loaded for pipeline files).
+Settings, testing, and dependencies: `clarinet/docs/pipeline-ops.md` (read when editing pipeline files).

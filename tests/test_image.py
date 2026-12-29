@@ -1,6 +1,7 @@
 """Tests for clarinet.services.image — Image, Segmentation, DICOM volume, COCO converter."""
 
 import json
+import shutil
 from pathlib import Path
 
 import nibabel
@@ -61,6 +62,33 @@ def nrrd_path(tmp_path: Path) -> Path:
     path = tmp_path / "test_volume.nrrd"
     nrrd.write(str(path), data, header)
     return path
+
+
+_CASE_VOXELS = np.arange(6 * 7 * 5, dtype=np.uint8).reshape(6, 7, 5)
+
+
+@pytest.fixture()
+def nrrd_case_twins(tmp_path: Path) -> Path:
+    """A lowercase 3-D uint8 NRRD plus byte-identical copies under uppercase names."""
+    lower = tmp_path / "mask_lower.nrrd"
+    img = Image()
+    img.img = _CASE_VOXELS
+    img.save_as(lower, FileType.NRRD)
+    for name in ("MASK_UPPER.NRRD", "mask_mixed.Seg.NRRD"):
+        shutil.copyfile(lower, tmp_path / name)
+    return lower
+
+
+@pytest.fixture()
+def nifti_case_paths(tmp_path: Path) -> Path:
+    """The same 3-D uint8 volume as a lowercase NIfTI and under uppercase names."""
+    for name in ("VOL_UPPER.NII.GZ", "vol_plain_upper.NII"):
+        img = Image()
+        img.img = _CASE_VOXELS
+        img.save_as(tmp_path / name, FileType.NIFTI)
+    img = Image()
+    img.img = _CASE_VOXELS
+    return img.save_as(tmp_path / "vol_lower.nii.gz", FileType.NIFTI)
 
 
 @pytest.fixture()
@@ -249,6 +277,51 @@ class TestImage:
         bad_file = tmp_path / "test.xyz"
         bad_file.write_text("not an image")
         with pytest.raises(ImageError, match="Unsupported file extension"):
+            Image().read(bad_file)
+
+    @pytest.mark.parametrize("name", ["MASK_UPPER.NRRD", "mask_mixed.Seg.NRRD"])
+    def test_read_accepts_uppercase_nrrd_extension(
+        self, nrrd_case_twins: Path, tmp_path: Path, name: str
+    ) -> None:
+        img = Image()
+        img.read(tmp_path / name)
+        assert img._filetype == FileType.NRRD
+        assert img.shape == (6, 7, 5)
+        np.testing.assert_array_equal(img.img, _CASE_VOXELS)
+        twin = Image()
+        twin.read(nrrd_case_twins)
+        np.testing.assert_array_equal(img.img, twin.img)
+
+    @pytest.mark.parametrize("name", ["VOL_UPPER.NII.GZ", "vol_plain_upper.NII"])
+    def test_read_accepts_uppercase_nifti_extension(
+        self, nifti_case_paths: Path, tmp_path: Path, name: str
+    ) -> None:
+        img = Image()
+        img.read(tmp_path / name)
+        assert img._filetype == FileType.NIFTI
+        assert img.shape == (6, 7, 5)
+        np.testing.assert_array_equal(img.img, _CASE_VOXELS)
+        twin = Image()
+        twin.read(nifti_case_paths)
+        np.testing.assert_array_equal(img.img, twin.img)
+
+    @pytest.mark.parametrize(
+        ("twin_fixture", "name"),
+        [("nrrd_case_twins", "MASK_UPPER.NRRD"), ("nifti_case_paths", "VOL_UPPER.NII.GZ")],
+    )
+    def test_read_slice_accepts_uppercase_extension(
+        self, request: pytest.FixtureRequest, tmp_path: Path, twin_fixture: str, name: str
+    ) -> None:
+        lower = request.getfixturevalue(twin_fixture)
+        np.testing.assert_array_equal(
+            Image().read_slice(tmp_path / name, 3, axis=2),
+            Image().read_slice(lower, 3, axis=2),
+        )
+
+    def test_unsupported_extension_error_keeps_the_suffix_as_written(self, tmp_path: Path) -> None:
+        bad_file = tmp_path / "test.MHA"
+        bad_file.write_text("not an image")
+        with pytest.raises(ImageError, match=r"Unsupported file extension: \.MHA\. "):
             Image().read(bad_file)
 
     def test_corrupt_file_raises_read_error(self, tmp_path: Path) -> None:
@@ -2968,6 +3041,68 @@ class TestConformSegToGrid:
         with pytest.raises(ImageError, match="NRRD"):
             conform_seg_to_grid(seg_path, vol_path, out_path=out_path)
 
+    @pytest.mark.parametrize("name", ["MASK_UPPER.NRRD", "mask_mixed.Seg.NRRD"])
+    def test_conform_repairs_an_uppercase_nrrd_in_place(self, tmp_path: Path, name: str) -> None:
+        shape = (10, 8, 6)
+        vol_path = tmp_path / "volume.nii.gz"
+        self._write_volume(vol_path, shape)
+        seg_data = np.random.default_rng(20260728).integers(0, 4, size=shape).astype(np.uint8)
+        seg_path = tmp_path / name
+        _make_seg(
+            shape=shape,
+            origin=(0.0, 0.0, float(shape[2] - 1)),
+            direction=np.diag([1.0, 1.0, -1.0]),
+            data=seg_data,
+        ).save_as(seg_path, FileType.NRRD)
+
+        assert conform_seg_to_grid(seg_path, vol_path) is True
+
+        # Raw pynrrd read on purpose: the oracle must not go through clarinet's dispatch.
+        conformed, _ = nrrd.read(str(seg_path))
+        np.testing.assert_array_equal(conformed, np.flip(seg_data, axis=2))
+        # No rename, no leftover temp file: the uppercase name is kept as written.
+        assert {p.name for p in tmp_path.iterdir()} == {name, "volume.nii.gz"}
+
+    def test_conform_writes_to_an_uppercase_out_path(self, tmp_path: Path) -> None:
+        shape = (10, 8, 6)
+        vol_path = tmp_path / "volume.nii.gz"
+        self._write_volume(vol_path, shape)
+        seg_data = np.random.default_rng(20260729).integers(0, 4, size=shape).astype(np.uint8)
+        seg_path = tmp_path / "seg.seg.nrrd"
+        _make_seg(
+            shape=shape,
+            origin=(0.0, 0.0, float(shape[2] - 1)),
+            direction=np.diag([1.0, 1.0, -1.0]),
+            data=seg_data,
+        ).save_as(seg_path, FileType.NRRD)
+        out_path = tmp_path / "FIXED.SEG.NRRD"
+
+        assert conform_seg_to_grid(seg_path, vol_path, out_path=out_path) is True
+
+        assert out_path.is_file()
+        conformed, _ = nrrd.read(str(out_path))
+        np.testing.assert_array_equal(conformed, np.flip(seg_data, axis=2))
+        source, _ = nrrd.read(str(seg_path))
+        np.testing.assert_array_equal(source, seg_data)  # source left on its own grid
+
+    def test_conform_accepts_an_uppercase_nifti_reference(self, tmp_path: Path) -> None:
+        shape = (10, 8, 6)
+        vol_path = tmp_path / "VOLUME.NII.GZ"
+        self._write_volume(vol_path, shape)
+        seg_data = np.random.default_rng(20260730).integers(0, 4, size=shape).astype(np.uint8)
+        seg_path = tmp_path / "seg.seg.nrrd"
+        _make_seg(
+            shape=shape,
+            origin=(0.0, 0.0, float(shape[2] - 1)),
+            direction=np.diag([1.0, 1.0, -1.0]),
+            data=seg_data,
+        ).save_as(seg_path, FileType.NRRD)
+
+        assert conform_seg_to_grid(seg_path, vol_path) is True
+
+        conformed, _ = nrrd.read(str(seg_path))
+        np.testing.assert_array_equal(conformed, np.flip(seg_data, axis=2))
+
 
 class TestConformLayeredSegToGrid:
     """4-D layer-preserving repair — the reason conform_seg_to_grid must not go
@@ -3059,6 +3194,72 @@ class TestConformLayeredSegToGrid:
         )
 
         assert is_conform_repairable(seg_path) is True
+
+    def test_is_conform_repairable_accepts_an_uppercase_layered_nrrd(self, tmp_path: Path) -> None:
+        """#570: the layered probe must not depend on the extension's case — a
+        misclassified 4-D file would fall through to the 3-D rule (uint8-only)."""
+        shape = (6, 7, 5)
+        seg_path = tmp_path / "LAYERED_UPPER.SEG.NRRD"
+        nrrd.write(
+            str(seg_path),
+            np.zeros((2, *shape), dtype=np.uint16),
+            {
+                "space": "left-posterior-superior",
+                "kinds": ["list", "domain", "domain", "domain"],
+                "space directions": np.vstack([np.full(3, np.nan), np.eye(3)]),
+                "space origin": np.array([0.0, 0.0, 0.0]),
+                "encoding": "raw",
+                "Segment0_Name": "cortex",
+                "Segment0_LabelValue": "1",
+                "Segment0_Layer": "0",
+                "Segment1_Name": "lesion",
+                "Segment1_LabelValue": "2",
+                "Segment1_Layer": "1",
+            },
+        )
+
+        assert is_conform_repairable(seg_path) is True
+
+    def test_conform_4d_layered_uppercase_keeps_layers_and_dtype(self, tmp_path: Path) -> None:
+        """#570: a 4-D ``.SEG.NRRD`` takes the layer-preserving path whatever the
+        extension's case — the 3-D path would force uint8 and collapse the stack."""
+        shape = (6, 7, 5)  # spatial (X, Y, Z)
+        vol_path = tmp_path / "volume.nii.gz"
+        vol = Image()
+        vol.img = np.zeros(shape, dtype=np.uint8)
+        vol.save_as(vol_path, FileType.NIFTI)
+
+        rng = np.random.default_rng(20260723)
+        layer0 = np.where(rng.integers(0, 2, size=shape) == 1, 1, 0).astype(np.uint16)
+        layer1 = np.where(rng.integers(0, 2, size=shape) == 1, 2, 0).astype(np.uint16)
+        mirrored_dir = np.diag([1.0, 1.0, -1.0])  # Z-mirror, same physical volume
+        seg_path = tmp_path / "LAYERED_UPPER.SEG.NRRD"
+        nrrd.write(
+            str(seg_path),
+            np.stack([layer0, layer1]),
+            {
+                "space": "left-posterior-superior",
+                "kinds": ["list", "domain", "domain", "domain"],
+                "space directions": np.vstack([np.full(3, np.nan), mirrored_dir]),
+                "space origin": np.array([0.0, 0.0, float(shape[2] - 1)]),
+                "encoding": "raw",
+                "Segment0_Name": "cortex",
+                "Segment0_LabelValue": "1",
+                "Segment0_Layer": "0",
+                "Segment1_Name": "lesion",
+                "Segment1_LabelValue": "2",
+                "Segment1_Layer": "1",
+            },
+        )
+
+        assert conform_seg_to_grid(seg_path, vol_path) is True
+
+        out_data, out_header = nrrd.read(str(seg_path))
+        assert out_data.shape == (2, *shape)  # both layers survive
+        assert out_data.dtype == np.uint16  # not the 3-D path's forced uint8
+        np.testing.assert_array_equal(out_data[0], np.flip(layer0, axis=2))
+        np.testing.assert_array_equal(out_data[1], np.flip(layer1, axis=2))
+        assert _label_to_name(out_header) == {1: "cortex", 2: "lesion"}
 
     def test_conform_4d_layered_relabels_space_to_lps(self, tmp_path: Path) -> None:
         """A layered source whose header carries a foreign `space` (RAS) must still

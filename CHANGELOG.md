@@ -574,6 +574,33 @@
   adds; the status-override dropdown on the record page was likewise the
   only raw `<select>` without `form-select`. Both now carry their
   element-specific class — the dropdown renders exactly as before (#839).
+- **`LayeredSegmentation.read_header` rejects a non-4-D NRRD with
+  `ImageReadError`.** Fed a 3-D volume — the job of `Image.read_nrrd` — the
+  4-D layered reader escaped with a bare `IndexError` or numpy `ValueError`
+  from the shared grid resolver, or with a `declare_nrrd_space` hint that
+  does not apply, and a 5-D header was silently read as 4-D with its last
+  axis dropped. The header arity is now checked before any geometry is
+  resolved, and the error names `Image.read_nrrd` (#584).
+- **Uppercase image extensions are read like their lowercase twins.** `Image.read`,
+  `Image.read_slice`, `read_grid`, `conform_seg_to_grid` and `is_conform_repairable`
+  match `.nii` / `.nii.gz` / `.nrrd` case-insensitively, so `MASK.NRRD` or `CT.NII.GZ`
+  no longer raise "Unsupported file extension", and a 4-D `.SEG.NRRD` takes the
+  layer-preserving repair path instead of being misclassified. Before, a
+  grid-conformance declaration whose pattern used an uppercase extension passed
+  config-load validation (`validate_grid_conformance` already matched
+  case-insensitively) and then failed every submission with a 409 `GRID_MISMATCH`
+  blaming the extension. Unsupported extensions are still rejected, and the error
+  text keeps the suffix exactly as written on disk (#570).
+- **An unresolvable grid-conformance declaration is a 409, not a 500.** A
+  `grid_conform_to` pair declared at a level finer than the record's own, or
+  bound as a collection (`multiple=True`), is rejected at config load — but a
+  row that reached the database outside `RecordTypeCreate` had no runtime
+  net: the submit-time OUTPUT guard let a bare `KeyError` escape as a generic
+  500 on all four submit/data endpoints and on `validate-files`, and a
+  collection surfaced as a 422 quoting an internal message with no `code`.
+  Both shapes now take the guard's usual `409` with `code: GRID_MISMATCH`,
+  naming the pair; `validate-files` reports them as a `grid_mismatch` error.
+  `UnsafePathError` still propagates unchanged.
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`
@@ -600,6 +627,25 @@
   confirming runs the restart by the modal's stored `record_id` from a
   shared root-level handler that updates the cache and shows toasts even if
   you navigate away before the request finishes (#841).
+- **UIDs nested in DICOM sequences are anonymized instead of leaking raw
+  PACS identifiers.** `dicom-anonymizer` applies its rule tables to
+  top-level tags only, so `ReferencedSeriesSequence` and per-frame
+  functional groups kept raw `SeriesInstanceUID` / `ReferencedSOPInstanceUID`
+  values, linking anonymized SEG and enhanced multi-frame objects back to
+  raw instances, while the two `X/Z/U*` reference sequences were blanked
+  into hollow, IOD-violating items. A recursive post-pass now remaps every
+  `U`-table UID at any depth with the same salted hash — a nested reference
+  equals the anonymized UID of its target — and `ReferencedImageSequence` /
+  `SourceImageSequence` keep their items with remapped UIDs (no double
+  hashing; `dicom-anonymizer` floored at `>=2.1.0` for its
+  `base_rules_gen` hook). Deploying does not re-anonymize studies already
+  marked done (the skip-guard still skips them), and a re-run produces the
+  same top-level UIDs and disk paths — purge the leaked series (notably SEG
+  and multi-frame objects sent to `anon_extra_pacs_nodes`) from the
+  destination PACS before re-running, or the re-C-STORE of the same
+  `SOPInstanceUID` may be rejected as a duplicate. Nested dates inside such
+  sequences are not addressed (#735) — this fixes the nested-UID leak
+  (#631).
 
 ### Security
 

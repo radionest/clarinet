@@ -33,7 +33,8 @@ Each line is a JSON object:
 Top-level object with `.tests[]` array and `.summary`. Each test:
 - `.nodeid` — test path (`tests/test_foo.py::test_bar`)
 - `.outcome` — `"passed"` | `"failed"` | `"error"` | `"skipped"`
-- `.call.longrepr` — failure traceback/message
+- `.setup` / `.call` / `.teardown` — one stage object per stage that ran (a setup failure leaves no `call`)
+- `.call.longrepr // .setup.longrepr // .teardown.longrepr` — failure traceback/message; for fixture ERRORs it lives in `.setup` or `.teardown`, not `.call`
 - `.duration` — seconds
 
 ## Step 0: Prepare files
@@ -112,8 +113,8 @@ jq '.summary' FILE
 # 1b. Failed test names
 jq -r '.tests[] | select(.outcome == "failed" or .outcome == "error") | .nodeid' FILE
 
-# 1c. Error categories
-jq -r '.tests[] | select(.outcome == "failed" or .outcome == "error") | .call.longrepr' FILE | grep -oP '(IntegrityError|ValidationError|AssertionError|TypeError|KeyError|HTTPException|ConnectionError|TimeoutError|NOT NULL|UNIQUE|500 Internal|404 Not Found|AcceptedNegativeData|UndefinedStatusCode|RejectedPositiveData)' | sort | uniq -c | sort -rn
+# 1c. Error categories (fixture ERRORs keep their traceback under .setup or .teardown — .call is absent or clean there)
+jq -r '.tests[] | select(.outcome == "failed" or .outcome == "error") | (.call.longrepr // .setup.longrepr // .teardown.longrepr)' FILE | grep -oP '(IntegrityError|ValidationError|AssertionError|TypeError|KeyError|HTTPException|ConnectionError|TimeoutError|NOT NULL|UNIQUE|500 Internal|404 Not Found|AcceptedNegativeData|UndefinedStatusCode|RejectedPositiveData)' | sort | uniq -c | sort -rn
 ```
 
 Present the overview to the user as a concise summary table. **Include data loss warnings** if any file had <95% parseable lines.
@@ -213,4 +214,4 @@ For each issue (grouped by severity):
 - Prefer `jq -r` for human-readable output, `jq -c` for piping to sort/uniq
 - Run independent jq queries in parallel (multiple Bash calls in one message)
 - Read the overview results before deciding which drill-downs to pursue — don't run all recipes blindly
-- For test reports: read `.call.longrepr` for SPECIFIC failed tests, not all at once (can be huge)
+- For test reports: read the failing stage's `longrepr` (`.call.longrepr // .setup.longrepr // .teardown.longrepr`) for SPECIFIC failed/errored tests, not all at once (can be huge)

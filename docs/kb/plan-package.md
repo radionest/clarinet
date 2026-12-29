@@ -27,8 +27,8 @@ my_project/
 ```
 
 Scaffold one with `clarinet init <name> --template research|demo`. For an
-existing project, `clarinet agent init` installs the framework's agent docs into
-`.claude/rules/clarinet/`.
+existing project, `clarinet agent init` installs the framework's agent docs —
+see `clarinet agent init --help` for the destination directory.
 
 ## Two config modes
 
@@ -228,4 +228,4 @@ A broken plan file must crash startup, never degrade silently.
   `run_worker` converts `ConfigLoadError` → `SystemExit(1)`.
 
 Full loading contract, including the test-sanitation fixtures:
-[`.claude/rules/custom-code-loading.md`](../../.claude/rules/custom-code-loading.md).
+[`custom-code-loading.md`](custom-code-loading.md).
