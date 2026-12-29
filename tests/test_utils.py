@@ -193,24 +193,6 @@ class TestSessionUtils:
         assert result is not None
 
     @pytest.mark.asyncio
-    async def test_extend_session(self, env):
-        from clarinet.utils.session import extend_session
-
-        original_expiry = env["active_token"].expires_at
-        extended = await extend_session(
-            env["session"], env["active_token"].token, extend_by_hours=48
-        )
-        assert extended is not None
-        assert extended.expires_at > original_expiry
-
-    @pytest.mark.asyncio
-    async def test_extend_session_not_found(self, env):
-        from clarinet.utils.session import extend_session
-
-        result = await extend_session(env["session"], "nonexistent_token")
-        assert result is None
-
-    @pytest.mark.asyncio
     async def test_get_session_stats(self, env):
         from clarinet.utils.session import get_session_stats
 

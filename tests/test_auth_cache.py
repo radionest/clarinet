@@ -18,6 +18,7 @@ from sqlmodel import col
 from clarinet.api import auth_config
 from clarinet.api import dependencies as deps
 from clarinet.api.auth_config import DatabaseStrategy
+from clarinet.api.routers.auth import refresh_session
 from clarinet.models.auth import AccessToken
 from clarinet.models.user import User
 from tests.utils.factories import make_user
@@ -351,3 +352,46 @@ class TestReadTokenActivityWrites:
         await test_session.refresh(row)
         assert _aware(row.last_accessed) == before_last_accessed
         assert _aware(row.expires_at) == before_expires_at
+
+
+class TestSessionRefreshWrites:
+    @pytest.mark.asyncio
+    async def test_extends_expiry(self, test_session, test_user):
+        row = await _session_row(test_session, test_user.id, idle_for=timedelta(minutes=5))
+        before = _aware(row.expires_at)
+
+        response = await refresh_session(test_session, test_user, row.token)
+
+        await test_session.refresh(row)
+        assert _aware(row.expires_at) > before
+        assert _aware(row.expires_at) == _aware(response.expires_at)
+
+    @pytest.mark.asyncio
+    async def test_session_deleted_mid_request_returns_401(
+        self, test_session, test_user, monkeypatch
+    ):
+        """#672: another transaction deletes the row between refresh_session's
+        SELECT and its expiry write (logout, revoke, session-limit eviction) —
+        the write must answer 401, not raise StaleDataError (a 500)."""
+        row = await _session_row(test_session, test_user.id, idle_for=timedelta(minutes=5))
+        token = row.token
+        execute = test_session.execute
+        calls = 0
+
+        async def execute_then_logout(statement, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            result = await execute(statement, *args, **kwargs)
+            if calls == 1:  # the session SELECT is done; a concurrent logout lands now
+                await execute(
+                    delete(AccessToken)
+                    .where(col(AccessToken.token) == token)
+                    .execution_options(synchronize_session=False)
+                )
+            return result
+
+        monkeypatch.setattr(test_session, "execute", execute_then_logout)
+
+        with pytest.raises(HTTPException) as denied:
+            await refresh_session(test_session, test_user, token)
+        assert denied.value.status_code == 401

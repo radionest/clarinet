@@ -24,7 +24,7 @@ URL constants live in `tests/utils/urls.py`. Status codes: 201 = POST create, 20
 | `/api/auth/dicomweb-access` | GET | 200 | nginx `auth_request` target for `dicomweb_backend = "external"`: same gate as the `/dicom-web` router (`current_role_holder`: admin or ≥1 role), but checked against the DB on every call — the router's `current_dicomweb_user` reuses a passed cookie for `session_cache_ttl_seconds`. **401** no session, **403** role-less account |
 | `/api/auth/me` | GET | 200 | Current user info |
 | `/api/auth/session/validate` | GET | 200 | Validate session |
-| `/api/auth/session/refresh` | POST | 200 | Refresh session |
+| `/api/auth/session/refresh` | POST | 200 | Refresh session. **401** no cookie, unknown or concurrently deleted session |
 | `/api/auth/sessions/active` | GET | 200 | List active sessions |
 | `/api/auth/sessions/{token_preview}` | DELETE | 200 | Revoke session. **404** session not found. **409**: multiple sessions match this preview |
 
