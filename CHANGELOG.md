@@ -575,6 +575,16 @@
   does not apply, and a 5-D header was silently read as 4-D with its last
   axis dropped. The header arity is now checked before any geometry is
   resolved, and the error names `Image.read_nrrd` (#584).
+- **Uppercase image extensions are read like their lowercase twins.** `Image.read`,
+  `Image.read_slice`, `read_grid`, `conform_seg_to_grid` and `is_conform_repairable`
+  match `.nii` / `.nii.gz` / `.nrrd` case-insensitively, so `MASK.NRRD` or `CT.NII.GZ`
+  no longer raise "Unsupported file extension", and a 4-D `.SEG.NRRD` takes the
+  layer-preserving repair path instead of being misclassified. Before, a
+  grid-conformance declaration whose pattern used an uppercase extension passed
+  config-load validation (`validate_grid_conformance` already matched
+  case-insensitively) and then failed every submission with a 409 `GRID_MISMATCH`
+  blaming the extension. Unsupported extensions are still rejected, and the error
+  text keeps the suffix exactly as written on disk (#570).
 - **An unresolvable grid-conformance declaration is a 409, not a 500.** A
   `grid_conform_to` pair declared at a level finer than the record's own, or
   bound as a collection (`multiple=True`), is rejected at config load — but a

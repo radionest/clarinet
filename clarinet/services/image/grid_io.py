@@ -14,7 +14,7 @@ import nrrd
 
 from clarinet.exceptions.domain import GeometryMismatchError, ImageReadError
 from clarinet.services.image.grid import Grid, GridRelation, RelationKind, grid_relation
-from clarinet.services.image.image import Image
+from clarinet.services.image.image import Image, _lower_suffixes
 from clarinet.services.image.layered_segmentation import LayeredSegmentation
 
 
@@ -39,7 +39,7 @@ def read_grid(path: Path | str) -> Grid:
         ImageError: unsupported extension (delegated to ``Image.read``).
     """
     path = Path(path)
-    if ".nrrd" in path.suffixes:
+    if ".nrrd" in _lower_suffixes(path):
         try:
             sizes = nrrd.read_header(str(path))["sizes"]
         except Exception as e:

@@ -26,6 +26,7 @@ from clarinet.models.file_schema import FileDefinition, FileRole, RecordTypeFile
 from clarinet.models.record import Record, RecordRead, RecordType
 from clarinet.repositories.record_repository import RecordRepository
 from clarinet.services.grid_policy import enforce_output_grids
+from clarinet.services.image import FileType, Image
 from clarinet.services.image.grid import RelationKind, grid_relation
 from clarinet.services.image.grid_io import read_grid
 from tests.integration.test_grid_conformance_input import (
@@ -86,6 +87,7 @@ async def make_record(test_session, patient_with_anon, study_with_anon, series_w
         *,
         on_grid_mismatch: str | None,
         seg_role: FileRole = FileRole.OUTPUT,
+        seg_pattern: str = "seg.nii",
         status: RecordStatus = RecordStatus.inwork,
         extra_required_input: str | None = None,
         level: DicomQueryLevel = DicomQueryLevel.SERIES,
@@ -100,7 +102,7 @@ async def make_record(test_session, patient_with_anon, study_with_anon, series_w
         )
         seg = FileDefinition(
             name="seg",
-            pattern="seg.nii",
+            pattern=seg_pattern,
             level=DicomQueryLevel.SERIES if finer == "seg" else level,
             multiple=collection == "seg",
             grid_conform_to="volume",
@@ -227,6 +229,24 @@ async def test_conforming_output_submits_normally(client, test_session, series_d
     _write(series_dir / "volume.nii")
     _write(series_dir / "seg.nii")  # same grid
     record = await make_record(on_grid_mismatch="reject")
+
+    response = await client.post(record_submit_url(record.id), json={})
+    assert response.status_code == 200
+
+
+async def test_uppercase_extension_output_passes_the_grid_guard(
+    client, test_session, series_dir, make_record
+):
+    """#570: ``validate_grid_conformance`` accepts an uppercase extension pattern
+    (it lowercases before matching), so the runtime guard must read such a file
+    too — a SAME pair submits instead of failing with a 409 that blames an
+    "unsupported extension" config load just accepted."""
+    _write(series_dir / "volume.nii")
+    seg = Image()
+    seg.img = np.zeros((6, 6, 6), dtype=np.uint8)  # same grid as write_grid_image's default
+    seg.save_as(series_dir / "seg.SEG.NRRD", FileType.NRRD)
+
+    record = await make_record(on_grid_mismatch="reject", seg_pattern="seg.SEG.NRRD")
 
     response = await client.post(record_submit_url(record.id), json={})
     assert response.status_code == 200
