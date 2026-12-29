@@ -1208,7 +1208,7 @@ class TestClientTimeout:
             await client.close()
 
     @pytest.mark.asyncio
-    async def test_timeout_override_reaches_httpx(self) -> None:
+    async def test_timeout_override_reaches_httpx2(self) -> None:
         client = ClarinetClient("http://test", auto_login=False, timeout=300)
         try:
             assert client.client.timeout == httpx2.Timeout(300)

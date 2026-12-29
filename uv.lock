@@ -30,6 +30,7 @@ resolution-markers = [
 
 [manifest]
 constraints = [
+    { name = "certifi", specifier = ">=2026.10.18" },
     { name = "graphql-core", specifier = ">=3.2.12" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "werkzeug", specifier = ">=3.1.9" },
@@ -849,7 +850,6 @@ dependencies = [
     { name = "asyncpg" },
     { name = "bcrypt" },
     { name = "cachetools" },
-    { name = "certifi" },
     { name = "cryptography" },
     { name = "dicom-anonymizer" },
     { name = "dimsechord" },
@@ -944,7 +944,6 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.29.0" },
     { name = "bcrypt", specifier = ">=4.0.1" },
     { name = "cachetools", specifier = ">=7.0.0" },
-    { name = "certifi", specifier = ">=2026.10.18" },
     { name = "cryptography", specifier = ">=50.0.0" },
     { name = "dicom-anonymizer", specifier = ">=2.1.0" },
     { name = "dimsechord", specifier = ">=0.8.0,<0.9" },

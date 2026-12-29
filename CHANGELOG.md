@@ -115,7 +115,9 @@
   a private CA that was trusted by upgrading certifi now has to be
   installed into the system store. The default User-Agent is
   `python-httpx2/<version>`, and the library's loggers are `httpx2` and
-  `httpcore2.*`.
+  `httpcore2.*`. `certifi` is no longer a runtime requirement — nothing in
+  Clarinet imports it, and only dev and docs dependencies reach it — so
+  its security floor moved to `[tool.uv] constraint-dependencies`.
 - **formosh 0.11.0 drops the `x-*` schema extensions.** `x-widget`, `x-accept`,
   `x-max-file-size`, `x-addable` and `x-removable` on JSON Schema nodes are
   ignored — formosh logs one `console.warn` naming the paths where it found
