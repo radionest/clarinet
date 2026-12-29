@@ -88,8 +88,9 @@ inherit it because workers legitimately send `queue=""`.
 on the Pydantic response model reads plain data and cannot trigger a lazy load;
 the same field on the ORM class raises a lazy-load error (`MissingGreenlet`, or
 `StatementError` wrapping it on sqlite under 2.1). Pydantic v2 also refuses to
-let a `@computed_field` override a parent field — use a `@property`
-on the ORM plus a regular field on the DTO populated by
+let a `@computed_field` override a parent field — `TypeError: Field 'x' of
+class 'Child' overrides symbol of same name in a parent class` — so use a
+`@property` on the ORM plus a regular field on the DTO populated by
 `model_validator(mode="before")` (see `RecordType.file_registry` →
 `RecordTypeRead.file_registry`).
 
@@ -123,8 +124,13 @@ with `server_default=false()`). A metadata guard
 (`test_recordtype_bool_server_defaults_match_model_defaults`) enforces the match.
 
 `sql_expression.true()` / `.false()` are the only dialect-aware boolean
-literals. Do **not** use `text("1")` (breaks PG), `text("true")` (SQLite rejects
-it inside some `ALTER TABLE`s), or plain `"1"` (causes spurious autogen diffs).
+literals: they render `true`/`false` on PostgreSQL and `1`/`0` on SQLite. Do
+**not** use `text("1")` — it bypasses the dialect visitor and emits a bare
+integer literal, `DEFAULT 1`, which PostgreSQL rejects in `CREATE TABLE` and
+`ALTER TABLE` alike, even on an empty table, because it has no implicit
+int→bool cast (the PR #149 v1 regression, fixed in #150); `text("true")`
+(SQLite rejects it inside some `ALTER TABLE`s); or plain `"1"` (causes
+spurious autogen diffs).
 
 Autogenerate compiles a `server_default` with the database it is connected
 to: on SQLite — the scaffold default — `false()` would land as `sa.text('0')`,
@@ -193,7 +199,9 @@ a hand-written step in that note.
   manual forward references: `list["ModelName"]`.
 - **`list`/`dict` fields in `table=True` models need `sa_column=Column(JSON)`** —
   every inherited field becomes a column, and SQLModel has no default SQL type
-  for them. Use the `PortableJSON` alias from `clarinet/types.py`
+  for them, so the class definition itself raises
+  `ValueError: <class 'list'> has no matching SQLAlchemy type`. Use the
+  `PortableJSON` alias from `clarinet/types.py`
   (`JSON().with_variant(JSONB(), "postgresql")`) so PostgreSQL gets JSONB and its
   GROUP BY / DISTINCT / equality support.
 - **UUID columns use `sqlalchemy.Uuid`**, never `postgresql.UUID` / `sa.UUID`

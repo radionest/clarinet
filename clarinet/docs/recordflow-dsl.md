@@ -55,7 +55,7 @@ record("first-check").on_finished().if_record(F.is_good == True)
 - `series()`/`study()`/`patient()` → `ENTITY_REGISTRY`
 - `file(file_obj)` → `FILE_REGISTRY` (accepts `.name` attr or string)
 
-File flows: `.on_update()` + `.invalidate_all_records()` / `.call()`. Event source: `@pipeline_task` wrapper checksums → `POST /patients/{id}/file-events`.
+File flows: `.on_update()` + `.invalidate_all_records()` / `.call()`. Event source: the `@pipeline_task` wrapper's pre/post checksum comparison over the record type's **declared** `file_registry` → `POST /patients/{id}/file-events`. A file the task writes without declaring it on the record type emits no event — declare it, as `intermediate` when the record neither waits on it nor owns it as its result ("File Roles" in `file-registry.md`).
 
 ## Invalidation Semantics
 

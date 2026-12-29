@@ -63,7 +63,7 @@ FileRef(segmentation, role="input")  # named
 | Field | Type | Purpose |
 |---|---|---|
 | `file` | `FileDef` | Reference to a `FileDef` object declared earlier in the same file |
-| `role` | `"input"` / `"output"` / `"intermediate"` | Semantics: input (required before execution) / output (created) / intermediate |
+| `role` | `"input"` / `"output"` / `"intermediate"` | Semantics: input (required before execution) / output (created) / intermediate (declared — resolved and checksummed, but neither an input the record waits on nor its output). Use `intermediate` for a file a task writes that the record type does not otherwise own, so its change still fires `file(...).on_update()` flows — `{{CLARINET_DOCS}}/file-registry.md`, "File Roles" |
 | `required` | `bool` (default `True`) | Whether the file must exist by the time the record is finalized |
 | `allow_path_collision` | `bool` (default `False`) | Opts this one binding out of output-path uniqueness validation (the author guarantees uniqueness some other way, e.g. one FileDefinition per variant) |
 

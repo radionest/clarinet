@@ -47,7 +47,9 @@ my_project/
 ```
 
 Every plan file imports as a `clarinet_plan.` submodule off this single root
-(no `sys.path`). See `.claude/rules/custom-code-loading.md`. `plan/lib/` is
+(no `sys.path`) — the same rule the shipped agent docs restate in
+[`agent/claude/overview.md`](agent/claude/overview.md), which `clarinet agent
+init` installs as `.claude/rules/clarinet/overview.md`. `plan/lib/` is
 the vendored/third-party location; both configs installed by `clarinet
 quality init` exclude it from linting and type-checking.
 
@@ -69,7 +71,13 @@ pipeline_enabled = true                         # Requires RabbitMQ
 frontend_enabled = true
 ```
 
-Config modes (TOML vs Python): see `clarinet/config/CLAUDE.md`.
+Config modes (TOML vs Python) are mutually exclusive, set by `config_mode`.
+`toml` (default) declares record types and the file registry in TOML files
+under `config_tasks_path`, synced both ways with the database: type edits
+through the API are allowed and trigger a background TOML export. `python`
+makes the Python files the source of truth: every module under
+`config_tasks_path` imports as `clarinet_plan.*` (above), and the type
+endpoints refuse mutations (`403` on `POST`/`PATCH`/`DELETE /types`).
 
 ## Running
 

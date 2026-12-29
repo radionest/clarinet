@@ -26,8 +26,10 @@ study().on_creation().create_record("first-check")
     .on_finished()
     .if_record(F.is_good == True)
     .match(F.study_type)
-    .case("CT").create_record("segment-ct", "segment-ct-archive")
-    .case("UT").create_record("segment-ut")
+    .case("CT")
+    .create_record("segment-ct", "segment-ct-archive")
+    .case("UT")
+    .create_record("segment-ut")
 )
 
 # a project-level file changed -> invalidate everything derived from it
@@ -42,7 +44,7 @@ file("master_model").on_update().invalidate_all_records("create-projection")
 | `.on_data_update()` | `PATCH /records/{id}/data` updates a finished record |
 | `.on_file_change()` | `POST /records/{id}/check-files` sees changed checksums |
 | `.on_created()` / `.on_creation()` | a patient, study or series entity is created |
-| `.on_update()` on `file(...)` | a pipeline task's pre/post checksum comparison reports a changed project-level file |
+| `.on_update()` on `file(...)` | the `@pipeline_task` wrapper's pre/post checksum comparison over the record type's declared `file_registry` reports a changed project-level file — a file the task writes without declaring it there emits nothing; see [Defining a task](./pipeline.md#defining-a-task) |
 
 The three record triggers are mutually exclusive **per `record()` instance** —
 use separate `record()` calls for different triggers on the same type. Factories

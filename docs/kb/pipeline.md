@@ -55,13 +55,15 @@ Retries are on by default.
 ```python
 from clarinet.services.pipeline import pipeline_task, PipelineMessage, SyncTaskContext
 
+
 @pipeline_task(queue=settings.gpu_queue_name)
 def run_segmentation(msg: PipelineMessage, ctx: SyncTaskContext) -> None:
     model.predict(ctx.files.resolve("ct_image"), ctx.files.resolve("segmentation"))
 
+
 @pipeline_task(auto_submit=True)
 def compare(msg: PipelineMessage, ctx: SyncTaskContext) -> dict:
-    return {"false_negative": 12}      # dict result is submitted to the record
+    return {"false_negative": 12}  # dict result is submitted to the record
 ```
 
 - **Sync handlers are auto-detected** (`inspect.iscoroutinefunction`), run in a
@@ -71,8 +73,19 @@ def compare(msg: PipelineMessage, ctx: SyncTaskContext) -> dict:
   `client.submit_record_data(msg.record_id, result)`, before file-change
   detection. Skipped for non-dict results or a missing `record_id`.
 - **File-change detection is automatic**: after a successful run the wrapper
-  checksums every file touched through `ctx.files` and reports changes to
+  takes a second full-registry `Files.checksums()` map and reports every file
+  definition whose on-disk state changed — added, modified or removed — to
   `POST /patients/{id}/file-events`, which fires RecordFlow file triggers.
+  Only files declared on the record type count: the scan iterates
+  `record_type.file_registry` and never consults `files.accessed`, so a task
+  that writes an undeclared file succeeds, the file lands on disk and no
+  trigger fires (#542). Declare it. When the record neither waits on that
+  file nor owns it as its result, the role is `intermediate` (#544): `input`
+  would block the record on a file it produces itself; `output` feeds the
+  Slicer `output_file` alias (the first OUTPUT wins), is what
+  `delete_record_cascade` deletes and must pass output-path uniqueness at
+  config load; `intermediate` is bound by none of these and still counts
+  for the scan.
 - `@broker.task` still works for simple tasks that need no context, but such a
   task must be passed to `register_task()` explicitly so chain advancement can
   find it by name.
