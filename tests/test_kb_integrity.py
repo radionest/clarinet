@@ -41,11 +41,13 @@ STALE_ALLOWLIST = (
 )
 
 # The root symlink every harness but zcode reads, the root router, the template (PR-C).
-INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
+# Compared without regard to case: on a core.ignorecase checkout (Windows, macOS) a
+# nested `claude.md` is the file a harness opens when it looks for `CLAUDE.md`.
+INSTRUCTION_FILES = ("claude.md", "agents.md")
 INSTRUCTION_FILE_ALLOWLIST = (
-    "CLAUDE.md",
-    "AGENTS.md",
-    "examples/project_template/.claude/CLAUDE.md",
+    "claude.md",
+    "agents.md",
+    "examples/project_template/.claude/claude.md",
 )
 
 _MD_LINK_RE = re.compile(r"\[[^\]]*\]\((?:<([^>]*)>|([^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?)\)")
@@ -113,7 +115,8 @@ def test_no_nested_instruction_files() -> None:
     instruction_files = sorted(
         path
         for path in _tracked_files()
-        if PurePosixPath(path).name in INSTRUCTION_FILES and path not in INSTRUCTION_FILE_ALLOWLIST
+        if PurePosixPath(path).name.lower() in INSTRUCTION_FILES
+        and path.lower() not in INSTRUCTION_FILE_ALLOWLIST
     )
     assert not instruction_files, (
         "instruction files outside the repository root allowlist "

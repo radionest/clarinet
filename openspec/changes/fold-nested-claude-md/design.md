@@ -141,7 +141,7 @@ Alternative — fewer, larger commits (one dedup commit for all guides): one wri
 
 ### Guard — a fifth check
 
-`tests/test_kb_integrity.py` gains `test_no_nested_instruction_files`: among `_tracked_files()`, every path whose basename is `CLAUDE.md` or `AGENTS.md` must be in `INSTRUCTION_FILE_ALLOWLIST = ("CLAUDE.md", "AGENTS.md", "examples/project_template/.claude/CLAUDE.md")`; anything else fails the test naming the file. The root `CLAUDE.md` is the symlink every harness but zcode reads; the root `AGENTS.md` is the router; the template file is downstream delivery and moves in PR-C. The module docstring gains the fifth check. The module-level `pytestmark` skip covers the installed-wheel case as it does the other four.
+`tests/test_kb_integrity.py` gains `test_no_nested_instruction_files`: among `_tracked_files()`, every path whose basename is `CLAUDE.md` or `AGENTS.md` must be in `INSTRUCTION_FILE_ALLOWLIST` (the root pair and `examples/project_template/.claude/CLAUDE.md`, all stored lowercase); anything else fails the test naming the file. Basenames and allowlist paths are compared without regard to case (pre-PR review finding C4): a `core.ignorecase` checkout — Windows, macOS — resolves `claude.md` as `CLAUDE.md`, so a case variant must trip the guard too. The root `CLAUDE.md` is the symlink every harness but zcode reads; the root `AGENTS.md` is the router; the template file is downstream delivery and moves in PR-C. The module docstring gains the fifth check. The module-level `pytestmark` skip covers the installed-wheel case as it does the other four.
 
 Both harness names are checked: Claude Code loads nested `AGENTS.md` files the same way, and a guide committed under that name would be the same regression. Alternative — `CLAUDE.md` only, the literal wording of the brief: one rename away from a false pass.
 
@@ -197,3 +197,5 @@ Asked 2026-12-29; the operator approved every recommended option:
 - Twenty-five commits, one writer dispatch and one audit each, in the PR-A order.
 - The dedup rule with its per-page inventory, conflicts resolved from the code; the #543 / #544 paragraph replaced as drafted.
 - `docs/kb/pipeline.md:75` (the concept-page part of #544) stays out of scope and is reported, not fixed.
+
+After the pre-PR diff review (2026-12-29, verdict PASS on `be7b61b0`) the operator chose both offered fixes: the guard compares names without regard to case (review finding C4, low-confidence), and the RecordFlow DSL example names the parent its demo type requires (an inaccuracy carried verbatim from the old guide, review comment of PR #724).
