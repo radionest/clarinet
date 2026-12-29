@@ -66,7 +66,7 @@ active.
   → exit 0; the three test selections unchanged (27 / 20 / 59 passed); `git diff --check`
   clean; changed files are LF (`grep -IUlr $'\r' <changed files>` prints nothing). Commit
   `docs(image): document the layered reader arity guard`.
-- [ ] 3.2 Final gates (controller): `make check` from the worktree root (first run builds
+- [x] 3.2 Final gates (controller): `make check` from the worktree root (first run builds
   `.venv` —
   background it, never poll), then `git status --short` empty and
   `git diff --name-only origin/main...HEAD` within the change's allowlist; whole-branch review;
