@@ -13,7 +13,7 @@ authors = [
 requires-python = ">=3.12"
 # PEP 639: the SPDX expression of the shipped LICENSE (its bare version-3 text
 # grants no later version). No license classifier on purpose -- a second place
-# for the license to disagree from (pinned by tests/test_license_metadata.py).
+# for the license to disagree from.
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 classifiers = [
