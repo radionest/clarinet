@@ -4,7 +4,7 @@ How the SPA sits in the overall system: [Backend architecture](../../docs/kb/arc
 
 Gleam + Lustre SPA. MVU (Model-View-Update) architecture. Single JS bundle served by FastAPI at `{root_url}/clarinet_frontend.js` via the SPA catch-all — there is no `/static` mount.
 
-Detailed MVU reference is split across three knowledge base pages (all read when editing `clarinet/frontend/src/**/*.gleam`): `docs/kb/frontend-page-contract.md` (page MVU contract, Shared/OutMsg, effects, cache, errors), `docs/kb/frontend-routing-forms.md` (API layer, routing, list pattern, forms, server-sanitized HTML), and `docs/kb/frontend-reference.md` (decoder gotchas, logging, pitfalls, toolchain). This file is the high-level overview.
+Detailed MVU reference is split across three knowledge base pages (all read when editing `clarinet/frontend/src/**/*.gleam`): `docs/kb/frontend-page-contract.md` (page MVU contract, Shared/OutMsg, effects, cache, errors), `docs/kb/frontend-routing-forms.md` (API layer, routing, list pattern, forms, server-sanitized HTML), and `docs/kb/frontend-reference.md` (decoder gotchas, logging, pitfalls, toolchain). This page is the high-level overview.
 
 ## Stack
 
@@ -36,23 +36,9 @@ src/
 
 ## Page Module Contract
 
-Every page under `src/pages/` is a self-contained MVU module exposing **exactly** this public API:
+[1. Page Module Contract (exact signatures)](./frontend-page-contract.md#1-page-module-contract-exact-signatures)
 
-```gleam
-pub type Model { ... }
-pub type Msg { ... }
-
-pub fn init(args, _shared: Shared) -> #(Model, Effect(Msg), List(OutMsg))
-pub fn update(model, msg, _shared: Shared) -> #(Model, Effect(Msg), List(OutMsg))
-pub fn view(model, shared: Shared) -> Element(Msg)
-```
-
-The **third element** of the `init`/`update` tuple is the key idea: pages never touch global state directly. They emit `OutMsg` values that `main.gleam` translates into store mutations (cache updates, navigation, toasts, modals, etc.).
-
-Reference implementations:
-- **Stateless view over cache** — `pages/studies/list.gleam` (init just fires `ReloadStudies`, view reads `shared.cache.studies`)
-- **Load + mutate + PACS ops** — `pages/patients/detail.gleam` (full `LoadStatus`, async actions, many `OutMsg` types)
-- **Page with timers / cleanup** — `pages/records/execute.gleam` (exports `cleanup(model) -> Effect(Msg)` for `main.gleam` to call on route change)
+[13. Where to Look When Stuck](./frontend-reference.md#13-where-to-look-when-stuck)
 
 ## Adding a New Page — Checklist
 
@@ -78,16 +64,16 @@ make frontend-deps       # Install Gleam deps
 
 Dev iteration (from `clarinet/frontend/`): `gleam run -m lustre/dev build`.
 
-Requires `bun` system-wide. FastAPI serves the bundle when `frontend_enabled=True` (default). Set `frontend_enabled=False` for API-only mode.
+Requires `bun` system-wide. [Frontend](./architecture.md#frontend)
 
 ## Auth (Frontend Contract)
 
 - Auth state = `Option(User)` in `store.Model.user`. Cookie `clarinet_session` is attached automatically by `gleam_fetch`.
 - On boot, `main.init` calls `auth.get_current_user()` (session check). While `checking_session: True`, route-change redirects are suppressed.
-- 401 from any API call → `types.AuthError` → pages return `[shared.Logout]` in their `OutMsg` list. `main.handle_api_error` also auto-detects expired sessions and pushes the user to `/login`.
+- [6. Error Handling Idiom](./frontend-page-contract.md#6-error-handling-idiom)
 - Logout: `shared.Logout` → `store.Logout` → `auth.logout()` → `reset_for_logout` + `modem.push(Login)`.
 
-Backend contract (FastAPI-users, bcrypt, `AccessToken`) lives in the backend CLAUDE.md — the frontend only cares that the cookie is set/cleared by the server.
+Backend auth contract: [Authentication and Sessions](./auth-and-sessions.md) — the frontend only cares that the cookie is set/cleared by the server.
 
 ## Testing
 
@@ -96,10 +82,8 @@ Backend contract (FastAPI-users, bcrypt, `AccessToken`) lives in the backend CLA
 
 ## Anti-patterns
 
-- Do **not** import `store` from a page module — use `Shared` + `OutMsg`. Pages must be decoupled from `store.Model` internals.
-- Do **not** make HTTP calls directly from a page — go through `api/<resource>.gleam`. If a resource is missing, add it there.
-- Do **not** put entity caching inside a page — cache lives in `cache.gleam`. Pages request reloads via `OutMsg` (`ReloadRecords`, `ReloadPatient(id)`, etc.) and read from `shared.cache.*`.
-- Do **not** hand-build URLs — always `router.route_to_path(router.SomeRoute(...))`. It prepends `config.base_path()` for sub-path deploys.
-- Do **not** bypass `load_status.LoadStatus` for async fetches in detail pages — otherwise a failed load gets stuck on the spinner.
+[12. Common Pitfalls](./frontend-reference.md#12-common-pitfalls)
+
+[5. Cache Access Rules](./frontend-page-contract.md#5-cache-access-rules)
 
 The `OpenCreateRecordModal(args)` flow and the four args variants (Patient/Study/Series/Record) are documented in `docs/kb/frontend-page-contract.md` §2.

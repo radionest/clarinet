@@ -181,9 +181,10 @@ silently nulling them.
 `clarinet/frontend/` is a Gleam + Lustre SPA compiled to a single
 `clarinet_frontend.js` bundle, which `scripts/build_frontend.sh` writes into
 `clarinet/static/` (a build artifact, gitignored). When `frontend_enabled=True`
-the catch-all route serves it and `index.html` out of
-`settings.static_directories`. There is no `/static` mount and no `StaticFiles`
-anywhere, so the real URL is `{root_url}/clarinet_frontend.js`. Sub-path
+(the default) the catch-all route serves it and `index.html` out of
+`settings.static_directories`. `frontend_enabled=False` is API-only mode.
+There is no `/static` mount and no `StaticFiles` anywhere, so the real URL is
+`{root_url}/clarinet_frontend.js`. Sub-path
 deployments work because `index.html` carries `<base href="$BASE_PATH/">`,
 substituted server-side from `root_path` — the relative `src` alone would break
 on any client-side route deeper than the root.
@@ -191,9 +192,9 @@ Per-app browser state is scoped the same way, because apps under different
 sub-paths of one host share an origin: localStorage keys are prefixed
 `clarinet{base_path}:` (`storage.prefix_for`). Session cookie scope:
 [Session management](./auth-and-sessions.md#session-management).
-It follows MVU: every page under `src/pages/` is a self-contained module
-exposing `init`/`update`/`view`, and pages never touch global state directly —
-they emit `OutMsg` values that `main.gleam` translates into store mutations.
-Contract and pitfalls: `clarinet/frontend/CLAUDE.md` plus the three
-path-scoped rules `frontend-page-contract.md`, `frontend-routing-forms.md` and
-`frontend-reference.md`.
+The page module contract:
+[Frontend MVU — page contract](./frontend-page-contract.md); stack, source
+tree and adding a page: [Frontend guide](./frontend.md).
+Pitfalls and reference: [Frontend — reference](./frontend-reference.md); API
+layer, routing and forms:
+[Frontend — API, routing, forms](./frontend-routing-forms.md).

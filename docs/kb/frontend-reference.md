@@ -9,7 +9,7 @@ applies_to:
 
 Decoder gotchas, logging convention, common pitfalls, navigation reference, Gleam toolchain notes.
 
-Related rules: `frontend-page-contract.md` (page contract, Shared/OutMsg), `frontend-routing-forms.md` (API/routing/forms).
+Related pages: `frontend-page-contract.md` (page contract, Shared/OutMsg), `frontend-routing-forms.md` (API/routing/forms).
 
 ## 9. Gleam / Decoder Gotchas
 

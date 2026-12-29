@@ -9,7 +9,7 @@ applies_to:
 
 API layer, routing under sub-path deploys, list-page filter/sort pattern, formosh forms integration, server-sanitized HTML injection.
 
-Related rules: `frontend-page-contract.md` (page lifecycle, Shared/OutMsg, effects, cache, errors), `frontend-reference.md` (decoder gotchas, common pitfalls, toolchain).
+Related pages: `frontend-page-contract.md` (page lifecycle, Shared/OutMsg, effects, cache, errors), `frontend-reference.md` (decoder gotchas, common pitfalls, toolchain).
 
 ## 7. API Layer (`src/api/`)
 
@@ -30,6 +30,8 @@ Shared plumbing (`http_client.gleam` — use only the `pub` helpers):
 Return type for every API function: `Promise(Result(T, ApiError))`. Decoders use `gleam/dynamic/decode` (see `frontend-reference.md` §9 for gotchas).
 
 When adding an endpoint: add the function to the matching `api/<resource>.gleam`, write its decoder in `api/models.gleam`, then call it from the page's effect. If a new resource class appears, create a new `api/*.gleam` file — do not shoehorn unrelated endpoints into an existing one.
+
+Pages **never** make HTTP calls directly — every request goes through an `api/<resource>.gleam` function; the only direct `gleam_fetch` users are `http_client.gleam` and `dicomweb.gleam`, both inside `src/api/`.
 
 ## 8. Routing — `config.base_path()`
 

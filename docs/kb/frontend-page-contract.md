@@ -7,9 +7,9 @@ applies_to:
 
 # Frontend MVU — Page Contract
 
-Page lifecycle, shared state, effects, and error handling. High-level overview is in `clarinet/frontend/CLAUDE.md`; **that** file + this one are the two sources of truth for the page module contract.
+Page lifecycle, shared state, effects, and error handling. The high-level overview (stack, source tree, adding a page, build, auth contract) is in [Frontend guide](./frontend.md); this page is the source of truth for the page module contract.
 
-Related rules: `frontend-routing-forms.md` (API layer, routing, forms, server HTML), `frontend-reference.md` (decoder gotchas, logging, pitfalls, toolchain).
+Related pages: `frontend-routing-forms.md` (API layer, routing, forms, server HTML), `frontend-reference.md` (decoder gotchas, logging, pitfalls, toolchain).
 
 ## 1. Page Module Contract (exact signatures)
 

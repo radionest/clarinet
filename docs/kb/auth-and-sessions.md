@@ -10,7 +10,7 @@ applies_to:
 
 ## Session Management
 
-Session-based auth (fastapi-users, `AccessToken`). Subcommands of `uv run clarinet session`:
+Session-based auth (fastapi-users, `AccessToken`, bcrypt password hashing). Subcommands of `uv run clarinet session`:
 `stats`, `cleanup [--days N]`, `cleanup-once`, `list-user UID`, `revoke-user UID`,
 `cleanup-all` (asks for confirmation). Helpers live in `clarinet/utils/session.py`;
 the long-running cleanup loop is `SessionCleanupService` in `clarinet/services/session_cleanup.py`.
