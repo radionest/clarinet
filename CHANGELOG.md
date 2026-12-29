@@ -608,6 +608,16 @@
 
 ### Fixed
 
+- **Framed scripts keep stdout for their own output.** The `@script` frame no
+  longer writes to stdout: its run epilogue (the tally summary with recorded
+  failures and the `DRY-RUN` rerun hint), `ctx.would()` dry-run lines and the
+  `ctx.confirm()` refusal notice now go to stderr, so a framed script whose
+  stdout is piped or redirected (a roster or export stream) carries only what
+  the script itself prints. The terminal view is unchanged. **Downstream:** to
+  keep or page a dry-run plan redirect stderr (`script.py &> plan.txt`,
+  `script.py 2>&1 | less`); tests that assert would-lines or the summary on
+  `capsys.readouterr().out` must read `.err`, and negative assertions such as
+  `not in out` should check both streams (#722).
 - **An open `/api/events` stream no longer holds a pooled DB connection.**
   `get_async_session` checks out a connection eagerly and FastAPI released `yield`
   dependencies only after the response ended, so every open SSE stream pinned one of the

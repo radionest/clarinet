@@ -68,16 +68,23 @@ positional argument, with default → `--option`. The first parameter is always
 |---|---|
 | `ctx.commit` | Write gate. Branch on it around every mutation. |
 | `ctx.limit` / `ctx.hit_limit(count)` | The frame supplies the value; apply it yourself. |
-| `ctx.tally.count(key, n=1)` / `ctx.tally[key]` | Named counters, echoed as the final summary. |
+| `ctx.tally.count(key, n=1)` / `ctx.tally[key]` | Named counters, echoed as the final summary on stderr. |
 | `ctx.tally.fail(item, detail)` | Per-item failure; any failure ⇒ exit code 1. |
-| `ctx.would(msg)` | Uniform `[dry-run] would …` stdout line. |
-| `ctx.confirm(msg)` | Interactive gate; honors `--yes`; refuses on non-TTY without `--yes`. |
+| `ctx.would(msg)` | Uniform `[dry-run] would …` line on stderr — the dry-run plan. |
+| `ctx.confirm(msg)` | Interactive gate; honors `--yes`; refuses on non-TTY without `--yes` (notice on stderr). |
 | `ctx.client` | Lazy `ClarinetClient` from settings; enter with `async with ctx.client as client:`. Never touched ⇒ never constructed. |
 
 ## Conventions
 
-- Operator-facing lines (would/summary/hints) go to stdout (`typer.echo` inside
-  the frame); use `from clarinet.utils.logger import logger` for diagnostics.
+- Streams: the frame never writes to stdout — stdout is the script's own output
+  and the only thing a pipe or redirect receives. Everything the frame prints
+  (would-lines, confirm notices, the final summary with recorded failures, the
+  dry-run hint) goes to stderr, so a script whose stdout is machine-consumed
+  writes only its data lines there and sends its own notices with
+  `typer.echo(..., err=True)`.
+- To keep or page a dry-run plan, redirect stderr: `script.py &> plan.txt`,
+  `script.py 2>&1 | less`, `script.py 2>&1 | grep <uid>`.
+- Use `from clarinet.utils.logger import logger` for diagnostics.
 - Exit codes: 0 clean, 1 when `ctx.tally.fail(...)` was recorded; uncaught
   exceptions crash loudly on purpose. Wrap per-item work in try/except +
   `tally.fail` when one bad item must not abort the run.
