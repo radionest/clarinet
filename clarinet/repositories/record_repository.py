@@ -111,11 +111,10 @@ class RecordFilterScope:
 class _SortColumnKind(Enum):
     """Discriminator for how `_SortSpec.column()` resolves into a SQL expression."""
 
-    NONE = "none"
-    """`id_asc` / `id_desc` / `changed_at_desc` — no auxiliary ORDER BY column."""
-
     RECORD_COLUMN = "record_column"
-    """`column_attr` is an InstrumentedAttribute on `Record` / `RecordType`."""
+    """`column_attr` is an InstrumentedAttribute on `Record` / `RecordType` —
+    including `changed_at` (which may carry `sqlite_column`) and `Record.id`
+    (which sets `id_only`)."""
 
     MODALITY_ALIAS = "modality_alias"
     """Resolves against the per-query `aliased(Series)` outerjoin created in
@@ -147,6 +146,12 @@ class _SortSpec:
     nullable: bool
     extract_key: Callable[[Record], Any]
     cast_cursor: Callable[[Any], Any] = lambda raw: raw
+    # Sort column IS Record.id — single-key ORDER BY/WHERE, cursor k is null.
+    id_only: bool = False
+    # Legacy changed_at_desc keyset: row-value (key, id) < (key, id), both DESC.
+    id_tiebreak_desc: bool = False
+    # Dialect-specific column expression for SQLite (26-char padded changed_at).
+    sqlite_column: Callable[[], Mapped[Any]] | None = None
 
     def __post_init__(self) -> None:
         # Pair the discriminator with its payload — guards against future
@@ -157,43 +162,68 @@ class _SortSpec:
                 raise ValueError("RECORD_COLUMN sort spec requires column_attr")
         elif self.column_attr is not None:
             raise ValueError(f"{self.kind} sort spec must not carry column_attr")
+        if self.id_only and self.column_attr is not Record.id:
+            raise ValueError("id_only sort spec requires column_attr to be Record.id")
+        if self.id_tiebreak_desc and (self.nullable or self.id_only):
+            raise ValueError("id_tiebreak_desc sort spec must be non-nullable and not id_only")
 
-    def column(self, series_alias: Any, study_alias: Any) -> Mapped[Any] | None:
+    def column(
+        self, series_alias: Any, study_alias: Any, *, is_sqlite: bool = False
+    ) -> Mapped[Any]:
         """Return the SQL column expression for ORDER BY / WHERE."""
         match self.kind:
-            case _SortColumnKind.NONE:
-                return None
             case _SortColumnKind.MODALITY_ALIAS:
                 return col(series_alias.modality)
             case _SortColumnKind.STUDY_ALIAS:
                 return col(study_alias.date)
             case _SortColumnKind.RECORD_COLUMN:
+                if is_sqlite and self.sqlite_column is not None:
+                    return self.sqlite_column()
                 return col(self.column_attr)
             case _:
                 assert_never(self.kind)
 
 
+def _sqlite_changed_at_key() -> Any:
+    """Return the 26-char zero-padded changed_at key expression for SQLite.
+
+    SQLite stores ``DateTime`` as TEXT: ``CURRENT_TIMESTAMP`` writes 19-char
+    ``'YYYY-MM-DD HH:MM:SS'`` strings while SQLAlchemy binds write 26-char strings
+    with ``.ffffff``. TEXT prefix comparison makes ``'...07' < '...07.000000'``
+    true for every row in that second, so row-value ``<`` never reaches the
+    ``id`` tie-break. Padding to 26 chars keeps all 6 microsecond digits exact
+    and must be used in BOTH keyset WHERE and ORDER BY so they stay consistent.
+    """
+    changed_at_col: Any = col(Record.changed_at)
+    return func.substr(changed_at_col.cast(String) + literal(".000000"), 1, 26)
+
+
 _SORT_SPECS: dict[SortOrder, _SortSpec] = {
     "changed_at_desc": _SortSpec(
-        kind=_SortColumnKind.NONE,  # special-cased in find_page (legacy id DESC tie-break)
-        column_attr=None,
+        kind=_SortColumnKind.RECORD_COLUMN,
+        column_attr=Record.changed_at,
         ascending=False,
         nullable=False,
         extract_key=lambda r: r.changed_at,
+        cast_cursor=lambda raw: datetime.fromisoformat(raw),
+        sqlite_column=_sqlite_changed_at_key,
+        id_tiebreak_desc=True,
     ),
     "id_asc": _SortSpec(
-        kind=_SortColumnKind.NONE,
-        column_attr=None,
+        kind=_SortColumnKind.RECORD_COLUMN,
+        column_attr=Record.id,
         ascending=True,
         nullable=False,
         extract_key=lambda _r: None,
+        id_only=True,
     ),
     "id_desc": _SortSpec(
-        kind=_SortColumnKind.NONE,
-        column_attr=None,
+        kind=_SortColumnKind.RECORD_COLUMN,
+        column_attr=Record.id,
         ascending=False,
         nullable=False,
         extract_key=lambda _r: None,
+        id_only=True,
     ),
     "record_type_asc": _SortSpec(
         kind=_SortColumnKind.RECORD_COLUMN,
@@ -288,20 +318,6 @@ _SORT_SPECS: dict[SortOrder, _SortSpec] = {
 }
 
 
-def _sqlite_changed_at_key() -> Any:
-    """Return the 26-char zero-padded changed_at key expression for SQLite.
-
-    SQLite stores ``DateTime`` as TEXT: ``CURRENT_TIMESTAMP`` writes 19-char
-    ``'YYYY-MM-DD HH:MM:SS'`` strings while SQLAlchemy binds write 26-char strings
-    with ``.ffffff``. TEXT prefix comparison makes ``'...07' < '...07.000000'``
-    true for every row in that second, so row-value ``<`` never reaches the
-    ``id`` tie-break. Padding to 26 chars keeps all 6 microsecond digits exact
-    and must be used in BOTH keyset WHERE and ORDER BY so they stay consistent.
-    """
-    changed_at_col: Any = col(Record.changed_at)
-    return func.substr(changed_at_col.cast(String) + literal(".000000"), 1, 26)
-
-
 def _keyset_where(
     *,
     sort: SortOrder,
@@ -311,30 +327,27 @@ def _keyset_where(
     is_sqlite: bool = False,
 ) -> Any:
     """Build the keyset WHERE clause for paging past (cursor_key, cursor_id)."""
-    if sort == "changed_at_desc":
-        cursor_ts = datetime.fromisoformat(cursor_key) if cursor_key else None
-        if is_sqlite and cursor_ts is not None:
-            ts_str = f"{cursor_ts:%Y-%m-%d %H:%M:%S}.{cursor_ts.microsecond:06d}"
-            return tuple_(_sqlite_changed_at_key(), col(Record.id)) < tuple_(
-                literal(ts_str, type_=String()), literal(cursor_id)
-            )
-        return tuple_(col(Record.changed_at), col(Record.id)) < tuple_(
-            literal(cursor_ts), literal(cursor_id)
-        )
-    if sort == "id_asc":
-        return col(Record.id) > literal(cursor_id)
-    if sort == "id_desc":
-        return col(Record.id) < literal(cursor_id)
-
     spec = _SORT_SPECS[sort]
     ascending = spec.ascending
+    # id cursors carry k: null by design — compare on the id alone.
+    if spec.id_only:
+        return sort_col > literal(cursor_id) if ascending else sort_col < literal(cursor_id)
     # Reject a tampered cursor that carries `k: null` for a non-nullable
     # sort column — without the guard the SQL would collapse to `col > NULL`
     # which is always NULL → zero rows returned silently. Surface the
     # corruption to the API client instead of an empty page.
     if cursor_key is None and not spec.nullable:
         raise InvalidCursorError(f"Cursor for non-nullable sort '{sort}' carries a null key")
-    casted_key = spec.cast_cursor(cursor_key) if cursor_key is not None else None
+    casted_key: Any = spec.cast_cursor(cursor_key) if cursor_key is not None else None
+
+    if spec.id_tiebreak_desc:
+        # Legacy (key, id) DESC DESC tuple keyset.
+        if is_sqlite:
+            ts_str = f"{casted_key:%Y-%m-%d %H:%M:%S}.{casted_key.microsecond:06d}"
+            return tuple_(sort_col, col(Record.id)) < tuple_(
+                literal(ts_str, type_=String()), literal(cursor_id)
+            )
+        return tuple_(sort_col, col(Record.id)) < tuple_(literal(casted_key), literal(cursor_id))
 
     if not spec.nullable:
         cmp_op = sort_col > literal(casted_key) if ascending else sort_col < literal(casted_key)
@@ -1665,7 +1678,8 @@ class RecordRepository(BaseRepository[Record]):
                 col(Record.study_uid) == col(study_sort_alias.study_uid),
             )
 
-        sort_col: Any = sort_spec.column(series_sort_alias, study_sort_alias)
+        is_sqlite = self.session.get_bind().dialect.name == "sqlite"
+        sort_col: Any = sort_spec.column(series_sort_alias, study_sort_alias, is_sqlite=is_sqlite)
         ascending = sort_spec.ascending
 
         # A non-superuser must not learn a masked study's stored date from the
@@ -1688,22 +1702,17 @@ class RecordRepository(BaseRepository[Record]):
             )
 
         # Sort order: primary by sort column (NULLS LAST for nullable), tie-break by id.
-        is_sqlite = self.session.get_bind().dialect.name == "sqlite"
-        if sort == "changed_at_desc":
-            # Preserve legacy ordering: changed_at DESC, id DESC (no NULLS handling
-            # because changed_at is non-nullable for any existing record).
-            changed_at_col = _sqlite_changed_at_key() if is_sqlite else col(Record.changed_at)
-            statement = statement.order_by(changed_at_col.desc(), col(Record.id).desc())
-        elif sort_col is None:
+        if sort_spec.id_only:
             # id_asc / id_desc — single-column order.
-            statement = statement.order_by(
-                col(Record.id).asc() if ascending else col(Record.id).desc()
-            )
+            statement = statement.order_by(sort_col.asc() if ascending else sort_col.desc())
         else:
             order_expr = sort_col.asc() if ascending else sort_col.desc()
             if sort_spec.nullable:
                 order_expr = order_expr.nulls_last()
-            statement = statement.order_by(order_expr, col(Record.id).asc())
+            statement = statement.order_by(
+                order_expr,
+                col(Record.id).desc() if sort_spec.id_tiebreak_desc else col(Record.id).asc(),
+            )
 
         # Keyset WHERE from cursor. `decode_cursor` already validates the
         # version + sort-order tags, but the payload values themselves

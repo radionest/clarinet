@@ -15,7 +15,7 @@ from clarinet.repositories.record_repository import (
     RecordRepository,
     RecordSearchCriteria,
 )
-from clarinet.utils.pagination import InvalidCursorError
+from clarinet.utils.pagination import InvalidCursorError, encode_cursor
 from tests.utils.factories import (
     make_patient,
     make_record_type,
@@ -287,6 +287,14 @@ class TestFindPageCursorErrors:
         with pytest.raises(InvalidCursorError, match="does not match"):
             await page_env["repo"].find_page(
                 page_env["criteria"], cursor=first.next_cursor, limit=3, sort="id_asc"
+            )
+
+    @pytest.mark.asyncio
+    async def test_changed_at_desc_null_key_cursor_raises(self, page_env):
+        tampered = encode_cursor("changed_at_desc", None, 1)
+        with pytest.raises(InvalidCursorError, match="null key"):
+            await page_env["repo"].find_page(
+                page_env["criteria"], cursor=tampered, limit=3, sort="changed_at_desc"
             )
 
 
