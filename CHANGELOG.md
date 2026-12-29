@@ -568,6 +568,23 @@
 
 ### Fixed
 
+- **`LayeredSegmentation.read_header` rejects a non-4-D NRRD with
+  `ImageReadError`.** Fed a 3-D volume — the job of `Image.read_nrrd` — the
+  4-D layered reader escaped with a bare `IndexError` or numpy `ValueError`
+  from the shared grid resolver, or with a `declare_nrrd_space` hint that
+  does not apply, and a 5-D header was silently read as 4-D with its last
+  axis dropped. The header arity is now checked before any geometry is
+  resolved, and the error names `Image.read_nrrd` (#584).
+- **Uppercase image extensions are read like their lowercase twins.** `Image.read`,
+  `Image.read_slice`, `read_grid`, `conform_seg_to_grid` and `is_conform_repairable`
+  match `.nii` / `.nii.gz` / `.nrrd` case-insensitively, so `MASK.NRRD` or `CT.NII.GZ`
+  no longer raise "Unsupported file extension", and a 4-D `.SEG.NRRD` takes the
+  layer-preserving repair path instead of being misclassified. Before, a
+  grid-conformance declaration whose pattern used an uppercase extension passed
+  config-load validation (`validate_grid_conformance` already matched
+  case-insensitively) and then failed every submission with a 409 `GRID_MISMATCH`
+  blaming the extension. Unsupported extensions are still rejected, and the error
+  text keeps the suffix exactly as written on disk (#570).
 - **`FileRef` validates by keyword and reports bad input as a `ValidationError`.**
   The hand-written `FileRef.__init__` declared `file` positional-only, and
   pydantic calls `FileRef(**data)` on every validation path of a model with a
@@ -580,7 +597,6 @@
   (the `FileDef.__init__` pattern), so a missing or mistyped file surfaces as
   a `ValidationError` with its field location; `FileRef(seg_mask, "input")`
   is unchanged (#508).
-
 - **Sub-path deployments read their own Slicer storage-path cookie.** The
   per-client storage path rode on one shared `clarinet_storage_path_client`
   cookie for every project on a host: the `Cookie` header carries no `Path`

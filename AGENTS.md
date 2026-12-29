@@ -89,7 +89,7 @@ uv run clarinet deploy systemd           # Generate systemd unit files
 uv run clarinet anon migrate-paths       # Relocate dcm_anon dirs after disk_path_template change
 uv run clarinet anon scrub-db --patients # Anonymize a restored DB copy into a test-stand fixture (PHI scrub + audit)
 uv run clarinet quarto new NAME          # Scaffold a Quarto report (.qmd + reference.docx)
-uv run clarinet agent init [path]        # Install framework agent docs into a project's .claude/rules/clarinet/
+uv run clarinet agent init [path]        # Install framework agent docs into a project (destination: `clarinet agent init --help`)
 uv run clarinet agent update [path]      # Refresh those docs + re-resolve package links
 uv run clarinet quality init [path]      # Install mypy/ruff/Makefile config into a project
 uv run clarinet quality update [path]    # Refresh that managed config
@@ -117,7 +117,7 @@ Avoid: direct loguru import (use `from clarinet.utils.logger import logger`), sy
 - zcode sessions: same discipline, no `EnterWorktree` tool — create a worktree manually (`git worktree add`) before edits. The zcode hooks in `.zcode/config.json` (`require-worktree.py`, `block-branch-switch.py`) enforce main-is-read-only with the same exemptions as `require-worktree.sh`; they need a one-time trust approval in the zcode client
 - To resume work in an existing worktree — use `EnterWorktree` with the same name. Never `cd` into worktree path directly
 - **"Goto worktree of branch X"** — first run `git worktree list`, find the worktree that has branch X, then `EnterWorktree(name=<worktree-name>)`. Do NOT pass a branch name to `EnterWorktree` — it creates a *new* worktree with prefix `worktree-{name}`, causing double-prefix bugs
-- Worktrees contain only git-tracked files. **Checked-in** under `.claude/` (whitelisted in `.gitignore`, visible in every worktree, edit normally + commit): `rules/`, `agents/`, `commands/`, `hooks/`, `skills/`, `settings.json`. `openspec/` is tracked as well — worktrees see specs, changes and the decisions register. Hooks always execute from `$CLAUDE_PROJECT_DIR/.claude/` (the main checkout) — worktree edits to `hooks/`/`settings.json` take effect only after merge to main. **Local-only** (NOT in git, edit via the main project path): `settings.local.json`, runtime dirs (`plans/`, `projects/`, `worktrees/`). Build artifacts (formosh) are not copied
+- Worktrees contain only git-tracked files. **Checked-in** under `.claude/` (whitelisted in `.gitignore`, visible in every worktree, edit normally + commit): `agents/`, `commands/`, `hooks/`, `skills/`, `settings.json`. `openspec/` is tracked as well — worktrees see specs, changes and the decisions register. Hooks always execute from `$CLAUDE_PROJECT_DIR/.claude/` (the main checkout) — worktree edits to `hooks/`/`settings.json` take effect only after merge to main. **Local-only** (NOT in git, edit via the main project path): `settings.local.json`, runtime dirs (`plans/`, `projects/`, `worktrees/`). Build artifacts (formosh) are not copied
 - **First `make`/`pytest`/`uv` command in a fresh worktree creates a new venv** — wrap with `timeout 300` (or omit `timeout` for the very first invocation). Subsequent runs share the venv and need only the usual `timeout 120`
 - `ExitWorktree(remove)` requires `discard_changes=true` if there are commits not in main (even if already pushed)
 - **`gh pr merge --delete-branch` from inside a worktree leaves it on a deleted branch** — `git status` later shows "no branch / detached". Run `gh pr merge` from main and then `ExitWorktree(remove, discard_changes=true)`, or skip `--delete-branch` and let `ExitWorktree(remove)` clean up locally
@@ -142,23 +142,32 @@ Avoid: direct loguru import (use `from clarinet.utils.logger import logger`), sy
 
 ## Documentation Structure
 
-- **Knowledge base** in [`docs/kb/`](docs/kb/index.md) — durable, cross-cutting explanation (architecture, domain model, subsystems). Not auto-loaded: read the relevant page before changing behaviour in its area, and update it in the same PR when that behaviour changes.
-- **Scoped CLAUDE.md** in subdirectories — always-loaded when entering that directory
-- **Path-scoped rules** in `.claude/rules/` — auto-loaded only when editing matching files. See [`.claude/rules/README.md`](.claude/rules/README.md) for the topic index.
-- **Client loading**: the auto-loading above is Claude Code behavior. zcode merges only this root `AGENTS.md` — it never auto-loads nested `CLAUDE.md` or `.claude/rules/`; read them on demand when working in that subtree.
+The knowledge base in `docs/kb/` holds durable, cross-cutting explanation; `AGENTS.md` is the one file every
+harness loads — read the page for the area you are working in before changing it, and update that page in the
+same pull request when the behaviour it describes changes. Nested `CLAUDE.md` files keep their own bodies
+until they are folded in: where a fact lives in both, change both.
 
-| Knowledge base page | Covers |
+| Working in | Read |
 |---|---|
-| [Architecture](docs/kb/architecture.md) | layers, DI, exception flow, lifespan order, async-session rule |
-| [Domain model](docs/kb/domain-model.md) | patient/study/series/record, record types, status lifecycle, audit, RBAC |
-| [Persistence](docs/kb/persistence.md) | SQLModel + repository conventions, eager loading, migrations, SQLite/PostgreSQL pitfalls |
-| [clarinet_plan package](docs/kb/plan-package.md) | project config modes, custom-code loading, fail-fast contract |
-| [RecordFlow](docs/kb/recordflow.md) | workflow DSL, triggers, evaluation context, invalidation semantics |
-| [Pipeline](docs/kb/pipeline.md) | TaskIQ queues, task contract, chains, retry/DLQ, run audit |
-| [Files & anonymization](docs/kb/files-and-anonymization.md) | `Files` facade, anonymized-path contract, path-safety guards, anonymization entry points, retention policy |
-| [Imaging stack](docs/kb/imaging-stack.md) | DICOM client, DICOMweb cache tiers, 3D Slicer integration |
+| Backend architecture | [Architecture](docs/kb/architecture.md) — layers, DI, exception flow, lifespan order, async-session rule |
+| Domain model | [Domain model](docs/kb/domain-model.md) — patient/study/series/record, record types, status lifecycle, audit, RBAC |
+| Declaring record types | [RecordType flags and uniqueness](docs/kb/record-types.md) — unique_by partitions, shared_editing, edit locking, record caps |
+| Persistence and repositories | [Persistence](docs/kb/persistence.md) — SQLModel + repository conventions, eager loading, migrations, SQLite/PostgreSQL pitfalls; [record-repo.md](docs/kb/record-repo.md) — specialized Record/RecordType repository methods, invalidation, auto_id |
+| Project configuration (`plan/`) | [clarinet_plan package](docs/kb/plan-package.md) — project config modes, custom-code loading, fail-fast contract; [custom-code-loading.md](docs/kb/custom-code-loading.md) — the `clarinet_plan` anchor, CustomCodeRegistry, how each kind of `plan/` code loads |
+| Record data | [record-data-api.md](docs/kb/record-data-api.md) — submit/update/prefill flow, `context_info` markdown sidecar; [record-data-validator.md](docs/kb/record-data-validator.md) — Python validators for cross-field and cross-element invariants |
+| RecordFlow workflows | [RecordFlow](docs/kb/recordflow.md) — workflow DSL, triggers, evaluation context, invalidation semantics |
+| Pipeline tasks | [Pipeline](docs/kb/pipeline.md) — TaskIQ queues, task contract, chains, retry/DLQ, run audit |
+| Files and anonymization | [Files & anonymization](docs/kb/files-and-anonymization.md) — `Files` facade, anonymized-path contract, path-safety guards, anonymization entry points, retention policy |
+| Imaging stack | [Imaging stack](docs/kb/imaging-stack.md) — DICOM client, DICOMweb cache tiers, 3D Slicer integration |
+| API routers and endpoints | [api-deps.md](docs/kb/api-deps.md) — DI aliases, RBAC, factory patterns, DICOMweb endpoints; [api-urls.md](docs/kb/api-urls.md) — full endpoint URL table with status codes and auth |
+| Field options and Slicer context hydration | [schema-hydration.md](docs/kb/schema-hydration.md) — dynamic field options resolver; [slicer-context.md](docs/kb/slicer-context.md) — Slicer context builder & hydration |
+| Logging | [logging-pii.md](docs/kb/logging-pii.md) — sanitize Referer/Origin before logging, loguru `extra=` quirk, `diagnose=True` frame-locals leak |
+| Frontend (Gleam/Lustre) | [frontend-page-contract.md](docs/kb/frontend-page-contract.md) — MVU page contract, Shared/OutMsg, effects, LoadStatus, cache, errors; [frontend-routing-forms.md](docs/kb/frontend-routing-forms.md) — API layer, routing under sub-path, list pattern, forms, server HTML; [frontend-reference.md](docs/kb/frontend-reference.md) — decoder gotchas, logging, common pitfalls, toolchain |
+| Tests | [test-debugging.md](docs/kb/test-debugging.md) — jq recipes for test/log analysis; [schemathesis.md](docs/kb/schemathesis.md) — property-based schema testing, boundary values; [e2e-tests.md](docs/kb/e2e-tests.md) — frontend stack, VM sub-path, Playwright selectors |
+| CI and release | [ci-debugging.md](docs/kb/ci-debugging.md) — gh CLI / GitHub Actions debugging workflow; [release.md](docs/kb/release.md) — tag `v*` → CI builds the wheel and publishes the GitHub Release, hotfix flow |
+| Before opening a pull request | [PR review checklist](docs/kb/pr-review-checklist.md) — project-specific `P<n>` checks, applied in addition to the universal checklist |
 
-Update the most specific file. Scoped CLAUDE.md files and rules deliberately keep their own bodies — they auto-load on path match, which `docs/kb/` does not — so where the same fact lives in both, change both.
+- Nested `CLAUDE.md` files are per-directory overviews; zcode merges only this root file and does not load them on its own — read them on demand when working in that subtree.
 
 ## OpenSpec
 

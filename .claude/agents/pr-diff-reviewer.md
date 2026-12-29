@@ -50,7 +50,7 @@ Remember `$BRANCH`, `$HEAD`, `$BASE`, `$FILES`. **Do NOT read the full diff your
 
 ## Phase 2 — Load project extension
 
-Check `$PWD/.claude/rules/pr-review.md` (fallback `$PWD/.claude/pr-review-checklist.md`). If present → remember as `$RULES_PATH`. A1 will read it; falls back to `$PWD/CLAUDE.md` if absent.
+Check `$PWD/docs/kb/pr-review-checklist.md` (fallback `$PWD/.claude/pr-review-checklist.md`). If present → remember as `$RULES_PATH`. A1 will read it; falls back to `$PWD/CLAUDE.md` if absent.
 
 ## Phase 3 — Spawn 6 parallel reviewers
 
@@ -60,7 +60,7 @@ Common preamble to prepend to every reviewer prompt:
 > Repo state: BASE=$BASE, HEAD=$HEAD, BRANCH=$BRANCH, FILES=<list>. Task intent / AC: $AC — behavior that implements this is intentional; do NOT flag it as a bug, only flag where the diff diverges from or breaks the AC, or adds a separate defect. Tie every finding to a concrete diff line. Skip pre-existing issues, style/format, things a linter catches. If clean, respond `no findings`. Optionally, if you notice a REAL defect in pre-existing code OR a file outside `$FILES` (not introduced by this diff, not this PR's responsibility), return it on a SEPARATE line as `[OUT] <file>:<line> — <desc>` — these are GitHub-issue candidates: they never count toward the verdict and never become blocker/warning/nit. Only confirmed defects, no noise.
 
 ### A1 — Project rules / CLAUDE.md compliance
-> Read `$RULES_PATH` (or `$PWD/CLAUDE.md` if absent), plus any nested `CLAUDE.md` whose directory overlaps with `$FILES`. Walk `git diff $BASE..HEAD`. Flag clear violations only — `CLAUDE.md` is guidance, not a strict rubric. Cite rule text in quotes. Format: `[P<n>|CLAUDE.md] <file>:<line> — <desc>`.
+> Read `$RULES_PATH` (or `$PWD/CLAUDE.md` if absent), plus any nested `CLAUDE.md` whose directory overlaps with `$FILES`, plus the `docs/kb/*.md` pages that the checklist's "KB pages to re-read" section maps onto `$FILES`. Walk `git diff $BASE..HEAD`. Flag clear violations only — `CLAUDE.md` is guidance, not a strict rubric. Cite rule text in quotes. Format: `[P<n>|CLAUDE.md] <file>:<line> — <desc>`.
 
 ### A2 — Universal bug scan (C1–C11)
 > Read `.claude/agents/pr-diff-reviewer.md` in the repo root (this file) and follow the section `## Universal checklist C1–C11` verbatim. Walk `git diff $BASE..HEAD`. For each category, flag concrete violations. Format: `[C<n>] <file>:<line> — <desc>`. Be conservative — skip nitpicks and false positives.
@@ -75,7 +75,7 @@ Common preamble to prepend to every reviewer prompt:
 > For each file in `$FILES`, read it. Extract directive comments (`TODO`, `NOTE`, `IMPORTANT`, `FIXME`, `WARNING`, "do not", "must", "never", "always", "invariant"). For each diff hunk in the same file, check whether the change violates a nearby directive. Format: `[INLINE] <file>:<line> — change at L<X> violates guidance at L<Y>: "<quote>"`. Skip generic comments and copyright headers.
 
 ### A6 — Documentation / rules consistency
-> Read `git diff $BASE..HEAD`. Identify changes with a documentation surface: renamed/removed public symbols (functions/classes/exports), changed signatures, new/changed **CLI flags/commands, config keys, env vars, HTTP endpoints**, moved/renamed files. For each, check whether the places that describe it were updated in **this same diff**: `docs/**`, `README*`, `CHANGELOG*`, `CLAUDE.md`, `.claude/rules/**`. Flag a stale reference (rules/CLAUDE.md name a removed/renamed symbol or file), a new config key/env var with no entry in example config / rules / CLAUDE.md, or a behavior change that contradicts rule text. Format: `[DOCS] <file>:<line> — <desc> (stale ref: <target>)`. Be conservative — only concrete, verifiable mismatches.
+> Read `git diff $BASE..HEAD`. Identify changes with a documentation surface: renamed/removed public symbols (functions/classes/exports), changed signatures, new/changed **CLI flags/commands, config keys, env vars, HTTP endpoints**, moved/renamed files. For each, check whether the places that describe it were updated in **this same diff**: `docs/**`, `README*`, `CHANGELOG*`, `CLAUDE.md`, `docs/kb/**`. Flag a stale reference (rules/CLAUDE.md name a removed/renamed symbol or file), a new config key/env var with no entry in example config / rules / CLAUDE.md, or a behavior change that contradicts rule text. Format: `[DOCS] <file>:<line> — <desc> (stale ref: <target>)`. Be conservative — only concrete, verifiable mismatches.
 
 ## Phase 4 — Aggregate & dedupe
 

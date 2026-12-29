@@ -1,13 +1,8 @@
----
-paths:
-  - ".claude/rules/pr-review.md"
----
-
 # Clarinet PR review checklist
 
-Project-specific checklist read by the global `pr-diff-reviewer` subagent — explicitly, by path (the self-scoped `paths:` above keeps this file out of regular sessions). Applied in addition to the universal checklist (C1–C10). Each check below is keyed `P<n>` to avoid collisions.
+Project-specific checklist read by the global `pr-diff-reviewer` subagent — explicitly, by path, before a pull request rather than loaded into regular sessions. Applied in addition to the universal checklist (C1–C10). Each check below is keyed `P<n>` to avoid collisions.
 
-## Architecture (see CLAUDE.md, `.claude/rules/`)
+## Architecture (see `AGENTS.md`, `docs/kb/`)
 
 - **P1.** DB access only through `clarinet/repositories/` — routers and services must not touch the session directly.
 - **P2.** Business logic lives in `clarinet/services/`, not in routers or repositories.
@@ -19,7 +14,7 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
 
 - **P6.** Logger: `from clarinet.utils.logger import logger`. Never `import loguru` directly.
 - **P7.** Settings: `from clarinet.settings import settings`. No ad-hoc `os.environ[...]` for settings that already exist.
-- **P8.** Do NOT move runtime-needed imports into `TYPE_CHECKING` on FastAPI router files — DI uses `Annotated[...]` at runtime. (See `.claude/rules/api-deps.md`.)
+- **P8.** Do NOT move runtime-needed imports into `TYPE_CHECKING` on FastAPI router files — DI uses `Annotated[...]` at runtime. (See `docs/kb/api-deps.md`.)
 
 ## Database / migrations
 
@@ -33,12 +28,12 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
 ## API surface
 
 - **P13.** New mutable endpoints (POST/PUT/PATCH/DELETE) on records use `authorize_mutable_record_access` (or equivalent mutation-aware dependency), NOT the base `AuthorizedRecordDep` which only checks read access.
-- **P14.** Any new endpoint is reflected in `.claude/rules/api-urls.md` (URL + status codes + auth requirements).
+- **P14.** Any new endpoint is reflected in `docs/kb/api-urls.md` (URL + status codes + auth requirements).
 - **P15.** Request/response models are Pydantic/SQLModel — no raw dicts as public API contracts.
 
 ## Pipeline and async execution (`clarinet/services/pipeline/`)
 
-- **P16.** New pipeline tasks use `@pipeline_task()` decorator (new style) or `@broker.task()` (old style) consistently — both return dict, check chain compatibility. See `.claude/rules/pipeline-ops.md`.
+- **P16.** New pipeline tasks use `@pipeline_task()` decorator (new style) or `@broker.task()` (old style) consistently — both return dict, check chain compatibility. See `clarinet/docs/pipeline-ops.md`.
 - **P17.** Inside pipeline tasks: use `TaskContext` / `ctx.files` (`Files`) / `RecordQuery`, not ad-hoc DB queries or file lookups.
 - **P18.** `asyncio.gather` must not be applied to coroutines that share one `AsyncSession`.
 
@@ -52,7 +47,7 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
 
 ## Frontend (Gleam/Lustre)
 
-- **P24.** Frontend lives in `clarinet/frontend/src/` as Gleam (not React/Vue). Selectors in E2E tests reference real Gleam components — check `.claude/rules/e2e-tests.md` when touching login/pages.
+- **P24.** Frontend lives in `clarinet/frontend/src/` as Gleam (not React/Vue). Selectors in E2E tests reference real Gleam components — check `docs/kb/e2e-tests.md` when touching login/pages.
 - **P25.** VM E2E tests go through the `PATH_PREFIX` sub-path from `deploy/vm/vm.conf`, never the root `/`.
 
 ## Code style specific to Clarinet
@@ -72,18 +67,18 @@ Project-specific checklist read by the global `pr-diff-reviewer` subagent — ex
   `Files(record, fallback=True)` or `Files.for_reader(record)`, not
   ad-hoc `try/except` on `AnonPathError`.
 
-## Path-scoped rules to re-read
+## KB pages to re-read
 
-When the diff touches these paths, open the corresponding rule file before finishing the review:
+When the diff touches these paths, open the corresponding page before finishing the review:
 
-- `clarinet/api/routers/**`, `clarinet/api/dependencies.py` → `.claude/rules/api-deps.md`, `.claude/rules/api-urls.md`
-- `clarinet/repositories/record_repository.py`, `clarinet/repositories/record_type_repository.py` → `.claude/rules/record-repo.md`
-- `clarinet/services/pipeline/**`, `tests/**/*pipeline*` → `.claude/rules/pipeline-ops.md`
-- `clarinet/services/slicer/context*.py`, `tasks/**/slicer_hydrators.py` → `.claude/rules/slicer-context.md`
-- `clarinet/services/slicer/helper.py` → `.claude/rules/slicer-helper-api.md`
-- `clarinet/services/recordflow/**`, `tasks/**/*_flow.py` → `.claude/rules/recordflow-dsl.md`
-- `clarinet/models/file_schema.py`, `clarinet/repositories/file_definition_repository.py` → `.claude/rules/file-registry.md`
-- `tests/schema/**`, `schemathesis.toml` → `.claude/rules/schemathesis.md`
-- `tests/**`, `scripts/run_tests.sh` → `.claude/rules/test-debugging.md`
-- `deploy/test/e2e/**` → `.claude/rules/e2e-tests.md`
-- `settings.toml`, `plan/**`, `examples/**` → `.claude/rules/project-setup.md`
+- `clarinet/api/routers/**`, `clarinet/api/dependencies.py` → `docs/kb/api-deps.md`, `docs/kb/api-urls.md`
+- `clarinet/repositories/record_repository.py`, `clarinet/repositories/record_type_repository.py` → `docs/kb/record-repo.md`
+- `clarinet/services/pipeline/**`, `tests/**/*pipeline*` → `clarinet/docs/pipeline-ops.md`
+- `clarinet/services/slicer/context*.py`, `tasks/**/slicer_hydrators.py` → `docs/kb/slicer-context.md`
+- `clarinet/services/slicer/helper.py` → `clarinet/docs/slicer-helper-api.md`
+- `clarinet/services/recordflow/**`, `tasks/**/*_flow.py` → `clarinet/docs/recordflow-dsl.md`
+- `clarinet/models/file_schema.py`, `clarinet/repositories/file_definition_repository.py` → `clarinet/docs/file-registry.md`
+- `tests/schema/**`, `schemathesis.toml` → `docs/kb/schemathesis.md`
+- `tests/**`, `scripts/run_tests.sh` → `docs/kb/test-debugging.md`
+- `deploy/test/e2e/**` → `docs/kb/e2e-tests.md`
+- `settings.toml`, `plan/**`, `examples/**` → `clarinet/docs/project-setup.md`

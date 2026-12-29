@@ -18,7 +18,7 @@ Image(template=None, copy_data=False, dtype=None)
 
 | Method | Dispatched by | Sets `_filetype` | Sets `_nifti_image` | Sets `_nrrd_header` |
 |---|---|---|---|---|
-| `read(path)` | File extension (`.nii` → NIfTI, `.nrrd` → NRRD) | yes | if NIfTI | if NRRD |
+| `read(path)` | File extension, case-insensitive (`.nii` / `.nii.gz` → NIfTI, `.nrrd` → NRRD; `MASK.NRRD` reads like `mask.nrrd`) | yes | if NIfTI | if NRRD |
 | `read_nifti(path)` | Direct call | `NIFTI` | yes | no |
 | `read_nrrd(path)` | Direct call | `NRRD` | no | yes |
 | `read_dicom_series(dir)` | Direct call | `DICOM` | no | no |

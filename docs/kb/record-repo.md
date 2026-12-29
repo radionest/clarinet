@@ -1,5 +1,5 @@
 ---
-paths:
+applies_to:
   - "clarinet/repositories/record_repository.py"
   - "clarinet/repositories/record_type_repository.py"
 ---

@@ -14,7 +14,7 @@ the file at app startup (lifespan); decorators register functions in a
 module-level registry. ``reconcile_config`` raises ``ConfigurationError`` if a
 RecordType references an unregistered name.
 
-See :doc:`.claude/rules/record-data-validator.md` for the contract and a
+See :doc:`docs/kb/record-data-validator.md` for the contract and a
 worked example.
 """
 

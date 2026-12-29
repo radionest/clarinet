@@ -80,10 +80,9 @@ dev-notes
 docs/superpowers/
 
 # Claude Code local config (settings.local.json, worktrees, runtime dirs)
-# Exception: project infra shared via git — rules/, agents/, commands/, hooks/,
+# Exception: project infra shared via git — agents/, commands/, hooks/,
 # skills/, settings.json
 .claude/*
-!.claude/rules/
 !.claude/agents/
 !.claude/commands/
 !.claude/hooks/

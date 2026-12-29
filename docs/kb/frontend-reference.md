@@ -1,6 +1,6 @@
 ---
 description: Frontend decoder gotchas, logging, common pitfalls, where to look when stuck, Gleam toolchain
-paths:
+applies_to:
   - "clarinet/frontend/src/**/*.gleam"
   - "clarinet/frontend/test/**/*.gleam"
 ---
