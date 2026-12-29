@@ -10,7 +10,7 @@ Detailed documentation for `clarinet/services/image/`.
 Image(template=None, copy_data=False, dtype=None)
 ```
 
-- `template`: copies `_source_path`, `spacing`, `_nifti_image`, `_nrrd_header`, `_filetype` from another Image
+- `template`: copies `_source_path`, `spacing`, `_origin`, `_direction`, `_shape`, `_nrrd_header` and `_filetype` from another Image; `_nifti_image` is NOT copied (a derived image's voxels are not the template's on-disk data). The inherited `_nrrd_header`/`_filetype` only drive `save()` — they are write-back metadata, not a header the derived image read (see `on_disk_dtype`)
 - `copy_data=True`: deep-copies voxel array; `False`: creates zero-filled array of same shape
 - `dtype`: forces all voxel data to this numpy dtype on every `img` assignment
 
@@ -61,7 +61,7 @@ today's behavior exactly.
 | `read(path, dtype=np.int16\|bool\|...)` | Casts once, off-disk: NIfTI loads via `np.asarray(dataobj, dtype=dtype)` (skips the `get_fdata()` float64 intermediate); NRRD casts pynrrd's native dtype via `astype(dtype, copy=False)`. `dtype=None` keeps the historical behavior — NIfTI `get_fdata()` (`float64`), NRRD native. |
 | `read_slice(path, index, *, axis=2, dtype=None)` | Returns a single 2-D slice without materializing the volume. NIfTI is lazy via `dataobj` (indexes before reading — only the slice's region is decoded); `.nii.gz` still sequential-decompresses up to `index` but returns one small array. NRRD has no lazy proxy, so it's a full read then index (rare in practice — NRRD segmentations go through `LayeredSegmentation`). Also populates grid metadata/`shape`, like `load_data=False`. |
 | `dataobj` | Read-only lazy array proxy (NIfTI only) for repeated windowed access after a metadata-only read (e.g. a streaming nonzero check). Raises `ImageError` for NRRD/DICOM — pynrrd has no lazy proxy, so there is nothing to expose. |
-| `on_disk_dtype` | The voxel dtype declared in the file's header, independent of any load — available after any `read`/`read_nifti`/`read_nrrd` call, including `load_data=False`. NIfTI reports the header dtype directly; NRRD recognizes only uint8 and returns `None` otherwise (the one distinction `is_conform_repairable` needs). |
+| `on_disk_dtype` | The voxel dtype declared in the file's header, independent of any load — available after any `read`/`read_nifti`/`read_nrrd` call, including `load_data=False`. NIfTI reports the header dtype directly; NRRD recognizes only uint8 and returns `None` otherwise (the one distinction `is_conform_repairable` needs). Answered only from a header the image itself read: a template-derived image (`Image(template=...)`, any `reindex_to` result) raises until it reads a file of its own. |
 | `unload()` | Drops the resident voxel array (frees up to a full `float64` volume) but keeps grid metadata/`shape` — the image stays usable for grid checks. |
 | `close()` | `unload()` plus drops the NIfTI lazy proxy (`_nifti_image`), releasing its mmap. Called by `__exit__`. |
 | `with Image() as im:` | Context-manager form of `close()` — deterministic free at block exit. |

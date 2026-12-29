@@ -568,6 +568,13 @@
 
 ### Fixed
 
+- **`Image.on_disk_dtype` answers only from a header the image itself read.**
+  An image built with `Image(template=...)` — every `reindex_to()` and
+  set-operation result — inherited the template's NRRD header and reported
+  the template's on-disk dtype (or `None`) for a file it was never read
+  from, while a NIfTI-derived image already raised. The property now raises
+  `ImageError` until the image has read a file of its own; reads, `save()`
+  and the conform dtype guard behave as before (#531).
 - **The fail-reason box gets the shared textarea sizing.** The "Mark as
   Failed" reason field carried the generic `form-input` class, so it missed
   the `min-height: 100px` and vertical-only resize that `.form-textarea`
