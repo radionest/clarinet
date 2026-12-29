@@ -152,8 +152,9 @@ async def _resolve_pair(
 
     ``None`` when the subject is absent — conformance is conditional on the
     declaring file's existence. :class:`Unclassifiable` when the pair cannot
-    be classified at all: the reference is unbound or not on disk, or a grid
-    cannot be read. Shared by :func:`enforce_output_grids` and
+    be classified at all: the reference is unbound or not on disk, the
+    declaration cannot be resolved for this record, or a grid cannot be
+    read. Shared by :func:`enforce_output_grids` and
     :func:`preview_output_grids`, so both see exactly the same pairs.
     """
     ref_def = by_name.get(fd.grid_conform_to or "")
@@ -167,8 +168,23 @@ async def _resolve_pair(
             f"bound to this record type"
         )
 
-    subject = files.resolve(fd)
-    reference = files.resolve(ref_def)
+    try:
+        subject = files.resolve(fd)
+        reference = files.resolve(ref_def)
+    except (KeyError, ValueError):
+        # Reachable only from a declaration that reached the DB outside
+        # RecordTypeCreate — validate_grid_conformance rejects both shapes at
+        # config load. A level finer than the record's own has no working
+        # directory (KeyError from the bare dict index in Files.resolve); a
+        # collection has no single path (ValueError). UnsafePathError is a
+        # ConfigurationError sibling, outside this net — a traversal still
+        # propagates.
+        return Unclassifiable(
+            f"Cannot resolve output '{fd.name}' or its grid reference "
+            f"'{ref_def.name}' for this record: one of them is declared at a "
+            f"level finer than the record's own or is a collection (multiple=True). "
+            f"Fix the file declaration — re-exporting the output will not help."
+        )
     if not await Files.in_thread(subject.is_file):
         return None
     if not await Files.in_thread(reference.is_file):
@@ -201,7 +217,8 @@ def _warn_and_raise(record_id: int, msg: str, *, cause: ImageError | None = None
     """Log the guard's refusal and turn it into the 409 (``code: GRID_MISMATCH``).
 
     Every refusal — a classified mismatch, a deleted file, an unreadable one,
-    a reference missing or unbound — raises the same class, because the
+    a reference missing or unbound, a declaration that cannot be resolved —
+    raises the same class, because the
     client's next step is the same. Chains ``from cause`` only when one is
     given: an unconditional ``from None`` would suppress the context a bare
     raise keeps.
@@ -299,7 +316,10 @@ async def enforce_output_grids(
     that is not repairable. An unset action is ``reject`` — declaring a
     reference must never fail open. A present-but-unreadable file (e.g. a
     truncated write) is folded into the same 409 rather than surfacing as an
-    unhandled 500.
+    unhandled 500. So is a declaration that cannot be resolved for the
+    record — a level finer than its own, or a collection: config load
+    rejects both, but a row can still reach the DB outside
+    ``RecordTypeCreate``.
 
     A ``conform`` repair is written to a hidden sibling temp file, re-verified
     from disk, and only then atomically moved over the original — a failed
@@ -312,7 +332,8 @@ async def enforce_output_grids(
 
     Raises:
         OutputGridMismatchError: When any declared OUTPUT pair cannot be
-            made to conform, or cannot be read (→ 409, ``code: GRID_MISMATCH``).
+            made to conform, or cannot be resolved or read
+            (→ 409, ``code: GRID_MISMATCH``).
     """
     registry = record.record_type.file_registry or []
     declared = _declared(registry)
@@ -371,7 +392,8 @@ async def preview_output_grids(
     repair (``conform`` on an exactly-repairable REARRANGED subject) passes
     here as it does there; a pair it would reject or delete is reported with
     the declared action and, for a reject, the reason; a pair that cannot be
-    classified — unbound or missing reference, unreadable grid — is reported
+    classified — unbound or missing reference, a declaration that cannot be
+    resolved for the record, unreadable grid — is reported
     with the message its 409 would carry. Backs the read-only
     ``validate-files`` report (``report_record_files``).
     """

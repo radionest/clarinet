@@ -585,6 +585,16 @@
   case-insensitively) and then failed every submission with a 409 `GRID_MISMATCH`
   blaming the extension. Unsupported extensions are still rejected, and the error
   text keeps the suffix exactly as written on disk (#570).
+- **An unresolvable grid-conformance declaration is a 409, not a 500.** A
+  `grid_conform_to` pair declared at a level finer than the record's own, or
+  bound as a collection (`multiple=True`), is rejected at config load — but a
+  row that reached the database outside `RecordTypeCreate` had no runtime
+  net: the submit-time OUTPUT guard let a bare `KeyError` escape as a generic
+  500 on all four submit/data endpoints and on `validate-files`, and a
+  collection surfaced as a 422 quoting an internal message with no `code`.
+  Both shapes now take the guard's usual `409` with `code: GRID_MISMATCH`,
+  naming the pair; `validate-files` reports them as a `grid_mismatch` error.
+  `UnsafePathError` still propagates unchanged.
 - **`FileRef` validates by keyword and reports bad input as a `ValidationError`.**
   The hand-written `FileRef.__init__` declared `file` positional-only, and
   pydantic calls `FileRef(**data)` on every validation path of a model with a
@@ -684,6 +694,16 @@
   it, #680) as a plain
   `UPDATE`, so a session deleted mid-request no longer turns that request into
   a 500 (#665).
+- **The nginx authz cache for the external DICOMweb backend is keyed on the
+  client IP as well.** The reference `auth_request` cache in
+  `docs/orthanc-dicomweb-proxy.md` keyed its verdict on the session cookie alone, so
+  with `session_ip_check` on a cookie replayed from another address was served the
+  owner's warm cached 200 for as long as the owner kept viewing — the IP check only ran
+  on a cache miss. The documented `proxy_cache_key` is now
+  `{base_path}:$cookie_clarinet_session|$remote_addr`, the same (cookie, client IP)
+  pair the builtin `/dicom-web` cache uses. Deployments that copied the snippet must
+  add `|$remote_addr` to `proxy_cache_key` and reload nginx; behind a load balancer,
+  configure the realip module first (#679).
 - **Changing a password logs out the user's existing sessions.** `PUT
   /api/user/{id}` with a `password` and `clarinet admin reset-password` rehashed
   the password but left every session valid, so a reset never locked out
@@ -1145,7 +1165,7 @@
   upgrade every project on a host together — one still on an older release keeps
   setting `Path=/` and logs the others out; users log in once more per project.
   In nginx, give each project its own authz location (`{base_path}/_clarinet_authz`) and namespace its cache key,
-  `proxy_cache_key {base_path}:$cookie_clarinet_session;` (see
+  `proxy_cache_key {base_path}:$cookie_clarinet_session|$remote_addr;` (see
   `docs/orthanc-dicomweb-proxy.md`). A root deploy (`root_url=""`) on the same
   host as sub-path projects still collides; give it its own `cookie_name`.
 - The patient, study, series and record-type info cards lay out as a
