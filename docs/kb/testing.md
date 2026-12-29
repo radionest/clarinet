@@ -4,7 +4,7 @@
 
 - **pytest** + **pytest-asyncio** for async tests
 - Configuration in `tests/conftest.py`
-- Run: `make test-fast` (default); full target list in root `CLAUDE.md` → Essential Commands
+- Run: `make test-fast` (default) — the commands and where the report lands: [Run tests](./test-debugging.md#run-tests); the full target list is in the root `AGENTS.md` → Essential Commands.
 
 ## Structure
 
@@ -80,9 +80,7 @@ record_mock.parent_record_id = None  # explicit — MagicMock default is NOT Non
 
 ### Identity Map Caching
 
-`expire_on_commit=False` is set globally (both production and tests). After creating
-M2M links and `commit()` in the same session, `selectinload` will NOT reload a
-relationship that is already cached in the identity map.
+Why: [Pitfalls](./persistence.md#pitfalls) (`expire_on_commit=False` is global).
 
 Fix: call `session.expire_all()` (or `session.expire(entity)`) before re-fetching:
 ```python
@@ -98,7 +96,7 @@ result = await session.execute(
 Production endpoints get a fresh session per request, but the same rule holds
 *within* one request: a mutation that leaves a loaded collection stale is served
 as-is by a later `repo.get()` in that session — #567 was exactly that (see
-`clarinet/repositories/CLAUDE.md` → "M2M Link Lifecycle").
+[M2M Link Lifecycle](./repositories.md#m2m-link-lifecycle)).
 
 **Reconciler tests:** calling `reconcile_record_types()` twice in a row (create
 then update) leaves stale cached `FileDefinition` attributes — call
@@ -113,7 +111,7 @@ production behavior and catching illegal lazy-loads (`MissingGreenlet`, or
 
 ### Module-level Singletons in Tests
 
-`shutdown()` on singletons breaks subsequent `lifespan()` calls. Two fixes:
+Why: [Lifespan resources must be re-creatable](./architecture.md#lifespan-resources-must-be-re-creatable). Two fixes:
 1. `_reset_singletons` fixture — save/restore originals (see `test_app_startup.py:62`)
 2. Re-create in shutdown — `_resource = _make_resource()` after shutdown (see `fs.py:shutdown_fs_executor`)
 
@@ -121,7 +119,7 @@ production behavior and catching illegal lazy-loads (`MissingGreenlet`, or
 
 ### URL Constants
 
-Use `tests/utils/urls.py` instead of hardcoded URL strings. Full endpoint table in `docs/kb/api-urls.md`.
+Use the constants from `tests/utils/urls.py`, never hardcoded URL strings: [API URL Reference for Tests](./api-urls.md).
 
 ### Model Factories
 
@@ -161,7 +159,7 @@ Mix sync (`make_*`) and async (`*Factory.create_*`) freely — sync factories pr
 
 ### Expected Status Codes
 
-POST create → 201, DELETE → 204, everything else → 200. Not found → 404, conflict → 409, validation → 422.
+Expected status codes per endpoint: [API URL Reference for Tests](./api-urls.md).
 
 ## Parallel Test Execution
 
