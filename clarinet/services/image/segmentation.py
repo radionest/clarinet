@@ -48,6 +48,7 @@ from clarinet.services.image.image import (
     Image,
     _is_grid_dependent_segment_key,
     _is_segment_key,
+    _lower_suffixes,
 )
 from clarinet.utils.logger import logger
 
@@ -743,7 +744,7 @@ def conform_seg_to_grid(
     # Resolve target format up front so an unsupported extension fails before
     # reading two images off disk.
     target = Path(out_path) if out_path is not None else seg_path
-    suffixes = target.suffixes
+    suffixes = _lower_suffixes(target)
     if ".nrrd" in suffixes:
         filetype = FileType.NRRD
     elif ".nii" in suffixes:
@@ -803,7 +804,7 @@ def is_conform_repairable(seg_path: Path) -> bool:
 
 
 def _is_layered_nrrd(path: Path) -> bool:
-    return ".nrrd" in path.suffixes and len(nrrd.read_header(str(path))["sizes"]) == 4
+    return ".nrrd" in _lower_suffixes(path) and len(nrrd.read_header(str(path))["sizes"]) == 4
 
 
 def _on_disk_dtype(path: Path) -> np.dtype | None:

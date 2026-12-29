@@ -58,6 +58,11 @@ def _is_grid_dependent_segment_key(key: str) -> bool:
     return match is not None and match.group(2) in _GRID_DEPENDENT_SEGMENT_SUBKEYS
 
 
+def _lower_suffixes(path: Path) -> list[str]:
+    """``path.suffixes`` lowercased — format dispatch ignores an extension's case."""
+    return [s.lower() for s in path.suffixes]
+
+
 def _present_labels(volume: np.ndarray) -> set[int]:
     """Nonzero label values present in a labelmap."""
     return {int(v) for v in np.unique(volume) if v != 0}
@@ -392,7 +397,7 @@ class Image:
         """
         file_path = Path(file_path)
         self._source_path = file_path
-        suffixes = file_path.suffixes
+        suffixes = _lower_suffixes(file_path)
 
         if ".nii" in suffixes:
             self.read_nifti(file_path, load_data=load_data, dtype=dtype)
@@ -400,7 +405,7 @@ class Image:
             self.read_nrrd(file_path, load_data=load_data, dtype=dtype)
         else:
             raise ImageError(
-                f"Unsupported file extension: {''.join(suffixes)}. "
+                f"Unsupported file extension: {''.join(file_path.suffixes)}. "
                 "Supported formats: .nii, .nii.gz, .nrrd"
             )
 
@@ -555,7 +560,7 @@ class Image:
             The 2-D slice as a numpy array.
         """
         file_path = Path(file_path)
-        suffixes = file_path.suffixes
+        suffixes = _lower_suffixes(file_path)
         if ".nii" in suffixes:
             self.read_nifti(file_path, load_data=False)
             slicer: list[Any] = [slice(None)] * len(self.shape)
@@ -570,7 +575,7 @@ class Image:
             arr = data[tuple(slicer)]
         else:
             raise ImageError(
-                f"Unsupported file extension for read_slice: {''.join(suffixes)}. "
+                f"Unsupported file extension for read_slice: {''.join(file_path.suffixes)}. "
                 "Supported formats: .nii, .nii.gz, .nrrd"
             )
         if dtype is not None:

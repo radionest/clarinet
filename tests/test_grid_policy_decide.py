@@ -65,7 +65,7 @@ def test_reason_names_the_8bit_rule_only_for_the_unrepairable_conform() -> None:
             assert reason == "", (action, kind, repairable)
 
 
-@pytest.mark.parametrize("name", ["seg.nii", "seg.nii.gz", "lesion.seg.nrrd"])
+@pytest.mark.parametrize("name", ["seg.nii", "seg.nii.gz", "lesion.seg.nrrd", "seg.SEG.NRRD"])
 def test_repair_tmp_path_is_unique_per_call_and_keeps_the_format_suffixes(name: str) -> None:
     """Two concurrent repairs of one record must not share a temp file — one
     request's re-check/replace window would otherwise pick up the other's

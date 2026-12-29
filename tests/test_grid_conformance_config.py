@@ -122,6 +122,15 @@ def test_non_image_extension_rejected():
         validate_grid_conformance(_rt(meta, seg))
 
 
+@pytest.mark.parametrize("pattern", ["MASK.NRRD", "seg.Seg.NRRD", "CT.NII.GZ"])
+def test_uppercase_extension_pattern_is_grid_readable(pattern):
+    """Pairs with the runtime readers (#570): the validator lowercases the pattern,
+    so an uppercase extension passes config load."""
+    volume = _fd("volume", pattern=pattern, role=FileRole.INPUT)
+    seg = _fd("seg", grid_conform_to="volume")
+    validate_grid_conformance(_rt(volume, seg))  # no raise
+
+
 def test_chained_reference_rejected():
     base = _fd("base", pattern="base.nii.gz", role=FileRole.INPUT)
     volume = _fd("volume", pattern="volume.nii.gz", role=FileRole.INPUT, grid_conform_to="base")

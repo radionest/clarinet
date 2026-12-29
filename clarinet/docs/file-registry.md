@@ -109,7 +109,7 @@ RecordType's own registry); it's a self-reference; either side's *effective*
 level (own `level`, or the RecordType's when unset) is finer than the
 RecordType's own level, or the reference's finer than the declaring file's;
 either side has `multiple=True` (singular files only); either
-pattern isn't a grid-readable format (`.nii`, `.nii.gz`, `.nrrd` —
+pattern isn't a grid-readable format (`.nii`, `.nii.gz`, `.nrrd`, any letter case —
 `.seg.nrrd` is covered by the `.nrrd` check); the reference itself declares
 `grid_conform_to` (chained declarations and cycles are unsupported); or
 `on_grid_mismatch` is set without `grid_conform_to` (the action could never

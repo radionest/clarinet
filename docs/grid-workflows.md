@@ -276,7 +276,7 @@ RecordType and the declaring file, it rejects:
 4. `multiple=True` on either side — grid conformance is defined for singular
    files only;
 5. either pattern extension `read_grid` cannot classify — anything other than
-   `.nii`, `.nii.gz`, `.nrrd` (`.seg.nrrd` is covered by the `.nrrd` check);
+   `.nii`, `.nii.gz`, `.nrrd`, in any letter case (`.seg.nrrd` is covered by the `.nrrd` check);
 6. a reference that itself declares `grid_conform_to` — chained declarations
    (and therefore cycles) are unsupported: enforcement order is undefined, and
    a repaired reference would silently invalidate its dependents; point both

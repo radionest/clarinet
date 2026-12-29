@@ -199,6 +199,10 @@ CLARINET_TEST_PG_USER ?= $(call env_test_or,CLARINET_TEST_PG_USER,clarinet_test)
 CLARINET_TEST_PG_PASS ?= $(call env_test_or,CLARINET_TEST_PG_PASS,clarinet_test)
 CLARINET_TEST_PG_MIGRATION_DB ?= $(call env_test_or,CLARINET_TEST_PG_MIGRATION_DB,clarinet_mig_base)
 CLARINET_TEST_PG_URL := postgresql+asyncpg://$(CLARINET_TEST_PG_USER):$(CLARINET_TEST_PG_PASS)@$(CLARINET_TEST_PG_HOST):$(CLARINET_TEST_PG_PORT)/$(CLARINET_TEST_PG_MIGRATION_DB)
+# PACS for the Slicer↔PACS tests in test-all-stages stage 5b, resolved the same
+# way (shell env > .env.test): empty means neither names one, so 5b uses the
+# pipeline's own VM.
+CLARINET_TEST_PACS_HOST ?= $(call env_test_or,CLARINET_TEST_PACS_HOST,)
 
 .PHONY: test-migration
 test-migration: ## Run migration tests (SQLite; set CLARINET_TEST_DATABASE_URL for PG)
@@ -345,19 +349,21 @@ _test-all-stages-impl:
     # (re)apply the PACS env on a freshly reimaged VM). It runs as a child
     # process, so it CANNOT export CLARINET_TEST_SLICER_HOST /
     # CLARINET_TEST_PACS_HOST back into this make — set those in the environment
-    # that invokes `make`. A failing hook is non-fatal (slicer tests then skip),
-    # but its exit code is surfaced rather than swallowed.
-    # CLARINET_TEST_PACS_HOST defaults to the pipeline's own VM: without it the
-    # Slicer↔PACS tests probe localhost and skip. With the VM as PACS, the
-    # C-MOVE reachability probe (CLARINET_TEST_PACS_SSH, default alias "klara")
-    # would ask the wrong host, so it defaults to "" = assume the NAT VM can
-    # reach this host; an explicit value still wins.
+    # that invokes `make` (or, for the PACS host, in .env.test). A failing hook
+    # is non-fatal (slicer tests then skip), but its exit code is surfaced
+    # rather than swallowed.
+    # CLARINET_TEST_PACS_HOST (shell env > .env.test, see env_test_or above)
+    # defaults to the pipeline's own VM: without it the Slicer↔PACS tests probe
+    # localhost and skip. With the VM as PACS, the C-MOVE reachability probe
+    # (CLARINET_TEST_PACS_SSH, default alias "klara") would ask the wrong host,
+    # so it defaults to "" = assume the NAT VM can reach this host; an explicit
+    # value in the environment still wins.
 	@if [ -n "$${SLICER_PACS_SETUP}" ]; then \
 		echo "Running Slicer/PACS setup hook: $${SLICER_PACS_SETUP}"; \
 		bash "$${SLICER_PACS_SETUP}"; rc=$$?; \
 		[ $$rc -eq 0 ] || echo "⚠ Slicer/PACS setup hook exited $$rc — PACS-dependent slicer tests will skip"; \
 	fi
-	@if [ "$${SKIP_VM}" != "1" ] && [ -z "$${CLARINET_TEST_PACS_HOST}" ]; then \
+	@if [ "$${SKIP_VM}" != "1" ] && [ -z "$(strip $(CLARINET_TEST_PACS_HOST))" ]; then \
 		VM_IP=$$(bash $(VM_SH) ip 2>/dev/null); \
 		[ -n "$$VM_IP" ] || { echo "Cannot determine VM IP — is the VM running?"; exit 1; }; \
 		CLARINET_TEST_PACS_HOST="$$VM_IP" CLARINET_TEST_PACS_SSH="$${CLARINET_TEST_PACS_SSH-}" $(MAKE) test-slicer; \
