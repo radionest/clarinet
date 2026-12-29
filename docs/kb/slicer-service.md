@@ -28,7 +28,7 @@ HTTP-based integration with **3D Slicer** desktop application. Sends Python scri
 
 **Flow:** Router → `build_slicer_context_async(record_read, session)` → sync `build_slicer_context()` + async hydrators → `SlicerService.execute()` → builds script (helper + context + user code) → `SlicerClient.execute()` → HTTP POST to Slicer
 
-Context builder and hydration details: `docs/kb/slicer-context.md` (read when editing context files).
+Context builder and hydration details: [Context Builder](#context-builder-contextpy) and [Context Hydration](#context-hydration-context_hydrationpy) below (read when editing context files).
 
 ## Key Details
 
@@ -57,17 +57,28 @@ storage_path_client: str | None  # Legacy global fallback for the prefix
 Slicer-bound endpoints (`/slicer/records/{id}/open`, `/slicer/records/{id}/validate`,
 `/records/{id}/submit`) accept an optional `X-Clarinet-Storage-Path-Client` header.
 The frontend stores the value in per-project `localStorage`
-(`utils/client_settings.gleam`) and injects the header only on the
+(`utils/client_settings.gleam`) under a key namespaced by the app's base
+path (`storage.prefix_for`), so apps under different sub-paths of one host
+keep separate values, and injects the header only on the
 Slicer-bound requests (open/validate, submit) via
 `api/http_client.build_slicer_request`; it also mirrors the value into a
 deployment-scoped cookie (`clarinet_storage_path_client` on root,
 `clarinet_storage_path_client_<lowercase hex of the base path>` under a
 sub-path) — the mirror exists only for header-less formosh submits of
 editable forms with a `slicer_result_validator` (`record_types/edit` does not
-use this dependency). The backend reads it through `ClientStoragePathDep`,
+use this dependency). The cookie name comes from
+`storage_cookie_name_for_base_path`; its `base_path` is the same `root_path`
+value used by `create_app` and `<base href>`. A sub-path backend never reads
+the root's `Path=/` cookie: the `Cookie` header carries no `Path` attribute
+and same-name cookies resolve last-wins server-side, so cookie order cannot
+be relied upon (RFC 6265 §4.2.2). The backend reads it through
+`ClientStoragePathDep`,
 which already picks the non-empty header, else the deployment-scoped cookie,
 and forwards the result as `client_storage_path` to
 `build_slicer_context_async()`.
+`get_client_storage_path` enforces ≤512 bytes and printable ASCII
+(0x20–0x7E) and rejects silently rather than raising, so a bad header cannot
+break the unrelated endpoints that share the dependency.
 Fallback order inside `build_slicer_context_async`:
 
 1. `client_storage_path` (header or scoped cookie, resolved by the
@@ -80,6 +91,13 @@ Set the header to whatever the user's Slicer can actually open: UNC
 (`//host/share`) on Windows, a mounted POSIX path or `smb://host/share`
 on Linux, drive letter, etc. The backend doesn't validate the value —
 Slicer is the authority on what works locally.
+
+On a sub-path the frontend re-mirrors the stored value into the scoped
+cookie at startup, so saves made after #653 migrate automatically — only a
+sub-path browser that last saved before #653 (only the old unscoped cookie,
+no path-scoped localStorage) may see an empty Settings field once until an
+explicit Save. The session cookie is scoped to `root_url` for the same
+reason — see [Session management](./auth-and-sessions.md#session-management).
 
 ## Exceptions (`clarinet/exceptions/domain.py`)
 
