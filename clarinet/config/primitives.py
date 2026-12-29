@@ -124,6 +124,11 @@ class FileRef(BaseModel, frozen=True):
         FileRef(seg_mask, "input")
         FileRef(seg_mask, role=FileRole.INPUT)
 
+    ``file`` may also be passed by keyword — the form pydantic itself uses on
+    every validation path::
+
+        FileRef(file=seg_mask, role="input")
+
     Attributes:
         file: Reference to a FileDef instance.
         role: File role in the processing pipeline.
@@ -139,9 +144,21 @@ class FileRef(BaseModel, frozen=True):
     allow_path_collision: bool = False
 
     def __init__(
-        self, file: FileDef, /, role: FileRole | str = FileRole.OUTPUT, **kwargs: Any
+        self, file: FileDef = _UNSET, role: FileRole | str = FileRole.OUTPUT, **kwargs: Any
     ) -> None:
-        super().__init__(file=file, role=role, **kwargs)
+        """Accept ``file`` by position or keyword and forward it only when passed.
+
+        pydantic calls ``FileRef(**data)`` on every validation path —
+        ``model_validate``, nesting inside ``RecordDef.files``, ``model_dump()``
+        round-trips — because this ``__init__`` is hand-written, so ``file`` has
+        to be passable by keyword. It defaults to the ``_UNSET`` sentinel rather
+        than to a concrete value so that a missing ``file`` is reported by
+        pydantic as "Field required" instead of a raw ``TypeError`` from this
+        signature.
+        """
+        if file is not _UNSET:
+            kwargs["file"] = file
+        super().__init__(role=role, **kwargs)
 
     @field_validator("role", mode="before")
     @classmethod

@@ -192,7 +192,10 @@ capability implicitly. Non-superusers see patient identifiers masked by `mask_re
 (`clarinet/api/masking.py`) — but this is **not** an unconditional guarantee.
 Masking is skipped when the patient has no `anon_name`, and when the record
 type sets `mask_patient_data=False`, the deliberate opt-out for roles that need
-real identifiers (every such access is audit-logged). `viewer_study_uids` /
+real identifiers (every such access is audit-logged). Viewer launch URIs
+(`GET /api/records/{id}/viewers*`) follow the same policy: they are built from
+the caller's masked record, so a URI carries exactly the identifiers
+`GET /api/records/{id}` returns to that user. `viewer_study_uids` /
 `viewer_series_uids` are written by pipelines, so they may hold raw UIDs: a raw
 entry is replaced by the anon UID of the matching study/series **of the
 record's own patient**, a known anon UID is kept as-is, the record's own

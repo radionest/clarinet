@@ -240,3 +240,141 @@ pub fn status_code_mapping_test() {
 
   should.equal(True, True)
 }
+
+// --- 422 body → ApiError: http_client.error_from_422_body -------------------
+// Independent oracle: the backend handlers in clarinet/api/exception_handlers.py
+// and the integration tests that pin them
+// (tests/integration/test_grid_conformance_submit.py,
+// tests/integration/test_patient_id_validation.py). Expected values are pinned
+// literals — never computed with the decoder under test.
+
+// #573 — the INPUT grid-mismatch verdict is a 422 carrying `code`. Before the
+// fix this body reached the SPA as ServerError(422, detail): code dropped.
+pub fn error_from_422_body_keeps_code_test() {
+  http_client.error_from_422_body(
+    "{\"detail\":\"File validation failed: INPUT grid mismatch on seg vs volume\",\"code\":\"GRID_MISMATCH\"}",
+  )
+  |> should.equal(types.StructuredError(
+    error_code: "GRID_MISMATCH",
+    message: "File validation failed: INPUT grid mismatch on seg vs volume",
+    metadata: dict.new(),
+  ))
+}
+
+// Same shape with `metadata` — InvalidPatientIdentifierError (422). Contract
+// test: it passes on its first run because GREEN reused the shared decoder.
+pub fn error_from_422_body_keeps_code_and_metadata_test() {
+  let assert types.StructuredError(code, message, metadata) =
+    http_client.error_from_422_body(
+      "{\"detail\":\"Invalid patient identifier: must match DICOM LO PatientID format\",\"code\":\"INVALID_PATIENT_IDENTIFIER\",\"metadata\":{\"patient_id\":\" PAT_LEAD\",\"reason\":\"must match DICOM LO PatientID format\"}}",
+    )
+  should.equal(code, "INVALID_PATIENT_IDENTIFIER")
+  should.equal(
+    message,
+    "Invalid patient identifier: must match DICOM LO PatientID format",
+  )
+  should.equal(dict.get(metadata, "patient_id"), Ok(" PAT_LEAD"))
+  should.equal(
+    dict.get(metadata, "reason"),
+    Ok("must match DICOM LO PatientID format"),
+  )
+  should.equal(dict.size(metadata), 2)
+}
+
+// Regression controls — the 422 shapes the backend already emitted keep their
+// legacy outcome. They pass before and after the fix and are not RED tests.
+
+// A plain domain ValidationError: a missing required input is not a grid
+// problem and its 422 carries no code.
+pub fn error_from_422_body_detail_only_stays_server_error_test() {
+  http_client.error_from_422_body(
+    "{\"detail\":\"Missing required input file: volume.nii\"}",
+  )
+  |> should.equal(types.ServerError(
+    422,
+    "Missing required input file: volume.nii",
+  ))
+}
+
+// RecordDataValidationError envelope → field-level errors.
+pub fn error_from_422_body_field_errors_test() {
+  let assert types.ValidationError(errors) =
+    http_client.error_from_422_body(
+      "{\"detail\":\"Validation failed\",\"errors\":[{\"path\":\"/age\",\"message\":\"must be an integer\",\"code\":\"type\"}]}",
+    )
+  should.equal(errors, [types.FieldError("/age", "must be an integer", "type")])
+}
+
+// FastAPI's default request-validation 422: `detail` is a list, not a string.
+pub fn error_from_422_body_request_validation_list_test() {
+  http_client.error_from_422_body(
+    "{\"detail\":[{\"type\":\"string_too_long\",\"loc\":[\"body\",\"password\"],\"msg\":\"String should have at most 18 characters\"}]}",
+  )
+  |> should.equal(types.ServerError(422, "Validation failed"))
+}
+
+// Empty `errors` is the legacy shape (the server forbids zero errors).
+pub fn error_from_422_body_empty_errors_is_legacy_test() {
+  http_client.error_from_422_body("{\"detail\":\"x\",\"errors\":[]}")
+  |> should.equal(types.ServerError(422, "x"))
+}
+
+// Precedence: a field-errors envelope wins over a top-level code. No handler
+// emits both today; this pins the existing arm order.
+pub fn error_from_422_body_field_errors_take_precedence_test() {
+  let assert types.ValidationError(errors) =
+    http_client.error_from_422_body(
+      "{\"detail\":\"d\",\"code\":\"GRID_MISMATCH\",\"errors\":[{\"path\":\"\",\"message\":\"m\",\"code\":\"duplicate\"}]}",
+    )
+  should.equal(errors, [types.FieldError("", "m", "duplicate")])
+}
+
+// Non-JSON body → the fixed fallback detail.
+pub fn error_from_422_body_non_json_test() {
+  http_client.error_from_422_body("not json")
+  |> should.equal(types.ServerError(422, "Validation failed"))
+}
+
+// --- error body → ApiError for any other status: http_client.error_from_body --
+// Regression controls for the refactor of the catch-all arm.
+
+pub fn error_from_body_code_test() {
+  http_client.error_from_body(
+    409,
+    "Server error",
+    "{\"detail\":\"Record limit reached\",\"code\":\"RECORD_LIMIT_REACHED\"}",
+  )
+  |> should.equal(types.StructuredError(
+    error_code: "RECORD_LIMIT_REACHED",
+    message: "Record limit reached",
+    metadata: dict.new(),
+  ))
+}
+
+pub fn error_from_body_without_code_test() {
+  http_client.error_from_body(
+    409,
+    "Server error",
+    "{\"detail\":\"Resource conflict\"}",
+  )
+  |> should.equal(types.ServerError(409, "Resource conflict"))
+}
+
+pub fn error_from_body_with_metadata_test() {
+  let assert types.StructuredError(code, message, metadata) =
+    http_client.error_from_body(
+      409,
+      "Server error",
+      "{\"detail\":\"Patient with ID 'P001' already exists\",\"code\":\"PATIENT_ALREADY_EXISTS\",\"metadata\":{\"patient_id\":\"P001\",\"patient_name\":\"Ivanov Ivan\"}}",
+    )
+  should.equal(code, "PATIENT_ALREADY_EXISTS")
+  should.equal(message, "Patient with ID 'P001' already exists")
+  should.equal(dict.get(metadata, "patient_id"), Ok("P001"))
+  should.equal(dict.get(metadata, "patient_name"), Ok("Ivanov Ivan"))
+  should.equal(dict.size(metadata), 2)
+}
+
+pub fn error_from_body_without_string_detail_test() {
+  http_client.error_from_body(500, "Server error", "{}")
+  |> should.equal(types.ServerError(500, "Server error"))
+}

@@ -139,11 +139,11 @@ location = {base_path}/_clarinet_authz {
     proxy_pass http://127.0.0.1:8000{base_path}/api/auth/dicomweb-access;
     proxy_pass_request_body off;
     proxy_set_header Content-Length "";
-    proxy_set_header X-Internal-Token "";                    # verdict is cached per cookie: cookie auth only
+    proxy_set_header X-Internal-Token "";                    # verdict is cached per (cookie, client IP): cookie auth only
     proxy_set_header X-Real-IP        $remote_addr;          # preserve client IP (ip-binding)
     proxy_set_header X-Forwarded-For  $proxy_add_x_forwarded_for;
     proxy_cache authz;
-    proxy_cache_key {base_path}:$cookie_clarinet_session;
+    proxy_cache_key {base_path}:$cookie_clarinet_session|$remote_addr;   # per session AND client IP
     proxy_cache_valid 200 10s;                               # ~1 FastAPI hit / 10s / session
 }
 ```
@@ -160,16 +160,25 @@ Notes:
   router — an admin, or a user holding at least one role — so a role-less account (e.g.
   self-registered) cannot read the PACS. Deployments set up before this endpoint existed
   must update the `proxy_pass` line above.
-- **Cookie-only by design.** The verdict is cached per session cookie, so the
+- **Cookie-only by design.** The verdict is cached per session cookie and client IP, so the
   endpoint ignores `X-Internal-Token`: a cookie-less, token-authenticated 200 would be cached
-  under the cookie-less key (`{base_path}:`) and admit anonymous callers for the cache TTL. The
-  `proxy_set_header X-Internal-Token ""` line is the same guard at the nginx layer.
+  under the cookie-less key (`{base_path}:|$remote_addr`) and admit cookie-less callers from
+  that address for the cache TTL. The `proxy_set_header X-Internal-Token ""` line is the same
+  guard at the nginx layer.
 - **Client IP / `session_ip_check`.** `session_ip_check` is **off by default**
   (`settings.py`). When you enable it, Clarinet validates `request.client.host`; forward
   `X-Real-IP`/`X-Forwarded-For` on the subrequest so an IP-bound session sees the real
   browser IP, not nginx's loopback address (uvicorn trusts the loopback proxy's forwarded
   IP by default). With the check off, forwarding these headers is harmless
   (logging / future use), not a functional auth requirement.
+  `$remote_addr` in the cache key is what keeps the check in force on a cache hit: a hit
+  skips `read_token`, so a cookie-only key served a replayed cookie the owner's warm 200 for
+  as long as the owner kept viewing. It is the same (cookie, client IP) pair the builtin
+  `/dicom-web` cache is keyed on — `$remote_addr` is the address nginx appends to
+  `X-Forwarded-For`, which uvicorn reports as the client. Behind a load balancer or CDN
+  `$remote_addr` is that proxy for every client and the key degrades back to the cookie:
+  configure the realip module (`set_real_ip_from <proxy address>; real_ip_header
+  X-Forwarded-For;`) so `$remote_addr` is the real client, listing only your own proxies.
 - **Revocation window.** The `proxy_cache_valid 200 10s` authz cache means a just-revoked
   or just-expired session can still pull images from Orthanc for up to ~10 s
   (`/api/auth/dicomweb-access` itself checks the DB on every call). This is a deliberate
