@@ -216,7 +216,7 @@ jobs:
       - uses: erlef/setup-beam@v1
         with:
           otp-version: false
-          gleam-version: '1.14.0'
+          gleam-version: '1.19.2'
 
       # The formosh git dependency is pinned via an ssh remote; CI has no ssh
       # key, so rewrite it to https (the repo is publicly readable).

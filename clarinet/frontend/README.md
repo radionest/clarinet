@@ -61,7 +61,7 @@ frontend/
 
 ### Prerequisites
 
-- Gleam compiler (>= 1.14.0)
+- Gleam compiler (>= 1.19.0, CI pins 1.19.2)
 - Erlang/OTP (>= 26)
 - Node.js (>= 18) for JavaScript runtime
 

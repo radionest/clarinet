@@ -19,7 +19,7 @@ jobs:
       - name: Setup Gleam
         uses: erlef/setup-beam@v1
         with:
-          gleam-version: "1.14.0"
+          gleam-version: "1.19.2"
           otp-version: "27.0"
           rebar3-version: "3"
 
