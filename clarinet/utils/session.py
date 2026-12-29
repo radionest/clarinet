@@ -178,50 +178,6 @@ async def cleanup_expired_sessions(session: AsyncSession, batch_size: int = 1000
     return deleted_total
 
 
-async def extend_session(
-    session: AsyncSession, token: str, extend_by_hours: int | None = None
-) -> AccessToken | None:
-    """Extend a session's expiration time.
-
-    Args:
-        session: Database session
-        token: Session token to extend
-        extend_by_hours: Hours to extend by (uses settings default if None)
-
-    Returns:
-        Updated AccessToken or None if not found
-    """
-    if extend_by_hours is None:
-        extend_by_hours = settings.session_expire_hours
-
-    # Find the token
-    stmt = select(AccessToken).where(AccessToken.token == token)  # type:ignore[arg-type]
-    result = await session.execute(stmt)
-    access_token = result.scalar_one_or_none()
-
-    if not access_token:
-        return None
-
-    # Calculate new expiration
-    new_expiry = datetime.now(UTC) + timedelta(hours=extend_by_hours)
-
-    # Check absolute timeout
-    if settings.session_absolute_timeout_days > 0:
-        max_age = timedelta(days=settings.session_absolute_timeout_days)
-        absolute_limit = access_token.created_at + max_age
-        new_expiry = min(new_expiry, absolute_limit)
-
-    # Update the token
-    access_token.expires_at = new_expiry
-    access_token.last_accessed = datetime.now(UTC)
-
-    await session.commit()
-
-    logger.debug(f"Extended session {token[:8]}... to {new_expiry.isoformat()}")
-
-    return access_token
-
-
 async def get_session_stats(session: AsyncSession) -> dict[str, Any]:
     """Get statistics about sessions.
 

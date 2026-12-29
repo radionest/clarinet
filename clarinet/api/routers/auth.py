@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Path, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import CursorResult, select, update
 from sqlmodel import col
 
 from clarinet.api.auth_config import (
@@ -167,10 +167,18 @@ async def refresh_session(
         absolute_limit = created_at + max_age
         new_expiry = min(new_expiry, absolute_limit)
 
-    access_token.expires_at = new_expiry
-    access_token.last_accessed = datetime.now(UTC)
-
+    # Core UPDATE, not an ORM flush — a row deleted between the SELECT and this
+    # write (logout, revoke, session-limit eviction) matches 0 rows instead of
+    # raising StaleDataError -> 500 (#672, same race as #665 in read_token).
+    update_stmt = (
+        update(AccessToken)
+        .where(col(AccessToken.token) == session_token)
+        .values(expires_at=new_expiry, last_accessed=datetime.now(UTC))
+    )
+    update_result: CursorResult[Any] = await session.execute(update_stmt)  # type: ignore[assignment]
     await session.commit()
+    if update_result.rowcount == 0:
+        raise HTTPException(status_code=401, detail="Session not found")
 
     logger.info(f"Session manually refreshed for user {user.id}")
 
