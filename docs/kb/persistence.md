@@ -150,11 +150,16 @@ column still renders the reflected `sa.text('0')`.
 
 Alternatives: a nullable `Optional[X]` when `None` is domain-meaningful, or a
 hand-written add-nullable → backfill → `alter_column(nullable=False)` migration.
-Regression coverage lives in `tests/migration/test_schema_integrity.py`,
-`tests/migration/test_data_preservation.py` and
+Regression coverage lives in
+`tests/migration/test_schema_integrity.py::TestServerDefaultsForAdditiveMigrations`
+(the metadata scan),
+`tests/migration/test_data_preservation.py::TestAddNotNullBooleanRequiresServerDefault`
+(a real `ALTER TABLE` on populated SQLite and PG) and
 `tests/migration/test_cli_functions.py` (`TestCrossDialectRegression`
 autogenerates on each dialect and applies on the other); the PostgreSQL leg runs in CI
-(`test-postgres` job) and as stages 2b and 6 of `make test-all-stages`.
+(`test-postgres` job) and as stages 2b and 6 of `make test-all-stages`, or
+`make test-migration` with `CLARINET_TEST_DATABASE_URL` pointing at any
+PostgreSQL instance — see `tests/migration/conftest.py`.
 
 ## Who owns migrations
 

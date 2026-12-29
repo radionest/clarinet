@@ -24,9 +24,10 @@ erDiagram
 Records may additionally form a tree among themselves through
 `Record.parent_record_id`, independently of the DICOM hierarchy — a
 self-referencing FK with **`ON DELETE CASCADE`**, so a DB-level delete removes
-descendants rather than orphaning them. Parent existence and same-patient
-membership are validated in `RecordService.create_record()` — a parent from
-another patient is rejected with 422.
+descendants rather than orphaning them. Parent existence (a missing parent
+raises `RecordNotFoundError` → 404) and same-patient membership are validated
+in `RecordService.create_record()` — a parent from another patient is rejected
+with 422.
 
 ## Levels
 
@@ -114,11 +115,18 @@ Contract details that bite:
 - `preparing` exists to remove the race between prefill and a concurrent
   check-files call. `check_files` is a no-op for preparing records: no
   auto-unblock, no checksum scan, no file triggers.
+- Creation-time auto-blocking is skipped for `preparing` records; their files
+  are checked on exit instead.
 - The explicit `preparing → pending` transition re-validates input files
   **before** writing any status. Invalid files land the record in `blocked`, so
-  it is never observable as pending-with-invalid-files.
+  it is never observable as pending-with-invalid-files. `bulk_update_status`
+  routes preparing records through the same re-validation path.
 - Direct `preparing → inwork/finished` is rejected with 409 — a preparing record
-  must exit through `pending`. Hard invalidation leaves `preparing` untouched.
+  must exit through `pending`. Hard invalidation leaves `preparing` untouched
+  (the reason is appended to `context_info`, the status unchanged — preparation
+  owns the exit).
+- `POST /records/{id}/check-files` auto-unblocks a `blocked` record when its
+  files are present and grid-matched → `pending`.
 - Neither `preparing` nor `blocked` records can be assigned or claimed, and
   `find_pending_by_user()` excludes both. Prefill is allowed on both; submit
   returns 409.
