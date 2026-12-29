@@ -5,6 +5,12 @@ options, dry-run gate, ClarinetClient construction, counters, summary, exit
 codes — while leaving the algorithm (and what ``--limit`` counts) entirely to
 the script. Scripts are dry-run by default; ``--commit`` enables writes.
 
+stdout belongs to the script body — it is what a pipe or redirect receives.
+Everything the frame prints on its own (``ctx.would()`` lines, ``ctx.confirm()``
+notices, the run summary and the dry-run hint) goes to stderr, so a script that
+emits data keeps stdout to its data; to keep or page a dry-run plan, redirect
+stderr (``script.py &> plan.txt``, ``script.py 2>&1 | less``).
+
 Usage::
 
     from clarinet.scripting import script, ScriptCtx
@@ -88,19 +94,20 @@ class ScriptCtx:
         return self.limit is not None and count >= self.limit
 
     def would(self, msg: str) -> None:
-        """Uniform dry-run line: ``[dry-run] would <msg>``."""
-        typer.echo(f"[dry-run] would {msg}")
+        """Uniform dry-run line: ``[dry-run] would <msg>``, written to stderr."""
+        typer.echo(f"[dry-run] would {msg}", err=True)
 
     def confirm(self, msg: str) -> bool:
         """Operator gate for destructive steps; ``--yes`` pre-approves.
 
         Refuses (returns False) instead of blocking when stdin is not a TTY —
-        an unattended run must never hang on ``input()``.
+        an unattended run must never hang on ``input()``. The refusal notice
+        goes to stderr; stdout stays the script's own output.
         """
         if self.yes:
             return True
         if not sys.stdin.isatty():
-            typer.echo(f"{msg} — refusing without --yes (stdin is not a TTY)")
+            typer.echo(f"{msg} — refusing without --yes (stdin is not a TTY)", err=True)
             return False
         answer = input(f"{msg} Type 'yes' to proceed: ")
         return answer.strip().lower() == "yes"
@@ -230,11 +237,13 @@ def script() -> Callable[[ScriptFn], ScriptEntry]:
             # No blanket try/except: an escaping exception must stay visible
             # (traceback + non-zero exit), not be dressed up as a clean summary.
             asyncio.run(fn(ctx, **kwargs))
-            typer.echo("")
+            # stdout belongs to the script body (piped/redirected by wrappers);
+            # the frame's own messages are diagnostics and go to stderr.
+            typer.echo("", err=True)
             for line in ctx.tally.summary_lines():
-                typer.echo(line)
+                typer.echo(line, err=True)
             if not ctx.commit:
-                typer.echo("DRY-RUN: rerun with --commit to write changes.")
+                typer.echo("DRY-RUN: rerun with --commit to write changes.", err=True)
             raise typer.Exit(code=1 if ctx.tally.failed else 0)
 
         cli_body.__signature__ = inspect.Signature([*custom, *standard])  # type: ignore[attr-defined]

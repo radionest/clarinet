@@ -16,6 +16,8 @@ from clarinet.settings import settings
 
 runner = CliRunner()
 
+_DRY_RUN_HINT = "DRY-RUN: rerun with --commit to write changes.\n"
+
 
 def test_tally_counts_and_getitem() -> None:
     tally = Tally()
@@ -65,7 +67,9 @@ def test_hit_limit_boundary() -> None:
 
 def test_would_line(capsys) -> None:
     ScriptCtx().would("invalidate record 7")
-    assert capsys.readouterr().out == "[dry-run] would invalidate record 7\n"
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "[dry-run] would invalidate record 7\n"
 
 
 def test_confirm_yes_flag_skips_prompt(monkeypatch) -> None:
@@ -76,7 +80,9 @@ def test_confirm_yes_flag_skips_prompt(monkeypatch) -> None:
 def test_confirm_non_tty_refuses(monkeypatch, capsys) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))  # isatty() -> False
     assert ScriptCtx().confirm("proceed?") is False
-    assert "--yes" in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "proceed? — refusing without --yes (stdin is not a TTY)\n"
 
 
 def test_confirm_tty_prompts(monkeypatch) -> None:
@@ -379,4 +385,103 @@ def test_entry_call_runs_app(monkeypatch, capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main()
     assert excinfo.value.code == 0
-    assert "checked: 1" in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "\nchecked: 1\nfailed: 0\n" + _DRY_RUN_HINT
+
+
+def test_body_stdout_is_not_polluted_by_summary() -> None:
+    """#722: a framed script's stdout stays exactly what the body wrote."""
+
+    @script()
+    async def main(ctx: ScriptCtx) -> None:
+        """Roster-like export."""
+        typer.echo("1.2.3\n4.5.6\n", nl=False)
+        ctx.tally.count("studies", 2)
+
+    result = runner.invoke(main.app, [])
+    assert result.exit_code == 0
+    assert result.stdout == "1.2.3\n4.5.6\n"
+    assert result.stderr == "\nstudies: 2\nfailed: 0\n" + _DRY_RUN_HINT
+
+
+def test_dry_run_leaves_stdout_empty() -> None:
+    """Would-lines and the epilogue share stderr; stdout stays empty."""
+
+    @script()
+    async def main(ctx: ScriptCtx) -> None:
+        """Sample."""
+        ctx.would("invalidate record 7")
+        ctx.tally.count("checked", 3)
+
+    result = runner.invoke(main.app, [])
+    assert result.exit_code == 0
+    assert result.stdout == ""
+    assert result.stderr == (
+        "[dry-run] would invalidate record 7\n\nchecked: 3\nfailed: 0\n" + _DRY_RUN_HINT
+    )
+
+
+def test_report_lines_and_would_line_split_streams() -> None:
+    """A report-emitting script in dry-run: report on stdout, would-line on stderr."""
+
+    @script()
+    async def main(ctx: ScriptCtx) -> None:
+        """Evaluation report."""
+        typer.echo("candidate  voxels  recall")
+        typer.echo("composed   12034    0.91")
+        ctx.would("write the composed candidate to /tmp/x.nii")
+        ctx.tally.count("candidates", 1)
+
+    result = runner.invoke(main.app, [])
+    assert result.exit_code == 0
+    assert result.stdout == "candidate  voxels  recall\ncomposed   12034    0.91\n"
+    assert result.stderr == (
+        "[dry-run] would write the composed candidate to /tmp/x.nii\n\ncandidates: 1\nfailed: 0\n"
+        + _DRY_RUN_HINT
+    )
+
+
+def test_refusal_notice_shares_stderr_with_summary() -> None:
+    """Non-interactive run without --yes: the refusal never enters the data stream."""
+
+    @script()
+    async def main(ctx: ScriptCtx) -> None:
+        """Roster-like export with a gated destructive step."""
+        typer.echo("1.2.3\n4.5.6\n", nl=False)
+        released = ctx.confirm("Release 2 series to RTK?")
+        ctx.tally.count("studies", 2)
+        assert released is False
+
+    result = runner.invoke(main.app, [])
+    assert result.exit_code == 0
+    assert result.stdout == "1.2.3\n4.5.6\n"
+    assert result.stderr == (
+        "Release 2 series to RTK? — refusing without --yes (stdin is not a TTY)\n"
+        "\nstudies: 2\nfailed: 0\n" + _DRY_RUN_HINT
+    )
+
+
+def test_failure_listing_arrives_on_stderr() -> None:
+    @script()
+    async def main(ctx: ScriptCtx) -> None:
+        """Sample."""
+        ctx.tally.fail("record 7", "API 500")
+
+    result = runner.invoke(main.app, [])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "\nfailed: 1\n  record 7: API 500\n" + _DRY_RUN_HINT
+
+
+def test_commit_run_summary_on_stderr_without_hint() -> None:
+    @script()
+    async def main(ctx: ScriptCtx) -> None:
+        """Roster-like export."""
+        typer.echo("1.2.3\n4.5.6\n", nl=False)
+        ctx.tally.count("studies", 2)
+
+    result = runner.invoke(main.app, ["--commit"])
+    assert result.exit_code == 0
+    assert result.stdout == "1.2.3\n4.5.6\n"
+    assert result.stderr == "\nstudies: 2\nfailed: 0\n"
