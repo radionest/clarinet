@@ -19,10 +19,13 @@ from clarinet.settings import settings
 from clarinet.utils.db_manager import db_manager
 
 
-async def use_pool(tmp_path, monkeypatch, *, size: int, timeout: float = 30.0) -> AsyncEngine:
+async def use_pool(tmp_path, monkeypatch, *, size: int, pool_timeout: float = 30.0) -> AsyncEngine:
     """Point ``db_manager`` at a file-backed SQLite engine with a real pool and the schema."""
     engine = create_async_engine(
-        f"sqlite+aiosqlite:///{tmp_path / 'probe.db'}", pool_size=size, max_overflow=0, pool_timeout=timeout
+        f"sqlite+aiosqlite:///{tmp_path / 'probe.db'}",
+        pool_size=size,
+        max_overflow=0,
+        pool_timeout=pool_timeout,
     )
 
     @event.listens_for(engine.sync_engine, "connect")
@@ -99,7 +102,7 @@ class Stream:
         """Wait for the app to finish on its own; return the error it ended with, if any."""
         try:
             await asyncio.wait_for(self.task, 5)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"{type(exc).__name__}: {exc}"
         return None
 

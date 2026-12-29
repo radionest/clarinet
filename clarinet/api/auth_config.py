@@ -27,7 +27,7 @@ from sqlmodel import col
 from clarinet.models.auth import AccessToken
 from clarinet.models.user import User
 from clarinet.settings import settings
-from clarinet.utils.database import get_async_session
+from clarinet.utils.database import SessionDep
 from clarinet.utils.fastapi_users_db import SQLModelUserDatabaseAsync
 from clarinet.utils.logger import logger
 from clarinet.utils.session import emit_offline_if_last
@@ -201,10 +201,10 @@ class UserManager(BaseUserManager[User, UUID]):
 
 
 async def get_user_db(
-    session: AsyncSession = Depends(get_async_session),
-) -> AsyncGenerator[SQLModelUserDatabaseAsync[User, UUID]]:
+    session: SessionDep,
+) -> SQLModelUserDatabaseAsync[User, UUID]:
     """Get user database."""
-    yield SQLModelUserDatabaseAsync(session, User)
+    return SQLModelUserDatabaseAsync(session, User)
 
 
 async def get_user_manager(
@@ -557,7 +557,7 @@ class DatabaseStrategy(Strategy[User, UUID]):
 
 def get_database_strategy(
     request: Request,
-    session: AsyncSession = Depends(get_async_session),
+    session: SessionDep,
 ) -> DatabaseStrategy:
     """Get database strategy with request context."""
     return DatabaseStrategy(session, request)
@@ -651,7 +651,7 @@ _fu_optional_user = fastapi_users.current_user(optional=True)
 
 async def current_active_user(
     request: Request,
-    session: AsyncSession = Depends(get_async_session),
+    session: SessionDep,
     fu_user: User | None = Depends(_fu_optional_user),
 ) -> User:
     """Return the current authenticated user.
@@ -678,7 +678,7 @@ async def current_superuser(
 
 async def optional_current_user(
     request: Request,
-    session: AsyncSession = Depends(get_async_session),
+    session: SessionDep,
     fu_user: User | None = Depends(_fu_optional_user),
 ) -> User | None:
     """Return the current user if authenticated, or None."""

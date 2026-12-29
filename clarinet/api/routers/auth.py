@@ -8,7 +8,6 @@ from typing import Any
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Path, Request
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from clarinet.api.auth_config import (
@@ -24,7 +23,7 @@ from clarinet.api.dependencies import require_role_holder
 from clarinet.models.auth import AccessToken
 from clarinet.models.user import User, UserCreate, UserRead
 from clarinet.settings import settings
-from clarinet.utils.database import get_async_session
+from clarinet.utils.database import SessionDep
 from clarinet.utils.logger import logger
 from clarinet.utils.session import emit_offline_if_last
 
@@ -106,8 +105,8 @@ async def check_dicomweb_access(user: User = Depends(_cookie_user)) -> dict[str,
 @router.get("/session/validate", response_model=UserRead)
 async def validate_session(
     request: Request,
+    session: SessionDep,
     session_token: str | None = Cookie(None, alias=settings.cookie_name),
-    session: AsyncSession = Depends(get_async_session),
 ) -> User:
     """Validate existing session from cookie.
 
@@ -119,10 +118,9 @@ async def validate_session(
     # Use the enhanced strategy to validate token
     strategy = DatabaseStrategy(session, request)
     # Get user manager through dependency injection
-    async for user_db in get_user_db(session):
-        user_manager = UserManager(user_db)
-        user = await strategy.read_token(session_token, user_manager)
-        break
+    user_db = await get_user_db(session)
+    user_manager = UserManager(user_db)
+    user = await strategy.read_token(session_token, user_manager)
 
     if not user:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
@@ -135,9 +133,9 @@ async def validate_session(
 
 @router.post("/session/refresh", response_model=SessionRefreshResponse)
 async def refresh_session(
+    session: SessionDep,
     user: User = Depends(current_active_user),
     session_token: str | None = Cookie(None, alias=settings.cookie_name),
-    session: AsyncSession = Depends(get_async_session),
 ) -> SessionRefreshResponse:
     """Explicitly refresh the current session expiration.
 
@@ -184,9 +182,9 @@ async def refresh_session(
 
 @router.get("/sessions/active", response_model=list[SessionInfo])
 async def get_active_sessions(
+    session: SessionDep,
     user: User = Depends(current_active_user),
     session_token: str | None = Cookie(None, alias=settings.cookie_name),
-    session: AsyncSession = Depends(get_async_session),
 ) -> list[SessionInfo]:
     """Get all active sessions for the current user.
 
@@ -226,9 +224,9 @@ async def get_active_sessions(
     },
 )
 async def revoke_session(
+    session: SessionDep,
     token_preview: str = Path(..., pattern=r"^.+\.\.\.$", min_length=4),
     user: User = Depends(current_active_user),
-    session: AsyncSession = Depends(get_async_session),
 ) -> dict[str, Any]:
     """Revoke a specific session.
 

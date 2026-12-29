@@ -6,7 +6,9 @@ and utilities for database operations.
 """
 
 from collections.abc import AsyncGenerator
+from typing import Annotated
 
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db_manager import db_manager
@@ -42,3 +44,11 @@ async def get_async_session() -> AsyncGenerator[AsyncSession]:
     """
     async for session in db_manager.get_async_session():
         yield session
+
+
+# The one declaration of the per-request session. ``scope="function"`` ends the
+# dependency right after the path operation function, before the response is sent,
+# so a StreamingResponse or BackgroundTasks never keeps a pooled connection open
+# (#673). Never declare ``Depends(get_async_session)`` elsewhere: a second
+# declaration under another scope widens the lifetime for every route using both.
+SessionDep = Annotated[AsyncSession, Depends(get_async_session, scope="function")]

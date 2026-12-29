@@ -21,9 +21,8 @@ from starlette.requests import Request
 from clarinet.api.routers import sse as sse_mod
 from clarinet.api.routers.sse import events_stream
 from clarinet.models.auth import AccessToken
-from clarinet.models.user import UserRolesLink, UserRole
+from clarinet.models.user import UserRole, UserRolesLink
 from clarinet.services.events import bus as bus_mod
-from clarinet.settings import settings
 from clarinet.utils.db_manager import db_manager
 from tests.utils.asgi_probe import Stream, use_pool
 from tests.utils.factories import make_user
@@ -88,7 +87,9 @@ async def seed_session(engine) -> str:
         session.add(UserRole(name="sse-viewer"))
         session.add(UserRolesLink(user_id=user.id, role_name="sse-viewer"))
         session.add(
-            AccessToken(token=TOKEN, user_id=user.id, expires_at=now + timedelta(hours=1), last_accessed=now)
+            AccessToken(
+                token=TOKEN, user_id=user.id, expires_at=now + timedelta(hours=1), last_accessed=now
+            )
         )
         await session.commit()
     return TOKEN
@@ -125,7 +126,7 @@ async def test_open_stream_holds_no_pooled_connection(tmp_path, monkeypatch, liv
 
 @pytest.mark.asyncio
 async def test_open_stream_does_not_starve_the_next_one(tmp_path, monkeypatch, live_bus):
-    engine = await use_pool(tmp_path, monkeypatch, size=2, timeout=1.0)
+    engine = await use_pool(tmp_path, monkeypatch, size=2, pool_timeout=1.0)
     token = await seed_session(engine)
     first = Stream(sse_app(), SSE_URL, token)
     try:

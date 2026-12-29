@@ -71,6 +71,20 @@ coroutine must build its own session from the factory so it draws a separate
 connection from the pool. `asyncio.gather()` remains correct for independent
 non-session work (HTTP calls, `asyncio.to_thread` CPU work).
 
+## Request session lifetime
+
+`SessionDep` (`clarinet/utils/database.py`) is the single declaration of the per-request
+session and carries `scope="function"`: FastAPI commits and closes it when the path
+operation function returns, before the response is sent. Never write
+`Depends(get_async_session)` directly — a second declaration under another scope widens
+the lifetime for every route that uses both (`tests/test_session_scope.py` guards this).
+
+Consequences: a `StreamingResponse` and `BackgroundTasks` run with the session already
+closed, and a commit failure at the end of a request is an error response, not a 200 sent
+before the failure. A background task may use only state loaded before the handler
+returned; anything that needs the database after that opens its own session with
+`db_manager.get_async_session_context()` (as the SSE stream's `_revalidate` does).
+
 ## Application lifespan
 
 `lifespan()` in `clarinet/api/app.py` wires the startup sequence. Order matters

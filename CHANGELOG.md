@@ -512,6 +512,19 @@
 
 ### Changed
 
+- **The request session ends with the path operation function.** `SessionDep`
+  (`clarinet/utils/database.py`) is now the single declaration of the per-request
+  `AsyncSession` and carries FastAPI's `scope="function"`: the session is committed and
+  closed when the handler returns, before the response is sent. Consequences, for every
+  route: a commit failure at the end of a request is an error response instead of a 200
+  sent before the failure; `BackgroundTasks` run after the session is closed; a
+  `StreamingResponse` no longer keeps a connection during transmission. **Downstream:**
+  custom routers keep working through `SessionDep` / `CurrentUserDep`; code that relied on
+  the request session staying open after the handler returned — a background task or a
+  streaming generator touching the session or lazy-loading from an ORM object — must load
+  what it needs before returning, or open its own session with
+  `db_manager.get_async_session_context()`. Do not declare `Depends(get_async_session)`
+  directly: that reintroduces the old lifetime for every route that uses both (#673).
 - **`record_id` int32 bounds use the shared `DbPositiveInt32` alias.** Inline
   `ge=1, le=2147483647` literals on pipeline, admin, workflow and record
   endpoints now come from `DbPositiveInt32` (`Gt(0)`/`Le(int32 max)`), and
@@ -568,6 +581,13 @@
 
 ### Fixed
 
+- **An open `/api/events` stream no longer holds a pooled DB connection.**
+  `get_async_session` checks out a connection eagerly and FastAPI released `yield`
+  dependencies only after the response ended, so every open SSE stream pinned one of the
+  20 pool connections — and on PostgreSQL an idle-in-transaction `AccessShareLock` on
+  `access_token`, `user` and the role tables — until the client disconnected; twenty open
+  tabs starved the rest of the API. The request session now ends with the path operation
+  function (#673).
 - **`Image.on_disk_dtype` answers only from a header the image itself read.**
   An image built with `Image(template=...)` — every `reindex_to()` and
   set-operation result — inherited the template's NRRD header and reported

@@ -83,3 +83,27 @@ own session with `db_manager.get_async_session_context()`.
   background, previously handler → background → exit.
 - A `StreamingResponse` no longer keeps a pooled connection during
   transmission — the #673 fix itself.
+
+### `get_user_db` is a coroutine factory, not a `yield` dependency
+
+`get_user_db` becomes a plain coroutine returning
+`SQLModelUserDatabaseAsync(session, User)` (`return`, not `yield`) and still takes
+`session: SessionDep`. FastAPI gives a `yield` dependency without an explicit scope
+a computed scope of `"request"` and raises `DependencyScopeError` when such a
+dependency depends on `SessionDep` (`scope="function"`). Giving `get_user_db` an
+explicit function scope at its call sites does not work either: fastapi-users'
+internal `Depends(...)` declarations for the user manager pass no `scope=`, so
+`get_user_manager` would remain a request-scoped generator depending on a
+function-scoped dependency and fail the same check. A plain coroutine factory has
+no teardown stack entry at all and never extends the session's lifetime.
+
+`get_user_manager` stays a `yield` generator with `Depends(get_user_db)`
+(`scope=None`): it passes the scope check, and its post-yield body does nothing with
+the session, so its later request-scoped teardown never touches the session. The
+only direct caller of `get_user_db`, `validate_session`
+(`clarinet/api/routers/auth.py`), now uses `user_db = await get_user_db(session)`
+instead of `async for ... in get_user_db(session)`.
+
+Downstream consequence: code that calls `get_user_db` directly via `async for` must
+switch to `await get_user_db(session)`, and a `yield` override of `get_user_db`
+that depends on `SessionDep` must also become a plain coroutine.

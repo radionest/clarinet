@@ -9,7 +9,6 @@ from uuid import UUID
 
 from cachetools import TTLCache
 from fastapi import Depends, HTTPException, Path, Query, Request
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from clarinet.api.auth_config import (
     DatabaseStrategy,
@@ -49,7 +48,7 @@ from clarinet.services.user_service import UserService
 from clarinet.services.viewer import ViewerRegistry
 from clarinet.settings import settings
 from clarinet.types import DbPositiveInt32
-from clarinet.utils.database import get_async_session
+from clarinet.utils.database import SessionDep as SessionDep
 from clarinet.utils.file_registry_resolver import FileRegistryEntry
 from clarinet.utils.logger import logger
 
@@ -57,7 +56,6 @@ from clarinet.utils.logger import logger
 CurrentUserDep = Annotated[User, Depends(current_active_user)]
 OptionalUserDep = Annotated[User | None, Depends(optional_current_user)]
 SuperUserDep = Annotated[User, Depends(current_superuser)]
-SessionDep = Annotated[AsyncSession, Depends(get_async_session)]
 
 
 async def get_client_ip(request: Request) -> str:

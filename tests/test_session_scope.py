@@ -100,14 +100,21 @@ async def test_record_type_background_export_needs_only_loaded_state(fresh_sessi
     """Regression control: ``routers/record.py`` hands the ORM result to BackgroundTasks,
     which run after the request session is closed."""
     suffix = uuid4().hex[:6]
-    service = RecordTypeService(RecordTypeRepository(fresh_session), FileDefinitionRepository(fresh_session), fresh_session)
+    service = RecordTypeService(
+        RecordTypeRepository(fresh_session), FileDefinitionRepository(fresh_session), fresh_session
+    )
     result = await service.create_record_type(
         RecordTypeCreate(
             name=f"bg-export-{suffix}",
             label="BG",
             level="SERIES",
             file_registry=[
-                {"name": f"volume_{suffix}", "pattern": f"volume_{suffix}.nii.gz", "role": "input", "required": True},
+                {
+                    "name": f"volume_{suffix}",
+                    "pattern": f"volume_{suffix}.nii.gz",
+                    "role": "input",
+                    "required": True,
+                },
                 {
                     "name": f"seg_{suffix}",
                     "pattern": f"seg_{suffix}_{{id}}.nrrd",
@@ -125,4 +132,6 @@ async def test_record_type_background_export_needs_only_loaded_state(fresh_sessi
     await fresh_session.commit()
     await fresh_session.close()  # what scope="function" does before BackgroundTasks run
 
-    assert await export_record_type_to_toml(result, tmp_path) == tmp_path / f"bg-export-{suffix}.toml"
+    assert (
+        await export_record_type_to_toml(result, tmp_path) == tmp_path / f"bg-export-{suffix}.toml"
+    )
