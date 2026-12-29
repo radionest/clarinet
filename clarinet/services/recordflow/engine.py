@@ -88,12 +88,12 @@ class RecordFlowEngine:
         if not settings.api_base_url:
             return
 
-        import httpx
+        import httpx2
 
         try:
             response = await self.clarinet_client.client.get("/health")
             response.raise_for_status()
-        except httpx.ConnectError as e:
+        except httpx2.ConnectError as e:
             if _is_ssl_error(e):
                 logger.error(
                     f"RecordFlow: SSL verification failed for "
@@ -104,7 +104,7 @@ class RecordFlowEngine:
                 logger.error(
                     f"RecordFlow: cannot connect to API at {settings.effective_api_base_url}: {e}"
                 )
-        except httpx.HTTPError as e:
+        except httpx2.HTTPError as e:
             logger.error(f"RecordFlow: API check failed for {settings.effective_api_base_url}: {e}")
 
     async def ensure_authenticated(self) -> None:

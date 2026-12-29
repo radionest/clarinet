@@ -3,7 +3,7 @@
 import hashlib
 
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 
 from clarinet.api.app import app
 from clarinet.api.auth_config import current_active_user

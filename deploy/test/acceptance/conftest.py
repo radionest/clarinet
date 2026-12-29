@@ -7,7 +7,7 @@ Required environment variables:
 
 import os
 
-import httpx
+import httpx2
 import pytest
 
 
@@ -38,16 +38,16 @@ def admin_email() -> str:
 
 
 @pytest.fixture
-def api_client(base_url: str) -> httpx.Client:
+def api_client(base_url: str) -> httpx2.Client:
     """Unauthenticated HTTP client."""
-    with httpx.Client(base_url=base_url, verify=False, follow_redirects=True) as client:
+    with httpx2.Client(base_url=base_url, verify=False, follow_redirects=True) as client:
         yield client
 
 
 @pytest.fixture
-def auth_client(base_url: str, admin_email: str, admin_password: str) -> httpx.Client:
+def auth_client(base_url: str, admin_email: str, admin_password: str) -> httpx2.Client:
     """Authenticated HTTP client with session cookie."""
-    with httpx.Client(base_url=base_url, verify=False, follow_redirects=True) as client:
+    with httpx2.Client(base_url=base_url, verify=False, follow_redirects=True) as client:
         response = client.post(
             "/auth/login",
             data={"username": admin_email, "password": admin_password},

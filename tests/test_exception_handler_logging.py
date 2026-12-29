@@ -9,7 +9,7 @@ A refactor that drops the log call would silently regress observability.
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from sqlalchemy.exc import ArgumentError, InvalidRequestError, StatementError
 
 from clarinet.api.exception_handlers import setup_exception_handlers

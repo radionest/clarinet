@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -790,13 +790,13 @@ async def clarinet_client(test_session, test_settings):
     real_client = AsyncClient(transport=transport, base_url="http://test/api", cookies={})
     patch_cookie_forwarding(real_client)
 
-    # Patch httpx.AsyncClient to return our test client
-    with patch("clarinet.client.httpx.AsyncClient", return_value=real_client):
+    # Patch httpx2.AsyncClient to return our test client
+    with patch("clarinet.client.httpx2.AsyncClient", return_value=real_client):
         # Create ClarinetClient with auto_login=False to avoid login on init
         client = ClarinetClient(
             base_url="http://test/api", username="test@example.com", auto_login=False
         )
-        # Replace the client's httpx client with our test client
+        # Replace the client's httpx2 client with our test client
         client.client = real_client
 
         yield client

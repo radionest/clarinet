@@ -16,7 +16,7 @@ import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import httpx
+import httpx2
 from loguru import logger as _logger
 
 from ..settings import settings
@@ -85,7 +85,7 @@ class _LokiSink:
         headers: dict[str, str] = {"Content-Type": "application/json"}
         if auth:
             headers["Authorization"] = auth
-        self._client = httpx.Client(timeout=5.0, headers=headers)
+        self._client = httpx2.Client(timeout=5.0, headers=headers)
         self._url = url
         self._labels = {"app": "clarinet", **(labels or {})}
 

@@ -23,7 +23,7 @@ main spine and gate nothing downstream.
 ## Files
 
 - `test_workflow.py` — the staged test (one function walking the DAG with assertions).
-- `workflow_stand.py` — host-side `Stand` driver (httpx API client + SSH/SCP + waits).
+- `workflow_stand.py` — host-side `Stand` driver (httpx2 API client + SSH/SCP + waits).
 - `stand_tool.py` — VM-side toolbox (resolve file paths, read NIfTI geometry,
   synthesise geometry-consistent `.seg.nrrd` / liver mask). Shipped to the VM by
   the `Stand` fixture; runs inside `/opt/clarinet`'s venv.

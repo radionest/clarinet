@@ -1290,11 +1290,11 @@ def _make_subpath_asgi_app():
 @pytest.mark.filterwarnings("ignore:The `root_path` parameter is deprecated")
 async def test_storage_cookie_asgi_subpath_scoped_cookie_wins_over_root_jar_cookie():
     """Both cookies travel in one jar; the scoped one wins on the /sub probe."""
-    import httpx
+    import httpx2
 
     app = _make_subpath_asgi_app()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://testserver"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="https://testserver"
     ) as client:
         await client.get("/sub/seed-both")
         response = await client.get("/sub/api/probe")
@@ -1309,11 +1309,11 @@ async def test_storage_cookie_asgi_subpath_scoped_cookie_wins_over_root_jar_cook
 @pytest.mark.filterwarnings("ignore:The `root_path` parameter is deprecated")
 async def test_storage_cookie_asgi_root_only_cookie_yields_none_on_subpath():
     """Only the root Path=/ cookie arrived → the /sub probe yields None."""
-    import httpx
+    import httpx2
 
     app = _make_subpath_asgi_app()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://testserver"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="https://testserver"
     ) as client:
         await client.get("/sub/seed-root-only")
         response = await client.get("/sub/api/probe")

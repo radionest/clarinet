@@ -217,7 +217,7 @@ def test_template_leaf_import_is_light():
     benchmark's business; the marker only keeps pytest-timeout's global 30 s
     from failing a cold interpreter under xdist load (#827). The package
     root's lazy exports are what keep ``clarinet.client`` / ``clarinet.models``
-    / ``httpx`` out of the graph.
+    / ``httpx2`` out of the graph.
     """
     import subprocess
     import sys
@@ -225,7 +225,7 @@ def test_template_leaf_import_is_light():
     code = (
         "import clarinet.files._template;"
         "import sys;"
-        "heavy = ('clarinet.files.facade', 'clarinet.client', 'clarinet.models', 'httpx');"
+        "heavy = ('clarinet.files.facade', 'clarinet.client', 'clarinet.models', 'httpx2');"
         "leaked = [m for m in heavy if m in sys.modules];"
         "assert not leaked, sorted(m for m in sys.modules if m.startswith('clarinet'))"
     )

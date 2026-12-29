@@ -21,7 +21,7 @@ def _run(code: str) -> None:
 def test_root_import_pulls_no_heavy_graph():
     _run(
         "import clarinet, sys;"
-        "heavy = [m for m in sys.modules if m == 'httpx' or m.startswith('clarinet.models')];"
+        "heavy = [m for m in sys.modules if m == 'httpx2' or m.startswith('clarinet.models')];"
         "assert not heavy, sorted(m for m in sys.modules if m.startswith('clarinet'));"
         "assert set(clarinet.__all__) <= set(dir(clarinet))"
     )

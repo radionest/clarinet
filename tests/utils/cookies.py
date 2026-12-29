@@ -1,6 +1,6 @@
-"""Shared httpx.AsyncClient cookie-forwarding patch.
+"""Shared httpx2.AsyncClient cookie-forwarding patch.
 
-httpx.AsyncClient sets cookies in its jar but does NOT automatically include
+httpx2.AsyncClient sets cookies in its jar but does NOT automatically include
 them as a ``Cookie`` header on subsequent requests when the request is issued
 through a custom transport (notably ASGITransport in test setups). This helper
 monkey-patches ``client.request`` to forward the jar's cookies on every call,
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 
 def patch_cookie_forwarding(client: AsyncClient) -> AsyncClient:

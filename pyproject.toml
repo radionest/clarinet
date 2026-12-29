@@ -35,7 +35,11 @@ dependencies = [
     "bcrypt>=4.0.1",
     "loguru>=0.7.0",
     "aiosqlite>=0.21.0",
-    "httpx>=0.28.1",
+    # Pydantic-maintained fork of httpx 0.28.1, same public API under the
+    # `httpx2` import name. Floored at 2.15.1: earlier releases rebuilt the
+    # default SSL context before every Linux handshake, and a reused client's
+    # CPU climbed over its lifetime on OpenSSL < 3.4 (pydantic/httpx2#1253).
+    "httpx2>=2.15.1",
     "aiofiles>=24.1.0",
     "fastapi-users>=13.0.0",
     "pynetdicom>=3.0.4",
@@ -91,11 +95,11 @@ dependencies = [
     # sphinx -> requests) goes in [tool.uv] constraint-dependencies instead,
     # so it doesn't become a runtime requirement.
     "aiohttp>=3.14.4",          # via taskiq; GHSA-28qf-cpwq-vmc2, GHSA-pw86-h8fm-j323 +15 more
-    "anyio>=4.14.2",            # via httpx/starlette/taskiq; GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp
-    "certifi>=2026.10.18",      # via httpx -> httpcore; GHSA-6q48-6c7w-9gw2
+    "anyio>=4.14.2",            # via httpx2/starlette/taskiq; GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp
+    "certifi>=2026.10.18",      # via requests; GHSA-6q48-6c7w-9gw2
     "cryptography>=50.0.0",     # via pyjwt[crypto] -> fastapi-users; GHSA-g6cj-pr64-35w5 (was GHSA-537c-gmf6-5ccf)
     "dnspython>=2.9.2",         # via fastapi-users -> email-validator; GHSA-vvf4-9x63-8xvv, GHSA-45c3-73f7-pv4m
-    "idna>=3.15",               # via anyio/httpx/yarl; GHSA-65pc-fj4g-8rjx
+    "idna>=3.15",               # via anyio/httpx2/yarl; GHSA-65pc-fj4g-8rjx
     "mako>=1.4.2",              # via alembic; GHSA-5639-2j2p-m4mx
     "multidict>=6.9.1",         # via aiohttp/yarl; GHSA-54p9-h82j-f925
     "pillow>=13.0.0",           # via scikit-image/imageio; GHSA-wqgw-9xfh-qf2g, GHSA-xcvg-w56q-r89m +41 more

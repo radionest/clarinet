@@ -2,7 +2,7 @@
 
 The ``client`` fixtures override ``get_async_session`` and the default engine is an
 in-memory ``StaticPool`` without ``checkedout()``, so neither can observe a connection
-held by a request; httpx's ``ASGITransport`` awaits the whole app and never returns from
+held by a request; httpx2's ``ASGITransport`` awaits the whole app and never returns from
 an endless stream; ``TestClient`` is sync-only and runs the app in another event loop.
 ``use_pool`` and ``Stream`` fill that gap: a dedicated engine with a real pool, and one
 in-flight request driven the way an ASGI server drives it.

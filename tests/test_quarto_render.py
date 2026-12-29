@@ -270,7 +270,7 @@ async def test_materialize_data_writes_csv_from_api(tmp_path: Path) -> None:
 
     assert (tmp_path / "data" / "rep1.csv").read_bytes() == b"\xef\xbb\xbfa,b\r\n1,2\r\n"
     assert (tmp_path / "data" / "rep2.csv").read_bytes() == b"\xef\xbb\xbfa,b\r\n1,2\r\n"
-    # Per-request timeout must cover the server-side SQL budget (httpx default
+    # Per-request timeout must cover the server-side SQL budget (httpx2 default
     # is seconds; report SQL may legally run for minutes).
     _, kwargs = client.download_report.call_args
     assert kwargs["request_timeout"] == settings.reports_query_timeout_seconds + 30

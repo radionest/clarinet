@@ -9,7 +9,7 @@ sharing only the password agree on the token.
 
 import hashlib
 
-import httpx
+import httpx2
 
 # Must match clarinet.settings._derive_service_token — duplicated here so the
 # test fails loudly if the algorithm changes on either side.
@@ -27,7 +27,7 @@ def _derive_token(password: str) -> str:
 
 
 def test_service_token_happy_path(
-    api_client: httpx.Client,
+    api_client: httpx2.Client,
     admin_password: str,
     admin_email: str,
 ) -> None:
@@ -40,14 +40,14 @@ def test_service_token_happy_path(
     assert response.json()["email"] == admin_email
 
 
-def test_service_token_wrong_password_rejected(api_client: httpx.Client) -> None:
+def test_service_token_wrong_password_rejected(api_client: httpx2.Client) -> None:
     """Token derived from a different admin_password is rejected with 401."""
     token = _derive_token("clarinet-acceptance-not-the-admin-password")
     response = api_client.get("/auth/me", headers={"X-Internal-Token": token})
     assert response.status_code == 401
 
 
-def test_service_token_garbage_value_rejected(api_client: httpx.Client) -> None:
+def test_service_token_garbage_value_rejected(api_client: httpx2.Client) -> None:
     """Random hex of the correct length is rejected with 401."""
     response = api_client.get("/auth/me", headers={"X-Internal-Token": "0" * 64})
     assert response.status_code == 401

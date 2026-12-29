@@ -63,6 +63,7 @@ select = [
     "Q",      # flake8-quotes
     "RUF",    # Ruff-specific rules
     "ASYNC",  # flake8-async
+    "TID251",  # flake8-tidy-imports banned-api
 ]
 
 ignore = [
@@ -89,6 +90,12 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 "tests/*" = ["ARG", "S101", "TCH"]
 "clarinet/**" = ["TCH"]
 "examples/*" = ["E402", "SIM105", "F841", "TCH", "RUF002", "RUF003", "E712"]
+
+[lint.flake8-tidy-imports.banned-api]
+# httpx2 is a fork of httpx with the same API but its own class hierarchy: an
+# `httpx` object fails the isinstance checks and the `except` clauses written
+# for its `httpx2` twin, so the two must never meet in one code path.
+"httpx".msg = "httpx is replaced by httpx2; import httpx2 instead"
 
 [format]
 # Like Black, use double quotes for strings.

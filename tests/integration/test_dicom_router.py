@@ -18,7 +18,7 @@ import pydicom
 import pytest
 import pytest_asyncio
 import requests
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 

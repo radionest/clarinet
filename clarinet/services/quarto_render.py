@@ -267,7 +267,7 @@ async def _materialize_data(
     statement timeout as a manual download — the renderer host needs neither
     DB credentials nor the ``*.sql`` files. The per-request timeout mirrors
     the server's SQL budget so a slow (but legal) report is not cut off by the
-    httpx default.
+    httpx2 default.
     """
     if not data_reports:
         return

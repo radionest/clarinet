@@ -16,7 +16,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs
 
-import httpx
+import httpx2
 import pytest
 
 from clarinet.services.pipeline import rabbitmq_cleanup
@@ -43,22 +43,22 @@ def _mock_management_api(
     """
     deleted: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         path, _, query = request.url.raw_path.decode().partition("?")
         if request.method == "GET" and path == "/api/queues/%2F":
             columns = parse_qs(query)["columns"][0].split(",")
-            return httpx.Response(200, json=[{c: q[c] for c in columns} for q in queues])
+            return httpx2.Response(200, json=[{c: q[c] for c in columns} for q in queues])
         if request.method == "GET" and path == "/api/exchanges/%2F":
-            return httpx.Response(200, json=[{"name": name} for name in exchanges])
+            return httpx2.Response(200, json=[{"name": name} for name in exchanges])
         assert request.method == "DELETE"
         deleted.append(path)
-        return httpx.Response(404 if path in missing else 204)
+        return httpx2.Response(404 if path in missing else 204)
 
-    client_cls = httpx.AsyncClient
+    client_cls = httpx2.AsyncClient
     monkeypatch.setattr(
-        rabbitmq_cleanup.httpx,
+        rabbitmq_cleanup.httpx2,
         "AsyncClient",
-        lambda **kwargs: client_cls(transport=httpx.MockTransport(handler), **kwargs),
+        lambda **kwargs: client_cls(transport=httpx2.MockTransport(handler), **kwargs),
     )
     return deleted
 
@@ -208,7 +208,7 @@ def test_sweep_runs_whenever_a_broker_suite_is_in_scope(
 
 
 def test_sweep_is_silent_when_the_broker_is_unreachable(sweep: AsyncMock) -> None:
-    sweep.side_effect = httpx.ConnectError("connection refused")
+    sweep.side_effect = httpx2.ConnectError("connection refused")
 
     conftest.pytest_configure(_config())
 
@@ -302,14 +302,14 @@ async def test_session_finalizer_is_silent_when_the_broker_is_unreachable(
 ) -> None:
     """A dead broker at teardown must not turn a green session into an error."""
 
-    def unreachable(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("connection refused")
+    def unreachable(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("connection refused")
 
-    client_cls = httpx.AsyncClient
+    client_cls = httpx2.AsyncClient
     monkeypatch.setattr(
-        rabbitmq_cleanup.httpx,
+        rabbitmq_cleanup.httpx2,
         "AsyncClient",
-        lambda **kwargs: client_cls(transport=httpx.MockTransport(unreachable), **kwargs),
+        lambda **kwargs: client_cls(transport=httpx2.MockTransport(unreachable), **kwargs),
     )
 
     await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")
@@ -322,18 +322,18 @@ async def test_session_finalizer_continues_after_a_transport_error_on_one_resour
     attempted: list[str] = []
     timed_out = "/api/queues/%2F/e2e_default_0b58adf2"
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         path = request.url.raw_path.decode().partition("?")[0]
         attempted.append(path)
         if path == timed_out:
-            raise httpx.ReadTimeout("timed out", request=request)
-        return httpx.Response(204)
+            raise httpx2.ReadTimeout("timed out", request=request)
+        return httpx2.Response(204)
 
-    client_cls = httpx.AsyncClient
+    client_cls = httpx2.AsyncClient
     monkeypatch.setattr(
-        rabbitmq_utils.httpx,
+        rabbitmq_utils.httpx2,
         "AsyncClient",
-        lambda **kwargs: client_cls(transport=httpx.MockTransport(handler), **kwargs),
+        lambda **kwargs: client_cls(transport=httpx2.MockTransport(handler), **kwargs),
     )
 
     await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")
@@ -355,19 +355,19 @@ async def test_delete_run_resources_overlaps_in_flight_requests(
     arrived = 0
     all_arrived = asyncio.Event()
 
-    async def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx2.Request) -> httpx2.Response:
         nonlocal arrived
         arrived += 1
         if arrived == expected:
             all_arrived.set()
         await asyncio.wait_for(all_arrived.wait(), timeout=2)
-        return httpx.Response(204)
+        return httpx2.Response(204)
 
-    client_cls = httpx.AsyncClient
+    client_cls = httpx2.AsyncClient
     monkeypatch.setattr(
-        rabbitmq_utils.httpx,
+        rabbitmq_utils.httpx2,
         "AsyncClient",
-        lambda **kwargs: client_cls(transport=httpx.MockTransport(handler), **kwargs),
+        lambda **kwargs: client_cls(transport=httpx2.MockTransport(handler), **kwargs),
     )
 
     await rabbitmq_utils.delete_run_resources(["e2e_default_0b58adf2"], "clarinet_e2e_0b58adf2")

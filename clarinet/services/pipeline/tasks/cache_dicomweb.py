@@ -237,7 +237,7 @@ async def _filter_series_to_fetch(
             series_map = {s.series_uid: s for s in study_read.series if s.series_uid}
         except ClarinetAPIError as exc:
             # Only the 404 race is benign. Auth misconfig (401/403),
-            # 5xx, and httpx-wrapped transport failures must propagate
+            # 5xx, and httpx2-wrapped transport failures must propagate
             # to RetryMiddleware → DLQ — silently re-fetching the whole
             # study on every failure would hide config drift behind
             # gigabytes of redundant PACS traffic.

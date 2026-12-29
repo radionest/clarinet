@@ -4,7 +4,7 @@ import time
 import uuid
 from typing import Any, cast
 
-import httpx
+import httpx2
 
 from clarinet.exceptions import SlicerConnectionError, SlicerError
 from clarinet.utils.logger import logger
@@ -22,7 +22,7 @@ class SlicerClient:
 
     def __init__(self, url: str, timeout: float = 10.0) -> None:
         self.url = url
-        self._client = httpx.AsyncClient(timeout=timeout)
+        self._client = httpx2.AsyncClient(timeout=timeout)
 
     async def execute(self, script: str) -> dict[str, Any]:
         """POST a Python script to Slicer for execution.
@@ -51,13 +51,13 @@ class SlicerClient:
                 content=script,
                 headers={"X-Request-Id": req_id},
             )
-        except httpx.ConnectError as e:
+        except httpx2.ConnectError as e:
             elapsed = time.perf_counter() - t0
             logger.error(
                 f"slicer.exec connect_error req_id={req_id} elapsed={elapsed:.2f}s url={self.url}"
             )
             raise SlicerConnectionError(f"Cannot connect to Slicer at {self.url}") from e
-        except httpx.TimeoutException as e:
+        except httpx2.TimeoutException as e:
             elapsed = time.perf_counter() - t0
             logger.error(
                 f"slicer.exec timeout req_id={req_id} elapsed={elapsed:.2f}s "

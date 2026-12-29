@@ -1,7 +1,7 @@
 """Endpoint tests for GET /api/events (SSE stream).
 
 The stream itself is driven at ASGI level against a dedicated pooled engine
-(``tests.utils.asgi_probe``): httpx's ASGITransport awaits the whole app and the ``client``
+(``tests.utils.asgi_probe``): httpx2's ASGITransport awaits the whole app and the ``client``
 fixtures override ``get_async_session``, so neither can observe a connection held by a
 request. The generator's queue handling is covered by the bus unit tests.
 """

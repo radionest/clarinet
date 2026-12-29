@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from clarinet.models import DicomQueryLevel
 from tests.utils.factories import make_record_type

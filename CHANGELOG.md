@@ -95,6 +95,27 @@
 
 ### Breaking
 
+- **`httpx` is replaced by `httpx2` as Clarinet's HTTP client.** `httpx2`
+  is the Pydantic-maintained fork of httpx 0.28.1: the same public API
+  under its own import name, which Starlette's `TestClient` already
+  prefers and FastAPI ships in its `standard` extra. `ClarinetClient`,
+  `SlicerClient`, the Loki log sink and the RabbitMQ Management API
+  helpers all build and catch `httpx2` objects now, and `httpx` and
+  `httpcore` leave the dependency tree. The two packages share no classes:
+  `except httpx.ReadTimeout` does not catch what an `httpx2` client raises,
+  and an `httpx.Timeout` does not pass for `ClarinetClient(timeout=...)`.
+  **Downstream migration:** code that uses the `ClarinetClient.client`
+  handle, builds its `timeout`, reads the responses it returns or catches a
+  transport exception imports `httpx2` instead of `httpx` and declares
+  `httpx2` among its own dependencies; `ClarinetAPIError`, which wraps
+  every transport failure of a `ClarinetClient` request, is unchanged. Two
+  behaviour differences come with the fork. TLS verification loads the
+  operating system's trust store instead of certifi's bundled roots —
+  `SSL_CERT_FILE` / `SSL_CERT_DIR` and `verify_ssl=False` still work, but
+  a private CA that was trusted by upgrading certifi now has to be
+  installed into the system store. The default User-Agent is
+  `python-httpx2/<version>`, and the library's loggers are `httpx2` and
+  `httpcore2.*`.
 - **formosh 0.11.0 drops the `x-*` schema extensions.** `x-widget`, `x-accept`,
   `x-max-file-size`, `x-addable` and `x-removable` on JSON Schema nodes are
   ignored — formosh logs one `console.warn` naming the paths where it found

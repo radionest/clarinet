@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from clarinet.models.base import DicomQueryLevel, RecordStatus
 from clarinet.models.record import RecordType

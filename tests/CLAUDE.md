@@ -25,7 +25,7 @@ E2E: `tests/e2e/test_slicer_pacs_workflow.py` — Slicer ↔ PACS (C-GET/C-MOVE)
 - Mock external dependencies
 - Use fixtures (defined in `conftest.py`) for code reuse
 - All async tests need `@pytest.mark.asyncio`
-- Use `AsyncClient` from httpx for API testing
+- Use `AsyncClient` from httpx2 for API testing
 - `pytest.mark.pipeline` marker for tests requiring RabbitMQ (auto-skip when unreachable)
 
 ## Auth Fixtures Reference
@@ -156,7 +156,7 @@ Mix sync (`make_*`) and async (`*Factory.create_*`) freely — sync factories pr
 
 ### Fixture Hierarchy
 
-`test_engine` (session) → `test_session` (function, DELETE cleanup) → `client` (function, httpx).
+`test_engine` (session) → `test_session` (function, DELETE cleanup) → `client` (function, httpx2).
 `fresh_session` — clean identity map, simulates production (catches illegal lazy loads).
 
 ### Expected Status Codes

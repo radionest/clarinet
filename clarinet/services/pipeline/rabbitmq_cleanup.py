@@ -8,7 +8,7 @@ from production queues during task-name migrations.
 from typing import Any
 from urllib.parse import quote
 
-import httpx
+import httpx2
 
 from clarinet.utils.logger import logger
 
@@ -33,7 +33,7 @@ async def list_test_queues(base_url: str, auth: tuple[str, str]) -> list[dict[st
         One ``{"name": ..., "consumers": ...}`` entry per test queue matching
         known prefixes.
     """
-    async with httpx.AsyncClient(auth=auth, timeout=10) as client:
+    async with httpx2.AsyncClient(auth=auth, timeout=10) as client:
         resp = await client.get(f"{base_url}/api/queues/%2F?columns=name,consumers")
         resp.raise_for_status()
         return [q for q in resp.json() if q["name"].startswith(TEST_QUEUE_PREFIXES)]
@@ -49,7 +49,7 @@ async def list_test_exchanges(base_url: str, auth: tuple[str, str]) -> list[str]
     Returns:
         List of test exchange names matching known prefixes.
     """
-    async with httpx.AsyncClient(auth=auth, timeout=10) as client:
+    async with httpx2.AsyncClient(auth=auth, timeout=10) as client:
         resp = await client.get(f"{base_url}/api/exchanges/%2F?columns=name")
         resp.raise_for_status()
         return [e["name"] for e in resp.json() if e["name"].startswith(TEST_EXCHANGE_PREFIXES)]
@@ -65,7 +65,7 @@ async def get_queue_stats(base_url: str, auth: tuple[str, str]) -> dict[str, int
     Returns:
         Dict with total_queues, test_queues, total_exchanges, test_exchanges counts.
     """
-    async with httpx.AsyncClient(auth=auth, timeout=10) as client:
+    async with httpx2.AsyncClient(auth=auth, timeout=10) as client:
         q_resp = await client.get(f"{base_url}/api/queues/%2F?columns=name,messages,consumers")
         q_resp.raise_for_status()
         queues = q_resp.json()
@@ -127,7 +127,7 @@ async def cleanup_test_resources(
         }
 
     deleted_q = deleted_e = 0
-    async with httpx.AsyncClient(auth=auth, timeout=10) as client:
+    async with httpx2.AsyncClient(auth=auth, timeout=10) as client:
         for name in queue_names:
             encoded = quote(name, safe="")
             try:
@@ -175,7 +175,7 @@ async def purge_queue_messages(
     Returns:
         Dict with ``queues_purged`` count and ``messages_purged`` total.
     """
-    async with httpx.AsyncClient(auth=auth, timeout=10) as client:
+    async with httpx2.AsyncClient(auth=auth, timeout=10) as client:
         resp = await client.get(f"{base_url}/api/queues/%2F?columns=name,messages")
         resp.raise_for_status()
         all_queues = resp.json()
@@ -201,7 +201,7 @@ async def purge_queue_messages(
 
     purged = 0
     total_messages = 0
-    async with httpx.AsyncClient(auth=auth, timeout=10) as client:
+    async with httpx2.AsyncClient(auth=auth, timeout=10) as client:
         for q in targets:
             encoded = quote(q["name"], safe="")
             try:

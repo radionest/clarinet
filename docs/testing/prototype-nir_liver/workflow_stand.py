@@ -2,7 +2,7 @@
 
 ``Stand`` wraps the three things the test needs against a deployed stand:
 
-* the HTTP API (httpx, logged in as the admin superuser),
+* the HTTP API (httpx2, logged in as the admin superuser),
 * SSH/SCP into the VM (place synthetic files, run ``stand_tool.py``),
 * small workflow helpers (wait for record states, submit data, inject a
   segmentation at the record's resolved on-disk path).
@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 
 STORAGE_ROOT = "/var/lib/clarinet/data"
 VM_TOOL = "/tmp/stand_tool.py"
@@ -50,11 +50,11 @@ class Stand:
     known_hosts: str | None = None
     pacs_http: str = "http://localhost:8042"
     pacs_auth: str = "orthanc:orthanc"
-    _client: httpx.Client = field(init=False)
+    _client: httpx2.Client = field(init=False)
     _admin_uuid: str | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
-        self._client = httpx.Client(verify=False, timeout=60.0)
+        self._client = httpx2.Client(verify=False, timeout=60.0)
         self.login()
         self._ship_tool()
 
@@ -72,7 +72,7 @@ class Stand:
         if r.status_code != 204:
             raise StandError(f"login failed: {r.status_code} {r.text}")
 
-    def _req(self, method: str, path: str, **kw: Any) -> httpx.Response:
+    def _req(self, method: str, path: str, **kw: Any) -> httpx2.Response:
         return self._client.request(method, f"{self.api}{path}", **kw)
 
     def get(self, path: str, **kw: Any) -> Any:
@@ -80,12 +80,14 @@ class Stand:
         r.raise_for_status()
         return r.json()
 
-    def post(self, path: str, *, expect: int | tuple[int, ...] = 200, **kw: Any) -> httpx.Response:
+    def post(self, path: str, *, expect: int | tuple[int, ...] = 200, **kw: Any) -> httpx2.Response:
         r = self._req("POST", path, **kw)
         _expect(r, expect)
         return r
 
-    def patch(self, path: str, *, expect: int | tuple[int, ...] = 200, **kw: Any) -> httpx.Response:
+    def patch(
+        self, path: str, *, expect: int | tuple[int, ...] = 200, **kw: Any
+    ) -> httpx2.Response:
         r = self._req("PATCH", path, **kw)
         _expect(r, expect)
         return r
@@ -322,7 +324,7 @@ class Stand:
         self._client.close()
 
 
-def _expect(r: httpx.Response, expect: int | tuple[int, ...]) -> None:
+def _expect(r: httpx2.Response, expect: int | tuple[int, ...]) -> None:
     codes = (expect,) if isinstance(expect, int) else expect
     if r.status_code not in codes:
         raise StandError(f"{r.request.method} {r.request.url} → {r.status_code} {r.text}")

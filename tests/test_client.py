@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -770,8 +770,8 @@ class TestRetryOn401:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
-                return httpx.Response(401, text="Unauthorized")
-            return httpx.Response(200, json={"ok": True})
+                return httpx2.Response(401, text="Unauthorized")
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient(
             "http://test", username="admin@test.com", password="secret", auto_login=False
@@ -792,7 +792,7 @@ class TestRetryOn401:
         """401 on /auth/ endpoints raises immediately without retry."""
 
         async def mock_request(method, url, **kwargs):
-            return httpx.Response(401, text="Unauthorized")
+            return httpx2.Response(401, text="Unauthorized")
 
         client = ClarinetClient(
             "http://test", username="admin@test.com", password="secret", auto_login=False
@@ -814,7 +814,7 @@ class TestRetryOn401:
         """401 without credentials raises immediately without retry."""
 
         async def mock_request(method, url, **kwargs):
-            return httpx.Response(401, text="Unauthorized")
+            return httpx2.Response(401, text="Unauthorized")
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -830,7 +830,7 @@ class TestRetryOn401:
         """If re-login succeeds but second request also returns 401, raises."""
 
         async def mock_request(method, url, **kwargs):
-            return httpx.Response(401, text="Unauthorized")
+            return httpx2.Response(401, text="Unauthorized")
 
         client = ClarinetClient(
             "http://test", username="admin@test.com", password="secret", auto_login=False
@@ -859,7 +859,7 @@ class TestJSONSerialization:
             captured["content"] = kwargs.get("content", b"")
             captured["content_type"] = kwargs.get("headers", {}).get("Content-Type", "")
             assert "json" not in kwargs, "client should not pass json= after the content rewrite"
-            return httpx.Response(200, json={"ok": True})
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -987,7 +987,7 @@ class TestJSONSerialization:
 
         async def mock_request(method, url, **kwargs):
             captured.update(kwargs)
-            return httpx.Response(200, json={"ok": True})
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -1005,7 +1005,7 @@ class TestJSONSerialization:
 
         async def mock_request(method, url, **kwargs):
             captured.update(kwargs)
-            return httpx.Response(200, json={"ok": True})
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -1029,7 +1029,7 @@ class TestJSONSerialization:
 
         async def mock_request(method, url, **kwargs):
             captured.update(kwargs)
-            return httpx.Response(200, json={"ok": True})
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -1048,12 +1048,12 @@ class TestJSONSerialization:
 
     @pytest.mark.asyncio
     async def test_request_headers_as_list_of_tuples(self) -> None:
-        """httpx accepts headers= as a list of tuples — _request must handle it."""
+        """httpx2 accepts headers= as a list of tuples — _request must handle it."""
         captured: dict[str, object] = {}
 
         async def mock_request(method, url, **kwargs):
             captured.update(kwargs)
-            return httpx.Response(200, json={"ok": True})
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -1071,13 +1071,13 @@ class TestJSONSerialization:
         assert headers["Content-Type"] == "application/json"
 
     @pytest.mark.asyncio
-    async def test_request_headers_as_httpx_headers_instance(self) -> None:
-        """httpx.Headers instance from caller must be respected as-is."""
+    async def test_request_headers_as_httpx2_headers_instance(self) -> None:
+        """httpx2.Headers instance from caller must be respected as-is."""
         captured: dict[str, object] = {}
 
         async def mock_request(method, url, **kwargs):
             captured.update(kwargs)
-            return httpx.Response(200, json={"ok": True})
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -1087,7 +1087,7 @@ class TestJSONSerialization:
             "POST",
             "/records/42/data",
             json={"k": "v"},
-            headers=httpx.Headers({"X-Trace": "abc"}),
+            headers=httpx2.Headers({"X-Trace": "abc"}),
         )
 
         headers = captured["headers"]
@@ -1096,10 +1096,10 @@ class TestJSONSerialization:
 
     @pytest.mark.asyncio
     async def test_request_rejects_simultaneous_json_and_content(self) -> None:
-        """httpx forbids json= + content= together; client must fail loudly, not overwrite."""
+        """httpx2 forbids json= + content= together; client must fail loudly, not overwrite."""
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
-        client.client.request = AsyncMock(return_value=httpx.Response(200, json={"ok": True}))
+        client.client.request = AsyncMock(return_value=httpx2.Response(200, json={"ok": True}))
 
         with pytest.raises(TypeError, match="either json= or content="):
             await client._request(
@@ -1118,7 +1118,7 @@ class TestJSONSerialization:
 
         async def mock_request(method, url, **kwargs):
             captured.update(kwargs)
-            return httpx.Response(200, json={"ok": True})
+            return httpx2.Response(200, json={"ok": True})
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -1132,7 +1132,7 @@ class TestJSONSerialization:
         )
 
         headers = captured["headers"]
-        # httpx.Headers normalizes to a single case-insensitive entry.
+        # httpx2.Headers normalizes to a single case-insensitive entry.
         assert headers["Content-Type"] == "application/xml"
         assert headers["content-type"] == "application/xml"
 
@@ -1143,7 +1143,7 @@ async def test_get_worker_fingerprint(monkeypatch) -> None:
 
     async def fake_request(method, endpoint, **kwargs):
         assert (method, endpoint) == ("GET", "/pipelines/fingerprint")
-        return httpx.Response(200, json={"fingerprint": "1.0:abc"})
+        return httpx2.Response(200, json={"fingerprint": "1.0:abc"})
 
     monkeypatch.setattr(client, "_request", fake_request)
     try:
@@ -1158,7 +1158,7 @@ async def test_get_worker_fingerprint_missing_field(monkeypatch) -> None:
     client = ClarinetClient("http://x/api", service_token="t", auto_login=False)
 
     async def fake_request(method, endpoint, **kwargs):
-        return httpx.Response(200, json={"unexpected": "shape"})
+        return httpx2.Response(200, json={"unexpected": "shape"})
 
     monkeypatch.setattr(client, "_request", fake_request)
     try:
@@ -1179,7 +1179,7 @@ class TestDownloadReport:
             captured["method"] = method
             captured["url"] = url
             captured.update(kwargs)
-            return httpx.Response(200, content=b"\xef\xbb\xbfa,b\r\n1,2\r\n")
+            return httpx2.Response(200, content=b"\xef\xbb\xbfa,b\r\n1,2\r\n")
 
         client = ClarinetClient("http://test/api", auto_login=False)
         client.client = AsyncMock()
@@ -1191,19 +1191,19 @@ class TestDownloadReport:
         assert captured["method"] == "GET"
         assert str(captured["url"]).endswith("/admin/reports/monthly_summary/download")
         assert captured["params"] == {"format": "csv"}
-        # The explicit per-request timeout must reach httpx (report SQL may
+        # The explicit per-request timeout must reach httpx2 (report SQL may
         # run for minutes — far beyond the client default).
         assert captured["timeout"] == 330
 
 
 class TestClientTimeout:
-    """The client owns an explicit httpx timeout instead of httpx's 5 s default (#586)."""
+    """The client owns an explicit httpx2 timeout instead of httpx2's 5 s default (#586)."""
 
     @pytest.mark.asyncio
     async def test_default_timeout_is_explicit(self) -> None:
         client = ClarinetClient("http://test", auto_login=False)
         try:
-            assert client.client.timeout == httpx.Timeout(60.0, connect=5.0)
+            assert client.client.timeout == httpx2.Timeout(60.0, connect=5.0)
         finally:
             await client.close()
 
@@ -1211,16 +1211,16 @@ class TestClientTimeout:
     async def test_timeout_override_reaches_httpx(self) -> None:
         client = ClarinetClient("http://test", auto_login=False, timeout=300)
         try:
-            assert client.client.timeout == httpx.Timeout(300)
+            assert client.client.timeout == httpx2.Timeout(300)
         finally:
             await client.close()
 
     @pytest.mark.asyncio
     async def test_transport_error_names_exception_class(self) -> None:
-        """``str(httpx.ReadTimeout(""))`` is empty — the wrapped error must still say what happened."""
+        """``str(httpx2.ReadTimeout(""))`` is empty — the wrapped error must still say what happened."""
 
         async def mock_request(method, url, **kwargs):
-            raise httpx.ReadTimeout("")
+            raise httpx2.ReadTimeout("")
 
         client = ClarinetClient("http://test", auto_login=False)
         client.client = AsyncMock()
@@ -1238,12 +1238,12 @@ PASSWORD = "correct-horse-482"
 
 
 def _offline_client(
-    handler: Callable[[httpx.Request], httpx.Response], *, log_requests: bool = True
+    handler: Callable[[httpx2.Request], httpx2.Response], *, log_requests: bool = True
 ) -> ClarinetClient:
     """A client whose transport answers from ``handler`` — no server, no network."""
     client = ClarinetClient("http://test", auto_login=False, log_requests=log_requests)
-    client.client = httpx.AsyncClient(
-        base_url="http://test", transport=httpx.MockTransport(handler)
+    client.client = httpx2.AsyncClient(
+        base_url="http://test", transport=httpx2.MockTransport(handler)
     )
     return client
 
@@ -1264,8 +1264,8 @@ class TestLogRequests:
     async def test_request_and_response_logs_carry_no_payload(
         self, captured_records: list[dict]
     ) -> None:
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(
                 200, json={"items": [{"id": 1, "patient_id": MRN, "patient_name": PATIENT_NAME}]}
             )
 
@@ -1295,7 +1295,7 @@ class TestLogRequests:
     async def test_login_password_never_reaches_log_records(
         self, captured_records: list[dict], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        async with _offline_client(lambda request: httpx.Response(204)) as client:
+        async with _offline_client(lambda request: httpx2.Response(204)) as client:
             monkeypatch.setattr(client, "get_me", AsyncMock(return_value=None))
             await client.login(username="doctor@example.test", password=PASSWORD)
 
@@ -1305,7 +1305,7 @@ class TestLogRequests:
     @pytest.mark.asyncio
     async def test_no_request_logs_when_disabled(self, captured_records: list[dict]) -> None:
         async with _offline_client(
-            lambda request: httpx.Response(200), log_requests=False
+            lambda request: httpx2.Response(200), log_requests=False
         ) as client:
             await client._request("GET", f"/patients/{MRN}")
 

@@ -25,7 +25,7 @@
 ```text
             ┌─────────────────────────────────────────────────────────────┐
             │ ХОСТ (WSL/Linux) — управляющий узел                          │
-            │  • pytest-клиент = Stand driver (httpx + ssh/scp)            │
+            │  • pytest-клиент = Stand driver (httpx2 + ssh/scp)           │
             │  • headless 3D Slicer (порт 2016) — реальные Slicer-стадии   │
             │  • прогон сценария, ассершены, ожидания состояний            │
             └───┬───────────────────┬───────────────────┬─────────────────┘
@@ -252,7 +252,7 @@ fixtures/<project>/<version>/
 | `setup_stand.sh` (c-get, dicom-worker, Orthanc-модальность) | в роль-провижн VM-PACS/VM-WORKER (3.1) |
 
 Модули:
-- `stand/driver.py` — класс `Stand` (httpx + ssh/scp + `wait_record`/`wait_record_data`), всё из конфигурации.
+- `stand/driver.py` — класс `Stand` (httpx2 + ssh/scp + `wait_record`/`wait_record_data`), всё из конфигурации.
 - `stand/tool.py` — VM-side (`FileRepository.resolve_file`, NIfTI-геометрия, синтез `.seg.nrrd` под seg-классы проекта).
 - `stand/conftest.py` — фикстуры `stand` (топология из env), `project_fixture` (загрузка `manifest.toml`).
 - generic-драйвер `stand/runner.py` — проходит spine из manifest, на каждой стадии вызывает per-project хук.
@@ -315,9 +315,9 @@ branches = ["segment-ct-single", "segment-ct-with-archive"]
 
 `scenario.py` (тонкий, per-project) — только то, что нельзя декларативно:
 ```python
-def submit_mdk_conclusion(stand, record): ...      # данные формы (lesion fields)
-def submit_pathomorphology(stand, record): ...     # mandard_trg, margin_status, ...
-def assert_resection_report(stand, record): ...    # кастомные проверки (lesion→cluster покрытие)
+def submit_mdk_conclusion(stand, record): ...  # данные формы (lesion fields)
+def submit_pathomorphology(stand, record): ...  # mandard_trg, margin_status, ...
+def assert_resection_report(stand, record): ...  # кастомные проверки (lesion→cluster покрытие)
 ```
 
 **Покрытие гонок** — харнесс даёт примитивы:

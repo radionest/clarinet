@@ -4,7 +4,7 @@ import json
 from datetime import UTC, datetime
 
 import pytest
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from clarinet.models.record import RecordStatus, RecordType
 from tests.utils.factories import make_patient

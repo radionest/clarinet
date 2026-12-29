@@ -12,7 +12,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-import httpx
+import httpx2
 
 from clarinet.models import (
     Patient,
@@ -47,10 +47,10 @@ StudyRead.model_rebuild()
 SeriesRead.model_rebuild()
 RecordRead.model_rebuild()
 
-# httpx defaults to 5 s per phase — one ``iter_records`` page at batch=500
+# httpx2 defaults to 5 s per phase — one ``iter_records`` page at batch=500
 # already exceeds that on record types costing >10 ms/record to serialize
 # (#586). Connect stays short so a dead host still fails fast.
-DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
+DEFAULT_TIMEOUT = httpx2.Timeout(60.0, connect=5.0)
 
 # Path segments that are static route words. Any other segment of a request
 # URL may be an identifier (record id, patient_id/MRN, study or series UID), so
@@ -172,7 +172,7 @@ class ClarinetClient:
         log_requests: bool = False,
         verify_ssl: bool = True,
         service_token: str | None = None,
-        timeout: float | httpx.Timeout | None = DEFAULT_TIMEOUT,
+        timeout: float | httpx2.Timeout | None = DEFAULT_TIMEOUT,
     ) -> None:
         """Initialize Clarinet client.
 
@@ -191,10 +191,10 @@ class ClarinetClient:
             service_token: Static service token for internal clients. When set,
                           sent as X-Internal-Token header — no login() needed,
                           no AccessToken created in DB.
-            timeout: httpx timeout for every request (default: 60 s read/write,
+            timeout: httpx2 timeout for every request (default: 60 s read/write,
                     5 s connect). A bare float sets every phase, connect
                     included — to raise only the read budget for slow record
-                    types pass ``httpx.Timeout(300, connect=5)``. ``None``
+                    types pass ``httpx2.Timeout(300, connect=5)``. ``None``
                     disables timeouts entirely.
         """
         self.base_url = base_url.rstrip("/")
@@ -204,7 +204,7 @@ class ClarinetClient:
         self.service_token = service_token
 
         # Create async HTTP client with cookie jar for session management
-        self.client = httpx.AsyncClient(
+        self.client = httpx2.AsyncClient(
             base_url=self.base_url, follow_redirects=True, verify=verify_ssl, timeout=timeout
         )
 
@@ -247,7 +247,7 @@ class ClarinetClient:
                 message += f" {label}=[{', '.join(sorted(str(key) for key in value))}]"
         logger.debug(message)
 
-    def _log_response(self, response: httpx.Response) -> None:
+    def _log_response(self, response: httpx2.Response) -> None:
         """Log response status and size if logging is enabled — never the body (#482)."""
         if self.log_requests:
             logger.debug(
@@ -261,7 +261,7 @@ class ClarinetClient:
         raise_for_status: bool = True,
         _retried: bool = False,
         **kwargs: Any,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Make HTTP request to API.
 
         Args:
@@ -269,7 +269,7 @@ class ClarinetClient:
             endpoint: API endpoint (e.g., "/auth/login")
             raise_for_status: Raise exception on HTTP errors
             _retried: Internal flag to prevent infinite retry loops.
-            **kwargs: Additional arguments passed to httpx request
+            **kwargs: Additional arguments passed to httpx2 request
 
         Returns:
             HTTP response
@@ -284,16 +284,16 @@ class ClarinetClient:
         self._log_request(method, endpoint, **kwargs)
 
         # Serialize JSON via jiter so UUID/datetime values from caller dicts
-        # don't crash on stdlib json's encoder (httpx default). Normalize headers
-        # through httpx.Headers so list-of-tuples / httpx.Headers callers work and
+        # don't crash on stdlib json's encoder (httpx2 default). Normalize headers
+        # through httpx2.Headers so list-of-tuples / httpx2.Headers callers work and
         # a caller-supplied Content-Type (any case) wins over our default.
         if "json" in kwargs:
             if "content" in kwargs:
-                # httpx forbids passing both — fail loudly instead of silently
+                # httpx2 forbids passing both — fail loudly instead of silently
                 # overwriting the caller's binary content with our JSON body.
                 raise TypeError("ClarinetClient._request: pass either json= or content=, not both")
             kwargs["content"] = json_dumps_bytes(kwargs.pop("json"))
-            headers = httpx.Headers(kwargs.get("headers") or {})
+            headers = httpx2.Headers(kwargs.get("headers") or {})
             headers.setdefault("Content-Type", "application/json")
             kwargs["headers"] = headers
 
@@ -365,8 +365,8 @@ class ClarinetClient:
 
             return response
 
-        except httpx.HTTPError as e:
-            # repr, not str: ``httpx.ReadTimeout.__str__()`` is empty (#586).
+        except httpx2.HTTPError as e:
+            # repr, not str: ``httpx2.ReadTimeout.__str__()`` is empty (#586).
             logger.error(f"HTTP error during request: {e!r}")
             raise ClarinetAPIError(f"HTTP error: {e!r}") from e
 
@@ -1336,7 +1336,7 @@ class ClarinetClient:
         Args:
             name: Report name (the ``*.sql`` file stem).
             report_format: ``csv`` (default) or ``xlsx``.
-            request_timeout: Per-request httpx timeout in seconds. Report SQL
+            request_timeout: Per-request httpx2 timeout in seconds. Report SQL
                 may legally run up to the server's
                 ``reports_query_timeout_seconds`` (minutes), far beyond the
                 client default — pass a matching value.

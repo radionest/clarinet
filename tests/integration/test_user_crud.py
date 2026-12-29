@@ -3,7 +3,7 @@
 from uuid import uuid4
 
 import pytest
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 from sqlmodel import select
 
 from clarinet.models.user import User, UserRole

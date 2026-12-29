@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 from loguru import logger as _logger
 
@@ -314,7 +314,7 @@ class TestLokiSink:
         from clarinet.utils.logger import _LokiSink
 
         sink = _LokiSink(url="http://localhost:3100/loki/api/v1/push")
-        mock_response = MagicMock(spec=httpx.Response)
+        mock_response = MagicMock(spec=httpx2.Response)
         mock_response.raise_for_status = MagicMock()
 
         buf = StringIO()
@@ -345,7 +345,7 @@ class TestLokiSink:
             url="http://localhost:3100/loki/api/v1/push",
             labels={"env": "test", "host": "server1"},
         )
-        mock_response = MagicMock(spec=httpx.Response)
+        mock_response = MagicMock(spec=httpx2.Response)
         mock_response.raise_for_status = MagicMock()
 
         with patch.object(sink._client, "post", return_value=mock_response) as mock_post:
@@ -364,7 +364,7 @@ class TestLokiSink:
         from clarinet.utils.logger import _LokiSink
 
         sink = _LokiSink(url="http://localhost:3100/loki/api/v1/push")
-        mock_response = MagicMock(spec=httpx.Response)
+        mock_response = MagicMock(spec=httpx2.Response)
         mock_response.raise_for_status = MagicMock()
 
         with patch.object(sink._client, "post", return_value=mock_response) as mock_post:
@@ -383,7 +383,7 @@ class TestLokiSink:
 
         sink = _LokiSink(url="http://localhost:3100/loki/api/v1/push")
 
-        with patch.object(sink._client, "post", side_effect=httpx.ConnectError("refused")):
+        with patch.object(sink._client, "post", side_effect=httpx2.ConnectError("refused")):
             _logger.remove()
             _logger.add(sink, format="{message}", level="DEBUG", enqueue=False)
             # Should not raise

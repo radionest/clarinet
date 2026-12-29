@@ -10,7 +10,7 @@ HTTP-based integration with **3D Slicer** desktop application. Sends Python scri
 
 | File | Role |
 |------|------|
-| `client.py` | `SlicerClient` — async httpx wrapper for Slicer HTTP API |
+| `client.py` | `SlicerClient` — async httpx2 wrapper for Slicer HTTP API |
 | `service.py` | `SlicerService` — orchestrator: prepends helper DSL + context vars to scripts |
 | `helper.py` | `SlicerHelper` DSL — runs **inside Slicer**, not in Clarinet. Read as text and sent as script payload |
 | `context.py` | `build_slicer_context()` (sync) + `build_slicer_context_async()` (async, with hydration) |

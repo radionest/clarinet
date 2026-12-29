@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from tests.config import RABBITMQ_URL
 from tests.utils.rabbitmq import delete_run_resources, skip_unless_rabbitmq_reachable

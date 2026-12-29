@@ -13,7 +13,7 @@
   `nir_liver`, на котором основан обобщённый харнесс. **Референс-снимок, не активный CI-тест**
   (захардкожен под `nir_liver`; секреты и целевые хосты — только через env-переменные):
   - `test_workflow.py` — сценарий-DAG (13 стадий хребта, от поступления исследования до патоморфологии)
-  - `workflow_stand.py` — host-side driver `Stand` (httpx + ssh/scp + ожидания состояний/данных)
+  - `workflow_stand.py` — host-side driver `Stand` (httpx2 + ssh/scp + ожидания состояний/данных)
   - `stand_tool.py` — VM-side tool (резолв путей через `FileRepository`, геометрия NIfTI, синтез `.seg.nrrd`)
   - `setup_stand.sh` — провижн стенда (c-get, dicom-worker, регистрация Orthanc-модальности)
   - `conftest.py`, `README.md` — фикстуры и описание прототипа

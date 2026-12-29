@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 from sqlmodel import select
 
 from clarinet.models.base import RecordStatus

@@ -50,7 +50,7 @@ def test_ohif_serves_files_inside_its_directory(ohif_client):
     assert ohif_client.get("/ohif/asset.js").text == "ohif asset"
 
 
-# httpx normalizes a literal "..", so the dots are percent-encoded; the ASGI
+# httpx2 normalizes a literal "..", so the dots are percent-encoded; the ASGI
 # server decodes them before routing, exactly like a raw client request.
 @pytest.mark.parametrize("path", ["/ohif/%2e%2e/secret.txt", "/ohif/..%2fsecret.txt"])
 def test_ohif_does_not_serve_files_outside_its_directory(ohif_client, path):

@@ -71,7 +71,7 @@ async def pipeline_clarinet_client(
     Shares the test database session so pipeline definitions seeded in tests
     are visible to the client via the FastAPI app.
     """
-    from httpx import ASGITransport, AsyncClient
+    from httpx2 import ASGITransport, AsyncClient
 
     from clarinet.api.app import app
     from clarinet.utils.database import get_async_session
@@ -244,7 +244,7 @@ async def _purge_test_queues(
 
     from urllib.parse import quote
 
-    import httpx
+    import httpx2
 
     from tests.config import RABBITMQ_MANAGEMENT_URL
 
@@ -252,7 +252,7 @@ async def _purge_test_queues(
         all_queue_names = list(test_queues.values())
         for name in list(all_queue_names):
             all_queue_names.append(f"{name}.delay")
-        async with httpx.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
+        async with httpx2.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
             for queue_name in all_queue_names:
                 encoded = quote(queue_name, safe="")
                 with contextlib.suppress(Exception):

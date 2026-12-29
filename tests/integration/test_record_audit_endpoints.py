@@ -1,7 +1,7 @@
 """Integration tests for the record audit trail endpoints."""
 
 import pytest
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from clarinet.models import DicomQueryLevel, RecordEvent
 from tests.utils.factories import make_record_type

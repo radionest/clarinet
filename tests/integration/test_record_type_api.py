@@ -2,7 +2,7 @@
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from clarinet.models.file_schema import FileDefinitionRead
 from clarinet.models.record import RecordType

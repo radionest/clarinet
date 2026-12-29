@@ -13,7 +13,7 @@ import pytest_asyncio
 from cachetools import TTLCache
 from fastapi import HTTPException
 from fastapi_users.exceptions import UserNotExists
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from pydantic import SecretStr
 
 from clarinet.api import auth_config

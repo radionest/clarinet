@@ -62,7 +62,7 @@ def mock_client():
     auto-creating a mock and reporting "not_called".
 
     Instance-only attrs (`_authenticated`, `service_token`, nested
-    `client` httpx handle) aren't visible to `spec=Class`, so we set them
+    `client` httpx2 handle) aren't visible to `spec=Class`, so we set them
     explicitly to satisfy `RecordFlowEngine._ensure_authenticated` and
     `_ensure_api_reachable`.
     """
@@ -70,7 +70,7 @@ def mock_client():
     client.find_records.return_value = []
     client._authenticated = True
     client.service_token = None
-    client.client = AsyncMock()  # nested httpx-style mock for /health probe
+    client.client = AsyncMock()  # nested httpx2-style mock for /health probe
     return client
 
 

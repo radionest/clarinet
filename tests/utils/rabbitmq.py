@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import quote
 
-import httpx
+import httpx2
 import pytest
 
 from clarinet.services.pipeline.rabbitmq_cleanup import cleanup_test_resources
@@ -82,7 +82,7 @@ async def delete_run_resources(queue_names: Iterable[str], exchange_name: str) -
 
     Silent when RabbitMQ is unreachable: a dead broker has nothing to delete.
     Deletes run concurrently via ``asyncio.gather`` and each suppresses
-    ``httpx.TransportError`` so one slow or dropped request neither skips nor
+    ``httpx2.TransportError`` so one slow or dropped request neither skips nor
     serially delays the rest. Concurrency matters on Windows CI unit runs
     (no broker listening): one dead ``localhost`` connect takes ~4 s there,
     so 9 sequential connects exceed pytest's 30 s timeout during session
@@ -95,12 +95,12 @@ async def delete_run_resources(queue_names: Iterable[str], exchange_name: str) -
         for name in names
     ]
 
-    async def _delete_one(client: httpx.AsyncClient, kind: str, name: str) -> None:
+    async def _delete_one(client: httpx2.AsyncClient, kind: str, name: str) -> None:
         path = f"/api/{kind}/%2F/{quote(name, safe='')}"
-        with contextlib.suppress(httpx.TransportError):
+        with contextlib.suppress(httpx2.TransportError):
             await client.delete(f"{RABBITMQ_MANAGEMENT_URL}{path}")
 
-    async with httpx.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
+    async with httpx2.AsyncClient(auth=RABBITMQ_MANAGEMENT_AUTH, timeout=5) as client:
         await asyncio.gather(*(_delete_one(client, kind, name) for kind, name in targets))
 
 
