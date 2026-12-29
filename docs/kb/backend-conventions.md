@@ -11,17 +11,11 @@ Deep reference: [Backend architecture](../docs/kb/architecture.md) (layers, life
 
 - Use `AsyncSession` for DB operations: `get_async_session` from `clarinet.utils.database`
 
-### `asyncio.gather` + AsyncSession
-
-`AsyncSession` is **not concurrency-safe**. All repositories in a single request share one session (and one DB connection) via FastAPI DI.
-
-**Do NOT use `asyncio.gather()` with multiple queries on a shared session.** Concurrent use is unsupported even for read-only queries: `asyncpg` connections handle one query at a time, so concurrent coroutines block each other or fail with `InterfaceError` ("another operation is in progress"). This appears to work on SQLite only because `aiosqlite` serializes operations through a dedicated thread.
-
-Use sequential `await` for all queries on a shared session. If true parallelism is needed, each coroutine must create its own session (via session factory) to get a separate connection from the pool.
+The shared-session `asyncio.gather` rule: [AsyncSession is not concurrency-safe](./architecture.md#asyncsession-is-not-concurrency-safe).
 
 ## Lifespan Shutdown Pattern
 
-Resources initialized in `lifespan()` and shut down in its `finally` block must be **re-creatable** for test compatibility. Multiple tests may invoke `lifespan()` sequentially in the same process. If `shutdown()` destroys a module-level singleton without recreating it, subsequent lifespans fail.
+Why shutdown must leave resources re-creatable: [Lifespan resources must be re-creatable](./architecture.md#lifespan-resources-must-be-re-creatable).
 
 Pattern: shutdown the old resource, then immediately replace it with a fresh instance:
 ```python
@@ -98,8 +92,9 @@ Bootstrap uses `reconcile_config()` from `clarinet/utils/bootstrap.py` — dispa
 
 ## File path resolution
 
-`Files` (`clarinet/files/facade.py`, `from clarinet.files import Files`) is the
-sole public entry point for on-disk path resolution. Models carry no path logic.
+Entry-point contract, strict vs lenient modes and where each is chosen:
+[`Files` is the entry point for path resolution](./files-and-anonymization.md#files-is-the-entry-point-for-path-resolution),
+[Safe by default: no silent raw-UID fallback](./files-and-anonymization.md#safe-by-default-no-silent-raw-uid-fallback).
 
 ```python
 from clarinet.files import Files
@@ -125,10 +120,6 @@ rendered = Files.render_for(record, pattern)
 sums = await Files(record).checksums()
 single = await Files.checksum(path)
 ```
-
-Nothing in `clarinet/api/` catches `AnonPathError` — leniency is a call-site
-decision made in the service layer (`fallback=True` / `Files.for_reader`)
-before a router ever sees a path.
 
 `clarinet.files`'s public surface is six names, not just `Files` and
 `AnonPathError`: also `PLACEHOLDER_REGEX` and three path-safety primitives —
@@ -159,9 +150,7 @@ CLI: `uv run clarinet admin create`, `uv run clarinet admin reset-password`. Aut
 
 ## Alembic Migrations
 
-The framework ships no migrations: each downstream project owns its `alembic/`
-history (`clarinet init-migrations`, `clarinet db migrate create`), and a schema
-change here ships a CHANGELOG **Downstream migration** note instead — see
-[Who owns migrations](../docs/kb/persistence.md#who-owns-migrations).
+Who owns the `alembic/` history and what a schema change ships instead:
+[Who owns migrations](./persistence.md#who-owns-migrations).
 `make db-upgrade` / `db-downgrade` / `db-migration` wrap `uv run alembic` for a
 developer-local, gitignored `alembic/` + `alembic.ini` scratch setup only.
