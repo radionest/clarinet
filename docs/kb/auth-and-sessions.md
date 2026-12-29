@@ -34,8 +34,14 @@ or idle-timed-out session keeps image access for up to that long. Never add evic
 that is the design. `read_token` writes `last_accessed` at most every
 `min(60 s, max(idle_timeout − session_cache_ttl_seconds, 0) / 2)` (60 s with the
 idle timeout off), as a Core `UPDATE` — the TTL comes out of the idle budget
-because a `/dicom-web` cache hit skips `read_token` (#680). A TTL at or above
+because a `/dicom-web` cache hit skips `read_token` (#680). Change how the TTL
+behaves and that formula together. A TTL at or above
 the idle timeout still times out an image-only session.
+
+The cache holds only cookie-resolved users — never the `X-Internal-Token`
+admin — and never a 401/403 verdict. Any auth or verdict cache must key on
+every input of the checks a hit skips (expiry, IP, idle, role) or accept the
+gap in writing.
 
 ### Failed-auth throttling
 

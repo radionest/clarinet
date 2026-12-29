@@ -163,7 +163,9 @@ dispatching RecordFlow, with kinds `created`, `status_changed`,
 the current user's UUID, or `None` when the request authenticated with
 `X-Internal-Token` (pipeline workers, RecordFlow). `record_event.record_key` is
 a denormalised record id with no FK, so a deleted record's history stays
-correlatable. Prefill writes are deliberately not audited.
+correlatable. Prefill writes are deliberately not audited (high-volume system
+noise). Machine markers such as claim/bulk/cascade go into `new_value.via`;
+`reason` stays human text. The `deleted` kind carries a snapshot.
 
 ## Access control
 

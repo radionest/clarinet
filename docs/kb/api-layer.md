@@ -64,10 +64,9 @@ Config mode guards on `/types` endpoints — see `clarinet/config/CLAUDE.md`.
 
 ## RecordFlow Integration
 
-RecordFlow triggers are dispatched via the **service layer**, not directly from routers:
+Triggers are dispatched from the service layer, never from routers: [How triggers get dispatched](./recordflow.md#how-triggers-get-dispatched).
 
-- `RecordService` wraps record mutations (`update_status`, `assign_user`, `submit_data`, `update_data`, `notify_file_change`, `bulk_update_status`, `notify_file_updates`) and fires the appropriate engine trigger (awaited directly).
-- `StudyService` fires entity-creation triggers via `engine.fire()` (fire-and-forget) in `create_patient()`, `create_study()`, `create_series()`.
+- `StudyService` fires entity-creation triggers in `create_patient()`, `create_study()`, `create_series()`.
 - Engine is injected via `get_recordflow_engine(request)` in `dependencies.py` (returns `None` when disabled).
 
 Invalidation (routes through RecordService):
@@ -75,21 +74,11 @@ Invalidation (routes through RecordService):
 
 ## Record Audit Trail
 
-`RecordService` appends a `RecordEvent` row right after every mutation and
-**before** the RecordFlow dispatch (kinds: created / status_changed /
-data_submitted / data_updated / assigned / unassigned / failed / invalidated /
-context_info_updated / files_cleared / deleted with snapshot; machine markers
-like claim/bulk/cascade go into `new_value.via`, `reason` stays human text).
+Event kinds and the machine-marker convention: [Audit trail](./domain-model.md#audit-trail).
 The actor comes from `AuditActorDep` (`dependencies.py`, backed by
-`auth_config.is_service_request`): the current user's UUID, or `None` when
-the request authenticated via `X-Internal-Token` (pipeline workers,
-RecordFlow) — every mutating endpoint passes `actor_id=actor` into the
-service. `record_event.record_key` is a denormalized record id without FK —
-it keeps a deleted record's history correlatable after `record_id` goes NULL.
-Prefill writes are deliberately not audited (high-volume system noise).
-Read endpoints: `GET /records/{id}/events` (AuthorizedRecordDep, oldest
-first) and `GET /admin/records/events/deleted`. Downstream projects need an
-alembic migration for the `record_event` table.
+`auth_config.is_service_request`) — every mutating endpoint passes
+`actor_id=actor` into the service. Read endpoints: `GET /records/{id}/events`
+(AuthorizedRecordDep, oldest first) and `GET /admin/records/events/deleted`.
 
 ## SPA Frontend Routing
 
@@ -171,10 +160,10 @@ AuditActorDep       = Annotated[UUID | None, Depends(get_audit_actor)]  # curren
 - `is_admin(user)` — `is_superuser` OR membership in the built-in `admin` role. The single definition for every caller that can import it: `current_admin_user` turns it into a 403, and the sites that branch on it inline read it directly (the `clarinet_storage_path` guard and the create-time `check_record_type_role` and the owner bypass on `PATCH /{id}/user` and the viewer-list write guard on `PATCH /{id}` in `record.py`, the owner bypass in `authorize_mutable_record_access`, actor-email masking in the record audit feed, `SseConnection.is_admin`). Never re-spell the predicate inline. One copy survives in `models/capability.py::resolve_capabilities`, which is derived from primitives and cannot import this module
 - `authorize_record_access` — checks superuser -> role_name match -> raises `AuthorizationError`
 - `authorize_mutable_record_access` (`MutableRecordDep`) — builds on `AuthorizedRecordDep`; mutation allowed for an admin (`is_admin` — superuser or `admin` role; a non-superuser admin still needs the type's role for the read gate), the assigned user, or an unassigned record. Additionally bypasses the owner check when `record.record_type.shared_editing` is `True`; any role-holder may then mutate the record regardless of `user_id`
-- `require_mutable_config(request)` — raises `AuthorizationError` when `app.state.config_mode == "python"` (RecordType mutations disabled — Python files are the single source of truth)
+- `require_mutable_config(request)` — config-mode guard on RecordType mutations: [API Guards](./config-package.md#api-guards)
 - `current_admin_user` — passes `is_superuser=True` OR membership in the built-in `admin` role; used by `admin.py`, `study.py`, `user.py` (router-level on `study.py`, per-endpoint elsewhere), and `dicom.py` (search/import only — `anonymize_study` stays `current_superuser`).
 - `current_role_holder` — passes an admin (`is_admin`) or a user with at least one role; 403 otherwise. For routers with no per-object authorization of their own (the `/dicom-web` router uses its cached twin, `current_dicomweb_user`): a role-less account — e.g. freshly self-registered — must not reach patient data just by being authenticated.
-- `current_dicomweb_user` (`DicomWebUserDep`) — `current_role_holder` for `/dicom-web`: a session cookie that passed is reused for `session_cache_ttl_seconds` (`0` disables), keyed by `(token, client IP)`, never evicted. Caches only cookie-resolved users (never the `X-Internal-Token` admin) and never 401/403. The only auth cache in the app — do not add eviction calls. Tests that override `current_active_user` for `/dicom-web` must override this too. Any auth or verdict cache must key on every input of the checks a hit skips (expiry, IP, idle, role) or accept the gap in writing: this one keys on `(token, client IP)` because a token-only key let a cookie replayed from another IP bypass `session_ip_check` while the owner kept the entry warm. A hit also skips `read_token`'s `last_accessed` write, so `read_token` subtracts `session_cache_ttl_seconds` from the idle budget (#680). Change how the TTL behaves and that formula together.
+- `current_dicomweb_user` (`DicomWebUserDep`) — `current_role_holder` for `/dicom-web`: [Auth caching](./auth-and-sessions.md#auth-caching). Tests that override `current_active_user` for `/dicom-web` must override this too.
 - `require_capability(capability)` — dependency factory; `capability` is a
   `Capability` enum member. Admits a user whose effective capabilities
   (`resolve_capabilities`, `clarinet/models/capability.py`) include it.
