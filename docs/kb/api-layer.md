@@ -113,7 +113,7 @@ AdminUserDep        = Annotated[User, Depends(current_admin_user)]   # is_superu
 DicomWebUserDep     = Annotated[User, Depends(current_dicomweb_user)]  # /dicom-web only: current_role_holder + TTL-only cookie cache
 
 # Session & pagination
-SessionDep          = Annotated[AsyncSession, Depends(get_async_session)]
+SessionDep          = Annotated[AsyncSession, Depends(get_async_session, scope="function")]  # declared in clarinet.utils.database; ends with the handler
 PaginationDep       = Annotated[PaginationParams, Depends()]
 
 # Repositories

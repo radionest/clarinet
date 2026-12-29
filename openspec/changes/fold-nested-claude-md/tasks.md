@@ -56,7 +56,7 @@ Mapping for this section: `clarinet/CLAUDE.md` (the shared-session rule) → `do
 
 ## 5. Delete the absorbed pages
 
-- [ ] 5.1 Remove the five folded pages. Commit `docs(kb): remove the pages folded into the guides`. `git rm docs/kb/api-deps.md docs/kb/custom-code-loading.md docs/kb/logging-pii.md docs/kb/record-repo.md docs/kb/slicer-context.md`. Verify: `git show --stat --format=%h HEAD` lists five deletions and `tasks.md`; `git ls-files docs/kb | wc -l` prints 40; `git grep -n -E 'api-deps\.md|custom-code-loading\.md|logging-pii\.md|record-repo\.md|slicer-context\.md' -- ':!openspec' ':!clarinet/docs'` prints only `docs/kb/index.md`, `docs/kb/log.md:5` and `AGENTS.md`.
+- [x] 5.1 Remove the five folded pages. Commit `docs(kb): remove the pages folded into the guides`. `git rm docs/kb/api-deps.md docs/kb/custom-code-loading.md docs/kb/logging-pii.md docs/kb/record-repo.md docs/kb/slicer-context.md`. Verify: `git show --stat --format=%h HEAD` lists five deletions and `tasks.md`; `git ls-files docs/kb | wc -l` prints 40; `git grep -n -E 'api-deps\.md|custom-code-loading\.md|logging-pii\.md|record-repo\.md|slicer-context\.md' -- ':!openspec' ':!clarinet/docs'` prints only `docs/kb/index.md`, `docs/kb/log.md:5` and `AGENTS.md`.
 
 ## 6. Wiki entry points
 
