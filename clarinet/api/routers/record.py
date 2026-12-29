@@ -684,7 +684,7 @@ async def _process_submission(
 
         # If the validator returned __execResult, merge it into validated_data
         # (validator wins on conflicts) and re-validate. See
-        # clarinet/services/slicer/CLAUDE.md → "__execResult Result-Merging Contract".
+        # docs/kb/slicer-service.md → "__execResult Result-Merging Contract".
         validated_data = await rt_service.apply_validator_result_merge(
             record, validated_data, exec_result
         )

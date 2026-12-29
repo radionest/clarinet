@@ -6,7 +6,7 @@ to ``RecordTypeCreate`` objects for the reconciler.
 
 Imports go through the ``clarinet_plan`` anchor package
 (``clarinet/config/plan_package.py``) — no ``sys.path`` manipulation.
-Contract: ``docs/kb/custom-code-loading.md``.
+Contract: ``docs/kb/config-package.md``.
 """
 
 import json

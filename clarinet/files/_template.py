@@ -203,7 +203,7 @@ def assert_path_safe_value(key: str, value: str) -> None:
     may carry PHI that ``scrub_sensitive`` (``clarinet/utils/logger.py``) does
     not redact:
     it only catches credential-shaped text (passwords, tokens, DB URLs),
-    never PHI (see ``docs/kb/logging-pii.md``).
+    never PHI (see ``docs/kb/logging.md``).
     """
     for bad in _UNSAFE_IN_VALUE:
         if bad in value:
