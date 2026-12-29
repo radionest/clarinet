@@ -20,11 +20,11 @@
 - [x] 2.4 `clarinet/api/routers/auth.py`: `validate_session`, `refresh_session`,
   `get_active_sessions`, `revoke_session` take `session: SessionDep`, moved ahead of defaulted
   parameters
-- [ ] 2.5 Verify: both test files green and the DB-only suite green
+- [x] 2.5 Verify: both test files green and the DB-only suite green
 
 ## 3. Regression controls
 
-- [ ] 3.1 `tests/integration/test_sse_endpoint.py`: `test_stream_pings_while_idle`,
+- [x] 3.1 `tests/integration/test_sse_endpoint.py`: `test_stream_pings_while_idle`,
   `test_stream_ends_with_auth_expired_after_logout`
 
 ## 4. Documentation
