@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "clarinet/services/workflow_graph/**"
+---
+
 # WorkflowGraph — visualization service
 
 Deep reference: [RecordFlow workflow engine](./recordflow.md).

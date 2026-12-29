@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "clarinet/services/pipeline/**"
+---
+
 # Pipeline Service — Distributed Task Queue
 
 Deep reference: [Pipeline task queue](./pipeline.md).

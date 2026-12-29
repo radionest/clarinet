@@ -18,7 +18,7 @@ rule: [docs/kb/architecture.md](docs/kb/architecture.md). Non-negotiables:
 - All Python tools run through **uv**: `uv run <command>`
 - Docstrings: required on public functions with non-obvious behavior. Skip on trivial CRUD where name + types suffice. Focus on "why", gotchas, raises
 - Custom exceptions from `clarinet.exceptions.http` (NOT_FOUND, CONFLICT, etc.)
-- Async/await for all I/O; `asyncio.gather()` for parallel independent tasks (except on shared `AsyncSession` — see `clarinet/CLAUDE.md`)
+- Async/await for all I/O; `asyncio.gather()` for parallel independent tasks (except on shared `AsyncSession` — see [docs/kb/architecture.md](docs/kb/architecture.md))
 
 ## Essential Commands
 
@@ -146,30 +146,29 @@ Avoid: direct loguru import (use `from clarinet.utils.logger import logger`), sy
 
 The knowledge base in `docs/kb/` holds durable, cross-cutting explanation; `AGENTS.md` is the one file every
 harness loads — read the page for the area you are working in before changing it, and update that page in the
-same pull request when the behaviour it describes changes. Nested `CLAUDE.md` files keep their own bodies
-until they are folded in: where a fact lives in both, change both.
+same pull request when the behaviour it describes changes. Most areas have a concept page (what the system
+does and why) and a guide (how to work in its code): behaviour lives on the concept page, code-level
+reference in the guide.
 
 | Working in | Read |
 |---|---|
-| Backend architecture | [Architecture](docs/kb/architecture.md) — layers, DI, exception flow, lifespan order, async-session rule |
-| Domain model | [Domain model](docs/kb/domain-model.md) — patient/study/series/record, record types, status lifecycle, audit, RBAC |
+| Backend architecture | [Architecture](docs/kb/architecture.md) — layers, DI, exception flow, lifespan order, async-session rule; [Backend conventions](docs/kb/backend-conventions.md) — async rules, typing (PEP 695), error handling, the `Files` facade, service overview, admin CLI |
+| Domain model | [Domain model](docs/kb/domain-model.md) — patient/study/series/record, record types, status lifecycle, audit, RBAC; [Models guide](docs/kb/models.md) — schema variants, computed fields, `unique_by` storage, search models, SQLite foreign-key enforcement |
 | Declaring record types | [RecordType flags and uniqueness](docs/kb/record-types.md) — unique_by partitions, shared_editing, edit locking, record caps |
-| Persistence and repositories | [Persistence](docs/kb/persistence.md) — SQLModel + repository conventions, eager loading, migrations, SQLite/PostgreSQL pitfalls; [record-repo.md](docs/kb/record-repo.md) — specialized Record/RecordType repository methods, invalidation, auto_id |
-| Project configuration (`plan/`) | [clarinet_plan package](docs/kb/plan-package.md) — project config modes, custom-code loading, fail-fast contract; [custom-code-loading.md](docs/kb/custom-code-loading.md) — the `clarinet_plan` anchor, CustomCodeRegistry, how each kind of `plan/` code loads |
+| Persistence and repositories | [Persistence](docs/kb/persistence.md) — SQLModel + repository conventions, eager loading, migrations, SQLite/PostgreSQL pitfalls; [Repositories guide](docs/kb/repositories.md) — BaseRepository, exception categories, M2M link lifecycle, Record/RecordType repository methods, auto_id |
+| Project configuration (`plan/`) | [clarinet_plan package](docs/kb/plan-package.md) — project config modes, custom-code loading, fail-fast contract; [Config package guide](docs/kb/config-package.md) — settings, primitives, validators, reconciler, loader, exporter, anchor machinery, registries |
 | Record data | [record-data-api.md](docs/kb/record-data-api.md) — submit/update/prefill flow, `context_info` markdown sidecar; [record-data-validator.md](docs/kb/record-data-validator.md) — Python validators for cross-field and cross-element invariants |
-| RecordFlow workflows | [RecordFlow](docs/kb/recordflow.md) — workflow DSL, triggers, evaluation context, invalidation semantics |
-| Pipeline tasks | [Pipeline](docs/kb/pipeline.md) — TaskIQ queues, task contract, chains, retry/DLQ, run audit |
+| RecordFlow workflows | [RecordFlow](docs/kb/recordflow.md) — workflow DSL, triggers, evaluation context, invalidation semantics; [RecordFlow service guide](docs/kb/recordflow-service.md) — action models, engine API, loader, settings; [Workflow graph](docs/kb/workflow-graph.md) — read-only graph builder, layered layout, audit providers |
+| Pipeline tasks | [Pipeline](docs/kb/pipeline.md) — TaskIQ queues, task contract, chains, retry/DLQ, run audit; [Pipeline service guide](docs/kb/pipeline-service.md) — module map, `pipeline_task` usage, queue routing, built-in tasks, TaskContext, file-change detection |
 | Files and anonymization | [Files & anonymization](docs/kb/files-and-anonymization.md) — `Files` facade, anonymized-path contract, path-safety guards, anonymization entry points, retention policy |
-| Imaging stack | [Imaging stack](docs/kb/imaging-stack.md) — DICOM client, DICOMweb cache tiers, 3D Slicer integration |
-| API routers and endpoints | [api-deps.md](docs/kb/api-deps.md) — DI aliases, RBAC, factory patterns, DICOMweb endpoints; [api-urls.md](docs/kb/api-urls.md) — full endpoint URL table with status codes and auth |
-| Field options and Slicer context hydration | [schema-hydration.md](docs/kb/schema-hydration.md) — dynamic field options resolver; [slicer-context.md](docs/kb/slicer-context.md) — Slicer context builder & hydration |
-| Logging | [logging-pii.md](docs/kb/logging-pii.md) — sanitize Referer/Origin before logging, loguru `extra=` quirk, `diagnose=True` frame-locals leak |
-| Frontend (Gleam/Lustre) | [frontend-page-contract.md](docs/kb/frontend-page-contract.md) — MVU page contract, Shared/OutMsg, effects, LoadStatus, cache, errors; [frontend-routing-forms.md](docs/kb/frontend-routing-forms.md) — API layer, routing under sub-path, list pattern, forms, server HTML; [frontend-reference.md](docs/kb/frontend-reference.md) — decoder gotchas, logging, common pitfalls, toolchain |
-| Tests | [test-debugging.md](docs/kb/test-debugging.md) — jq recipes for test/log analysis; [schemathesis.md](docs/kb/schemathesis.md) — property-based schema testing, boundary values; [e2e-tests.md](docs/kb/e2e-tests.md) — frontend stack, VM sub-path, Playwright selectors |
-| CI and release | [ci-debugging.md](docs/kb/ci-debugging.md) — gh CLI / GitHub Actions debugging workflow; [release.md](docs/kb/release.md) — tag `v*` → CI builds the wheel and publishes the GitHub Release, hotfix flow |
+| Imaging stack | [Imaging stack](docs/kb/imaging-stack.md) — orientation over the three integrations and the image-processing section; [DICOM client guide](docs/kb/dicom-client.md) — retrieve modes, listener ownership, short retrieves, settings, anonymization API; [DICOMweb proxy guide](docs/kb/dicomweb-proxy.md) — four-tier cache, pipeline warm-up, settings, cleanup; [Slicer service guide](docs/kb/slicer-service.md) — helper DSL, PacsHelper, per-client storage path, endpoints, context builder and hydration, `__execResult` contract |
+| API routers and endpoints | [API layer guide](docs/kb/api-layer.md) — DI aliases, RBAC dependencies, router auth levels, middleware, pipeline router, DICOMweb endpoints; [api-urls.md](docs/kb/api-urls.md) — full endpoint URL table with status codes and auth |
+| Schema hydration | [schema-hydration.md](docs/kb/schema-hydration.md) — dynamic field options resolver |
+| Logging and auth sessions | [logging.md](docs/kb/logging.md) — levels, PII redaction, Referer/Origin sanitization, loguru `extra=` quirk, `diagnose=True` frame-locals leak; [auth-and-sessions.md](docs/kb/auth-and-sessions.md) — session cookie scope, the `/dicom-web` auth cache, failed-auth throttling |
+| Frontend (Gleam/Lustre) | [frontend-page-contract.md](docs/kb/frontend-page-contract.md) — MVU page contract, Shared/OutMsg, effects, LoadStatus, cache, errors; [frontend-routing-forms.md](docs/kb/frontend-routing-forms.md) — API layer, routing under sub-path, list pattern, forms, server HTML; [frontend-reference.md](docs/kb/frontend-reference.md) — decoder gotchas, logging, common pitfalls, toolchain; [frontend.md](docs/kb/frontend.md) — stack, source tree, adding a page, build commands, auth contract |
+| Tests | [testing.md](docs/kb/testing.md) — test structure, auth fixtures, model factories, parallel execution, DICOM gate; [test-debugging.md](docs/kb/test-debugging.md) — jq recipes for test/log analysis; [schemathesis.md](docs/kb/schemathesis.md) — property-based schema testing, boundary values; [e2e-tests.md](docs/kb/e2e-tests.md) — frontend stack, VM sub-path, Playwright selectors |
+| CI, release and deployment | [ci-debugging.md](docs/kb/ci-debugging.md) — gh CLI / GitHub Actions debugging workflow; [release.md](docs/kb/release.md) — tag `v*` → CI builds the wheel and publishes the GitHub Release, hotfix flow; [deployment.md](docs/kb/deployment.md) — KVM/libvirt deploy scripts, `vm.conf`, sub-path and downstream-project deploys |
 | Before opening a pull request | [PR review checklist](docs/kb/pr-review-checklist.md) — project-specific `P<n>` checks, applied in addition to the universal checklist |
-
-- Nested `CLAUDE.md` files are per-directory overviews; zcode merges only this root file and does not load them on its own — read them on demand when working in that subtree.
 
 ## OpenSpec
 

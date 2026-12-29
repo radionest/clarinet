@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "deploy/**"
+---
+
 # Deploy Infrastructure
 
 ## Overview

@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "clarinet/frontend/**"
+---
+
 # Frontend Development Guide
 
 How the SPA sits in the overall system: [Backend architecture](./architecture.md).

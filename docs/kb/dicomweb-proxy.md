@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "clarinet/services/dicomweb/**"
+---
+
 # DICOMweb Proxy Service
 
 Deep reference: [Imaging stack](./imaging-stack.md).

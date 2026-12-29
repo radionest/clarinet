@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "clarinet/services/dicom/**"
+---
+
 # DICOM Service
 
 Deep reference: [Imaging stack](./imaging-stack.md), [Files and the anonymized-path contract](./files-and-anonymization.md).

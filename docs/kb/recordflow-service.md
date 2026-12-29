@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "clarinet/services/recordflow/**"
+---
+
 # RecordFlow — Workflow Automation
 
 Deep reference: [RecordFlow workflow engine](./recordflow.md).

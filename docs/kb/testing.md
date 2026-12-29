@@ -1,3 +1,8 @@
+---
+applies_to:
+  - "tests/**"
+---
+
 # Testing Conventions
 
 ## Stack
