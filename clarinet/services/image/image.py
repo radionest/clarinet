@@ -151,6 +151,10 @@ class Image:
         self._filetype: FileType | None = None
         self._nifti_image: Any = None
         self._nrrd_header: dict[str, Any] | None = None
+        # True only once THIS image read a header off disk. Deliberately not among the
+        # template-copied fields: a derived image carries the template's `_nrrd_header`
+        # as write-back metadata, not as a file it was read from (see on_disk_dtype).
+        self._header_from_disk: bool = False
         self._shape: tuple[int, ...] | None = None
         self.force_dtype: Any = dtype
 
@@ -252,6 +256,10 @@ class Image:
         Available after any ``read``/``read_nifti``/``read_nrrd`` call, including a
         header-only one (``load_data=False``) — reflects what is actually stored on
         disk, never a ``dtype=``/``force_dtype`` cast a full load would apply on top.
+        Answered only from a header this image itself read: a template-derived image
+        (``Image(template=...)``, any ``reindex_to`` or set-operation result) raises
+        until it reads a file of its own — the header it inherits is the template's
+        write-back metadata, not a file this image was read from.
         NIfTI reports the header's declared datatype directly; NRRD recognizes only
         the unsigned-8-bit spec keywords (the one distinction
         :func:`~clarinet.services.image.segmentation.conform_seg_to_grid`'s dtype
@@ -261,14 +269,15 @@ class Image:
         Raises:
             ImageError: No header has been read yet.
         """
-        if self._filetype == FileType.NIFTI and self._nifti_image is not None:
-            # nibabel ships no type stubs — get_data_dtype() resolves to Any;
-            # the annotation below is what actually narrows it for mypy.
-            nifti_dtype: np.dtype = np.dtype(self._nifti_image.header.get_data_dtype())
-            return nifti_dtype
-        if self._filetype == FileType.NRRD and self._nrrd_header is not None:
-            type_str = self._nrrd_header["type"]
-            return np.dtype(np.uint8) if type_str in _NRRD_UINT8_TYPES else None
+        if self._header_from_disk:
+            if self._filetype == FileType.NIFTI and self._nifti_image is not None:
+                # nibabel ships no type stubs — get_data_dtype() resolves to Any;
+                # the annotation below is what actually narrows it for mypy.
+                nifti_dtype: np.dtype = np.dtype(self._nifti_image.header.get_data_dtype())
+                return nifti_dtype
+            if self._filetype == FileType.NRRD and self._nrrd_header is not None:
+                type_str = self._nrrd_header["type"]
+                return np.dtype(np.uint8) if type_str in _NRRD_UINT8_TYPES else None
         raise ImageError("Image dtype is unavailable: no header read")
 
     @property
@@ -441,6 +450,7 @@ class Image:
         self._origin = (float(origin_lps[0]), float(origin_lps[1]), float(origin_lps[2]))
         self._shape = tuple(int(s) for s in self._nifti_image.header.get_data_shape())
         self._filetype = FileType.NIFTI
+        self._header_from_disk = True
 
         if not load_data:
             self._img = None
@@ -506,6 +516,7 @@ class Image:
 
         self._shape = tuple(sizes)
         self._filetype = FileType.NRRD
+        self._header_from_disk = True
 
         if not load_data:
             self._img = None

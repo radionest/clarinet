@@ -269,6 +269,69 @@ class TestImage:
         probe.read(path, load_data=False)
         assert probe.on_disk_dtype is None
 
+    def test_on_disk_dtype_raises_for_a_template_derived_image(self, tmp_path: Path) -> None:
+        """A derived image owns no file: the inherited NRRD header is write-back metadata."""
+        path = tmp_path / "mask.nrrd"
+        img = Image()
+        img.img = np.zeros((4, 4, 4), dtype=np.uint8)
+        img.save_as(path, FileType.NRRD)
+        src = Image()
+        src.read(path, load_data=False)
+        assert src.on_disk_dtype == np.dtype(np.uint8)  # the template itself answers
+
+        with pytest.raises(ImageError, match="no header read"):
+            _ = Image(template=src).on_disk_dtype
+
+    def test_on_disk_dtype_raises_for_a_nifti_template_derived_image(self, tmp_path: Path) -> None:
+        """The NIfTI side of the same contract: a derived image raises before its own read."""
+        path = tmp_path / "vol.nii.gz"
+        img = Image()
+        img.img = np.zeros((4, 4, 4), dtype=np.int16)
+        img.save_as(path, FileType.NIFTI)
+        src = Image()
+        src.read(path, load_data=False)
+
+        with pytest.raises(ImageError, match="no header read"):
+            _ = Image(template=src).on_disk_dtype
+
+    def test_derived_image_answers_on_disk_dtype_after_own_read(self, tmp_path: Path) -> None:
+        """A template does not lock the image out: its own later read answers."""
+        nrrd_path = tmp_path / "mask.nrrd"
+        img = Image()
+        img.img = np.zeros((4, 4, 4), dtype=np.uint8)
+        img.save_as(nrrd_path, FileType.NRRD)
+        nifti_path = tmp_path / "vol.nii.gz"
+        img = Image()
+        img.img = np.zeros((4, 4, 4), dtype=np.int16)
+        img.save_as(nifti_path, FileType.NIFTI)
+        src = Image()
+        src.read(nrrd_path, load_data=False)
+
+        derived = Image(template=src)
+        derived.read(nifti_path, load_data=False)
+
+        assert derived.on_disk_dtype == np.dtype(np.int16)
+
+    def test_reindex_to_result_has_no_on_disk_dtype(self, tmp_path: Path) -> None:
+        """reindex_to() builds its result from a template: no file was read for that result."""
+        seg_path = tmp_path / "seg.nrrd"
+        img = Image()
+        img.img = np.zeros((4, 4, 4), dtype=np.uint8)
+        img.save_as(seg_path, FileType.NRRD)
+        vol_path = tmp_path / "vol.nrrd"
+        img = Image()
+        img.img = np.zeros((4, 4, 4), dtype=np.int16)
+        img.save_as(vol_path, FileType.NRRD)
+        seg = Segmentation(autolabel=False)
+        seg.read(seg_path)
+        target = Image()
+        target.read(vol_path, load_data=False)
+
+        resampled = seg.reindex_to(target, order=0)
+
+        with pytest.raises(ImageError, match="no header read"):
+            _ = resampled.on_disk_dtype
+
     def test_on_disk_dtype_raises_before_any_read(self) -> None:
         with pytest.raises(ImageError, match="no header read"):
             _ = Image().on_disk_dtype
