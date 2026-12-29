@@ -11,28 +11,13 @@ Deep reference: [Persistence conventions](../../docs/kb/persistence.md).
 
 ## Base Repository API
 
-`BaseRepository[ModelT]` (generic, in `base.py`) provides:
-
-| Method | Returns | On not found |
-|--------|---------|-------------|
-| `get(id)` | `ModelT` | raises `EntityNotFoundError` |
-| `get_optional(id)` | `ModelT \| None` | returns `None` |
-| `get_by(**filters)` | `ModelT \| None` | returns `None` |
-| `exists(**filters)` | `bool` | returns `False` |
-| `get_all(skip, limit, **filters)` | `Sequence[ModelT]` | empty list |
-| `list_all(**filters)` | `Sequence[ModelT]` | empty list |
-| `count(**filters)` | `int` | `0` |
-| `create(entity)` | `ModelT` | — (flushes + refreshes, no commit) |
-| `create_many(entities)` | `list[ModelT]` | — (flushes + refreshes, no commit) |
-| `update(entity, update_data, options=)` | `ModelT` | — |
-| `delete(entity)` | `None` | — |
-| `delete_by_id(id)` | `bool` | returns `False` |
+The method table: [Repositories](./persistence.md#repositories).
 
 Also: `build_query()`, `execute_query(query)`, `refresh(entity)`.
 
 ## Domain Exceptions Only
 
-Repositories raise exceptions from `clarinet.exceptions.domain`:
+Repositories raise exceptions from `clarinet.exceptions.domain` ([Repositories](./persistence.md#repositories)); **NEVER** import from `clarinet.exceptions.http`:
 
 | Category | Exceptions |
 |---|---|
@@ -43,13 +28,9 @@ Repositories raise exceptions from `clarinet.exceptions.domain`:
 | DB | `DatabaseError`, `DatabaseIntegrityError` |
 | File/Storage | `StorageError`, `FileNotFoundError`, `FileSchemaError` |
 
-**NEVER** import from `clarinet.exceptions.http` in repositories — that's API layer only.
-Exception handlers in `clarinet/api/exception_handlers.py` convert domain → HTTP.
-
 ## NULL Comparison
 
-**Prefer:** `col(Record.user_id).is_(None)` / `.is_not(None)`
-**Also correct:** `Record.user_id == None` compiles to `IS NULL`, but trips ruff `E711` and hides the intent
+See [Repositories](./persistence.md#repositories).
 
 ## RecordSearchCriteria (record_repository.py)
 
@@ -61,21 +42,13 @@ Special sentinel values for `anon_series_uid` / `anon_study_uid`:
 Other fields: `status`, `name` (record_type), `user_id`, `wo_user` (unassigned),
 `parent_record_id` (filter by parent), `random_one`, `data_queries: list[RecordFindResult]` (JSON field queries with operators).
 
-Specialized methods, invalidation, PatientRepository auto_id: `docs/kb/record-repo.md` (read when editing record repos).
-
 ## Eager Loading
 
-Use `selectinload()` to avoid N+1. Nested loading for deep relations:
-```python
-selectinload(Patient.studies).selectinload(Study.series)
-```
+The eager-loading rules: [Eager loading](./persistence.md#eager-loading).
 
 ### FileDefinition Eager Loading
 
-All `RecordType` queries must eagerly load file links:
-```python
-selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definition)
-```
+The rule itself: [Eager loading](./persistence.md#eager-loading).
 - `RecordTypeRepository`: `_file_links_eager_load()` helper, applied to `get()`, `get_all()`, `list_all()`, `find()`
 - `RecordRepository`: `_record_type_with_files()` helper chains through `Record.record_type`
 - `RecordRepository`: `_record_file_links_eager_load()` helper for `Record.file_links → FileDefinition`
@@ -88,9 +61,7 @@ selectinload(RecordType.file_links).selectinload(RecordTypeFileLink.file_definit
 await repo.update(entity, data, options=[selectinload(Model.relationship)])
 ```
 
-Without `options`, `update()` uses `session.refresh()` which does NOT load relationships.
-Accessing a relationship after plain `update()` raises a lazy-load error in async contexts
-(`MissingGreenlet`, or `StatementError` wrapping it on sqlite under SQLAlchemy 2.1).
+Why `options` is needed: [Eager loading](./persistence.md#eager-loading).
 
 Alternatives when you don't use `options`:
 - Re-fetch via `repo.get()` (if the repo overrides `get()` with eager loading)
@@ -123,12 +94,7 @@ collection (and any response served from the identity map) is empty (#567).
 
 ## N+1 Prevention
 
-For aggregate queries, batch-fetch related entities:
-```python
-names = [name for name, _ in rows]
-types = await session.execute(select(RecordType).where(RecordType.name.in_(names)))
-type_map = {rt.name: rt for rt in types.scalars()}
-```
+Batch-fetching for aggregates: [Eager loading](./persistence.md#eager-loading).
 
 ## RecordRepository & RecordTypeRepository — Specialized Methods
 

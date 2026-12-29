@@ -24,7 +24,7 @@ inside that layer correctly.
 | `count(**filters)` | `int` | `0` |
 | `create(entity)` / `create_many(entities)` | `ModelT` / `list[ModelT]` | flushes + refreshes, no commit |
 | `update(entity, update_data, options=)` | `ModelT` | — |
-| `delete(entity)` / `delete_by_id(id)` | `None` / `bool` | — |
+| `delete(entity)` / `delete_by_id(id)` | `None` / `bool` | — / returns `False` |
 
 Repositories raise **only** from `clarinet.exceptions.domain` — never import
 `clarinet.exceptions.http` here; converting to HTTP is the API layer's job.
@@ -49,7 +49,8 @@ asyncpg and <=2.0 raise it bare) rather than as an N+1. Match
 - `BaseRepository.update()` refreshes via `session.refresh()`, which does **not**
   load relationships. Pass `options=[selectinload(Model.rel)]` when the caller
   will touch a relationship afterwards, or re-fetch through a `get()` that
-  already eager-loads.
+  already eager-loads, or use a domain-specific method (`update_status()`,
+  `update_data()`) that handles it internally.
 - Updating an M2M set goes through the loaded collection: `parent.links = []` →
   `flush()` (the `delete-orphan` cascade deletes the rows) → `parent.links.append(link)`
   per new link → `commit()` → re-fetch the parent with `selectinload`. Never
