@@ -264,7 +264,7 @@ record("type-name").on_data_update()  # PATCH of data on an already-finished rec
 file(file_def).on_update()  # the file changed (for cascade invalidation)
 ```
 
-`file(...)` accepts either a `FileDef` object or a string `name`. The source of file events is `@pipeline_task`, via checksum-comparison middleware.
+`file(...)` accepts either a `FileDef` object or a string `name`. The source of file events is the `@pipeline_task` wrapper, which compares its pre/post checksums of the record type's **declared** files: a file the task writes without declaring it on the record type (`intermediate` when the record neither waits on it nor owns it as its result) emits no event.
 
 `on_status("pending")` also fires on hard invalidation of a record that was already `pending` — re-invalidating it restarts the flow. All actions in such flows (`.do_task`, `.call`, and especially `.add_record`) must be idempotent. Mutual hard invalidations (A↔B, or records of the same type invalidating each other) are a configuration error: the engine breaks the cycle and logs an ERROR, `Invalidation cycle detected`.
 
