@@ -75,10 +75,7 @@ fn with_bucket_cursor(
   put_bucket_entry(model, b)
 }
 
-fn put_bucket_entry(
-  model: cache.Model,
-  b: bucket.Bucket,
-) -> cache.Model {
+fn put_bucket_entry(model: cache.Model, b: bucket.Bucket) -> cache.Model {
   cache.Model(
     ..model,
     record_buckets: dict.insert(
@@ -318,7 +315,13 @@ pub fn fetch_bucket_msg_bumps_gen_and_resets_loading_more_test() {
   let key = bucket.Records(bucket.default_query())
   let model =
     cache.init()
-    |> with_bucket_cursor(key, bucket.Live(0), [make_record(1)], Some("c1"), None)
+    |> with_bucket_cursor(
+      key,
+      bucket.Live(0),
+      [make_record(1)],
+      Some("c1"),
+      None,
+    )
   let #(fetching_more, _e1, _o1) = cache.update(model, cache.FetchMoreMsg(key))
   let #(marked_stale, _e2, _o2) =
     cache.update(fetching_more, cache.InvalidateBucketMsg(key))
@@ -590,11 +593,7 @@ pub fn missing_bucket_responses_are_ignored_test() {
   let #(after_more, _e2, out2) =
     cache.update(
       model,
-      cache.BucketMoreLoaded(
-        key,
-        0,
-        Error(types.ServerError(500, "boom")),
-      ),
+      cache.BucketMoreLoaded(key, 0, Error(types.ServerError(500, "boom"))),
     )
 
   after_loaded |> should.equal(model)
@@ -657,11 +656,7 @@ pub fn bucket_more_loaded_error_marks_failure_keeps_cursor_and_emits_failure_tes
   let #(after, _e2, out) =
     cache.update(
       fetching,
-      cache.BucketMoreLoaded(
-        key,
-        gen,
-        Error(types.ServerError(500, "boom")),
-      ),
+      cache.BucketMoreLoaded(key, gen, Error(types.ServerError(500, "boom"))),
     )
 
   bucket_entry(after, key).load_more_failed |> should.equal(True)
@@ -673,7 +668,10 @@ pub fn bucket_more_loaded_error_marks_failure_keeps_cursor_and_emits_failure_tes
   let assert bucket.Live(_) = cache.bucket_status(after, key)
   out
   |> should.equal([
-    cache.ApiFailure(types.ServerError(500, "boom"), "Failed to load more records"),
+    cache.ApiFailure(
+      types.ServerError(500, "boom"),
+      "Failed to load more records",
+    ),
   ])
 }
 
@@ -764,7 +762,13 @@ pub fn bucket_more_failed_helper_tracks_flag_test() {
 
   let idle =
     cache.init()
-    |> with_bucket_cursor(key, bucket.Live(0), [make_record(1)], Some("c"), None)
+    |> with_bucket_cursor(
+      key,
+      bucket.Live(0),
+      [make_record(1)],
+      Some("c"),
+      None,
+    )
   cache.bucket_more_failed(idle, key) |> should.equal(False)
 
   let #(fetching, _e1, _o1) = cache.update(idle, cache.FetchMoreMsg(key))
@@ -772,11 +776,7 @@ pub fn bucket_more_failed_helper_tracks_flag_test() {
   let #(failed, _e2, _o2) =
     cache.update(
       fetching,
-      cache.BucketMoreLoaded(
-        key,
-        gen,
-        Error(types.NetworkError("offline")),
-      ),
+      cache.BucketMoreLoaded(key, gen, Error(types.NetworkError("offline"))),
     )
   cache.bucket_more_failed(failed, key) |> should.equal(True)
 

@@ -38,12 +38,7 @@ pub type Msg {
 
 pub fn init(_shared: Shared) -> #(Model, Effect(Msg), List(OutMsg)) {
   let model =
-    Model(
-      form_id: "",
-      form_name: "",
-      form_errors: dict.new(),
-      loading: False,
-    )
+    Model(form_id: "", form_name: "", form_errors: dict.new(), loading: False)
   #(model, effect.none(), [])
 }
 
@@ -77,33 +72,35 @@ pub fn update(
             |> promise.tap(fn(result) { dispatch(SubmitResult(result)) })
             Nil
           }
-          #(
-            Model(..model, loading: True, form_errors: dict.new()),
-            eff,
-            [],
-          )
+          #(Model(..model, loading: True, form_errors: dict.new()), eff, [])
         }
-        Error(errors) ->
-          #(Model(..model, form_errors: errors), effect.none(), [])
+        Error(errors) -> #(
+          Model(..model, form_errors: errors),
+          effect.none(),
+          [],
+        )
       }
     }
 
-    SubmitResult(Ok(patient)) ->
-      #(Model(..model, loading: False), effect.none(), [
+    SubmitResult(Ok(patient)) -> #(
+      Model(..model, loading: False),
+      effect.none(),
+      [
         shared.CachePatient(patient),
         shared.ShowSuccess(shared.translate(i18n.PatientsMsgCreated)),
         shared.Navigate(router.PatientDetail(patient.id)),
-      ])
+      ],
+    )
 
-    SubmitResult(Error(err)) ->
-      #(
-        Model(..model, loading: False),
-        effect.none(),
-        handle_error(err, shared, shared.translate(i18n.PatientsMsgCreateFailed)),
-      )
+    SubmitResult(Error(err)) -> #(
+      Model(..model, loading: False),
+      effect.none(),
+      handle_error(err, shared, shared.translate(i18n.PatientsMsgCreateFailed)),
+    )
 
-    Cancel ->
-      #(model, effect.none(), [shared.Navigate(router.Patients(dict.new()))])
+    Cancel -> #(model, effect.none(), [
+      shared.Navigate(router.Patients(dict.new())),
+    ])
   }
 }
 

@@ -149,8 +149,7 @@ pub fn records_list_loading_more_hides_button_and_sentinel_test() {
 fn render_records_page(load_more_failed: Bool) -> String {
   let model = records_page.Model(active_filters: dict.new())
   let key = bucket.Records(records_query.from_filters(model.active_filters))
-  let ctx =
-    make_shared(cache.init() |> with_page_bucket(key, load_more_failed))
+  let ctx = make_shared(cache.init() |> with_page_bucket(key, load_more_failed))
   records_page.view(model, ctx) |> element.to_string
 }
 
@@ -170,8 +169,7 @@ fn render_admin_page(load_more_failed: Bool) -> String {
   storage_mock.install()
   let #(model, _e, _o) = admin.init(dict.new(), make_shared(cache.init()))
   let key = bucket.Records(records_query.from_filters(model.active_filters))
-  let ctx =
-    make_shared(cache.init() |> with_page_bucket(key, load_more_failed))
+  let ctx = make_shared(cache.init() |> with_page_bucket(key, load_more_failed))
   admin.view(model, ctx) |> element.to_string
 }
 

@@ -545,7 +545,11 @@ fn workload_section(stats: models.AdminStats, shared: Shared) -> Element(Msg) {
               html.text(shared.translate(status.to_i18n_key(types.Finished))),
             ]),
             html.th(
-              [attribute.title(shared.translate(i18n.AdminWorkloadAvailableHint))],
+              [
+                attribute.title(shared.translate(
+                  i18n.AdminWorkloadAvailableHint,
+                )),
+              ],
               [html.text(shared.translate(i18n.AdminWorkloadAvailable))],
             ),
           ]),
@@ -570,7 +574,11 @@ fn workload_row(w: models.UserWorkload) -> Element(Msg) {
   ])
 }
 
-fn workload_cell(user_id: String, status_str: String, count: Int) -> Element(Msg) {
+fn workload_cell(
+  user_id: String,
+  status_str: String,
+  count: Int,
+) -> Element(Msg) {
   case count {
     0 -> html.td([attribute.class("text-muted")], [html.text("0")])
     _ ->
@@ -875,7 +883,10 @@ fn status_cell(
   }
 }
 
-fn status_dropdown(record_id: Int, translate: fn(Key) -> String) -> Element(Msg) {
+fn status_dropdown(
+  record_id: Int,
+  translate: fn(Key) -> String,
+) -> Element(Msg) {
   let statuses = status.all_statuses()
   html.div([attribute.class("assign-dropdown")], [
     html.select(
@@ -920,7 +931,8 @@ fn admin_stat_card(
     html.div([attribute.class("stat-label")], [html.text(label)]),
   ]
   case route {
-    Some(r) -> html.a([attribute.href(router.route_to_href(r)), card_class], body)
+    Some(r) ->
+      html.a([attribute.href(router.route_to_href(r)), card_class], body)
     None -> html.div([card_class], body)
   }
 }

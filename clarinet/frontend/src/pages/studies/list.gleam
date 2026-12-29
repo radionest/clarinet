@@ -182,7 +182,10 @@ fn study_comparator(
   table_sort.with_direction(base, dir)
 }
 
-fn study_row(study: models.Study, translate: fn(Key) -> String) -> Element(Msg) {
+fn study_row(
+  study: models.Study,
+  translate: fn(Key) -> String,
+) -> Element(Msg) {
   let series_count = case study.series {
     option.Some(s) -> int.to_string(list.length(s))
     option.None -> "-"

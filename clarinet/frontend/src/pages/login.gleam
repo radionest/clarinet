@@ -32,7 +32,11 @@ pub type Msg {
 // --- Init ---
 
 pub fn init(_shared: Shared) -> #(Model, Effect(Msg), List(OutMsg)) {
-  #(Model(email: "", password: "", loading: False, error: None), effect.none(), [])
+  #(
+    Model(email: "", password: "", loading: False, error: None),
+    effect.none(),
+    [],
+  )
 }
 
 // --- Update ---
@@ -43,11 +47,13 @@ pub fn update(
   shared: Shared,
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   case msg {
-    UpdateEmail(value) ->
-      #(Model(..model, email: value), effect.none(), [])
+    UpdateEmail(value) -> #(Model(..model, email: value), effect.none(), [])
 
-    UpdatePassword(value) ->
-      #(Model(..model, password: value), effect.none(), [])
+    UpdatePassword(value) -> #(
+      Model(..model, password: value),
+      effect.none(),
+      [],
+    )
 
     Submit -> {
       // Guard against double-submit: a second Submit may be dispatched in the
@@ -64,11 +70,14 @@ pub fn update(
       #(Model(..model, loading: True, error: None), eff, [])
     }
 
-    LoginResult(Ok(response)) ->
-      #(Model(..model, loading: False), effect.none(), [
+    LoginResult(Ok(response)) -> #(
+      Model(..model, loading: False),
+      effect.none(),
+      [
         shared.SetUser(response.user),
         shared.Navigate(router.Home),
-      ])
+      ],
+    )
 
     LoginResult(Error(err)) -> {
       let error_msg = case err {
@@ -76,7 +85,11 @@ pub fn update(
         types.NetworkError(msg) -> msg
         _ -> shared.translate(i18n.LoginFailed)
       }
-      #(Model(..model, loading: False, error: Some(error_msg)), effect.none(), [])
+      #(
+        Model(..model, loading: False, error: Some(error_msg)),
+        effect.none(),
+        [],
+      )
     }
   }
 }
@@ -119,67 +132,62 @@ fn register_footer(shared: Shared) -> Element(Msg) {
 
 fn login_form(model: Model, shared: Shared) -> Element(Msg) {
   let t = shared.translate
-  html.form(
-    [attribute.class("login-form"), event.on_submit(fn(_) { Submit })],
-    [
-      // Email field
-      html.div([attribute.class("form-group")], [
-        html.label([attribute.for("email"), attribute.class("form-label")], [
-          html.text(t(i18n.LoginEmail)),
-        ]),
-        html.input([
-          attribute.class("form-input"),
-          attribute.type_("email"),
-          attribute.id("email"),
-          attribute.name("email"),
-          attribute.autocomplete("email"),
-          attribute.spellcheck(False),
-          attribute.placeholder(t(i18n.LoginEmailPlaceholder)),
-          attribute.value(model.email),
-          attribute.required(True),
-          attribute.disabled(model.loading),
-          event.on_input(UpdateEmail),
-        ]),
+  html.form([attribute.class("login-form"), event.on_submit(fn(_) { Submit })], [
+    // Email field
+    html.div([attribute.class("form-group")], [
+      html.label([attribute.for("email"), attribute.class("form-label")], [
+        html.text(t(i18n.LoginEmail)),
       ]),
-      // Password field
-      html.div([attribute.class("form-group")], [
-        html.label(
-          [attribute.for("password"), attribute.class("form-label")],
-          [html.text(t(i18n.LoginPassword))],
-        ),
-        html.input([
-          attribute.class("form-input"),
-          attribute.type_("password"),
-          attribute.id("password"),
-          attribute.name("password"),
-          attribute.autocomplete("current-password"),
-          attribute.placeholder(t(i18n.LoginPasswordPlaceholder)),
-          attribute.value(model.password),
-          attribute.required(True),
-          attribute.disabled(model.loading),
-          event.on_input(UpdatePassword),
-        ]),
+      html.input([
+        attribute.class("form-input"),
+        attribute.type_("email"),
+        attribute.id("email"),
+        attribute.name("email"),
+        attribute.autocomplete("email"),
+        attribute.spellcheck(False),
+        attribute.placeholder(t(i18n.LoginEmailPlaceholder)),
+        attribute.value(model.email),
+        attribute.required(True),
+        attribute.disabled(model.loading),
+        event.on_input(UpdateEmail),
       ]),
-      // Error message
-      case model.error {
-        Some(error) ->
-          html.div([attribute.class("error")], [html.text(error)])
-        None -> html.text("")
-      },
-      // Submit button
-      html.button(
-        [
-          attribute.type_("submit"),
-          attribute.class("btn btn-primary btn-block"),
-          attribute.disabled(model.loading),
-        ],
-        [
-          case model.loading {
-            True -> html.text(t(i18n.LoginSubmitting))
-            False -> html.text(t(i18n.LoginSubmit))
-          },
-        ],
-      ),
-    ],
-  )
+    ]),
+    // Password field
+    html.div([attribute.class("form-group")], [
+      html.label([attribute.for("password"), attribute.class("form-label")], [
+        html.text(t(i18n.LoginPassword)),
+      ]),
+      html.input([
+        attribute.class("form-input"),
+        attribute.type_("password"),
+        attribute.id("password"),
+        attribute.name("password"),
+        attribute.autocomplete("current-password"),
+        attribute.placeholder(t(i18n.LoginPasswordPlaceholder)),
+        attribute.value(model.password),
+        attribute.required(True),
+        attribute.disabled(model.loading),
+        event.on_input(UpdatePassword),
+      ]),
+    ]),
+    // Error message
+    case model.error {
+      Some(error) -> html.div([attribute.class("error")], [html.text(error)])
+      None -> html.text("")
+    },
+    // Submit button
+    html.button(
+      [
+        attribute.type_("submit"),
+        attribute.class("btn btn-primary btn-block"),
+        attribute.disabled(model.loading),
+      ],
+      [
+        case model.loading {
+          True -> html.text(t(i18n.LoginSubmitting))
+          False -> html.text(t(i18n.LoginSubmit))
+        },
+      ],
+    ),
+  ])
 }

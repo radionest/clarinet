@@ -361,7 +361,11 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
   )
 }
 
-fn render_detail(model: Model, shared: Shared, patient: Patient) -> Element(Msg) {
+fn render_detail(
+  model: Model,
+  shared: Shared,
+  patient: Patient,
+) -> Element(Msg) {
   // Keyed by model.patient_id (the URL param) — the same value every
   // FetchBucket in `update` writes with, so reads and writes never diverge.
   let records_key = bucket_key_for(model.active_filters, model.patient_id)
@@ -706,7 +710,10 @@ fn pacs_results_table(
   ])
 }
 
-fn pacs_study_rows(model: Model, ps: PacsStudyWithSeries) -> List(Element(Msg)) {
+fn pacs_study_rows(
+  model: Model,
+  ps: PacsStudyWithSeries,
+) -> List(Element(Msg)) {
   let study_date = format_dicom_date(ps.study.study_date)
   let modalities = option.unwrap(ps.study.modalities_in_study, "-")
   let description = option.unwrap(ps.study.study_description, "-")

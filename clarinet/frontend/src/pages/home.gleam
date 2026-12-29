@@ -183,7 +183,9 @@ pub fn update(
         [],
       )
     }
-    LoadMoreClicked(key) -> #(model, effect.none(), [shared.FetchMoreBucket(key)])
+    LoadMoreClicked(key) -> #(model, effect.none(), [
+      shared.FetchMoreBucket(key),
+    ])
   }
 }
 
@@ -197,7 +199,10 @@ fn sorted_pool_types(counts: dict.Dict(String, Int)) -> List(#(String, Int)) {
 
 /// After a successful claim the record is inwork and assigned to the user —
 /// open it so they can start working immediately.
-fn take_success_out_msgs(record: models.Record, shared: Shared) -> List(OutMsg) {
+fn take_success_out_msgs(
+  record: models.Record,
+  shared: Shared,
+) -> List(OutMsg) {
   let success = shared.ShowSuccess(shared.translate(i18n.HomeTaskTaken))
   case record.id {
     Some(id) -> [
@@ -342,7 +347,9 @@ fn stats_section(shared: Shared) -> Element(Msg) {
   let t = shared.translate
   let records_count =
     cache.bucket_total(shared.cache, admin_records_key())
-    |> option.unwrap(list.length(cache.bucket_items(shared.cache, admin_records_key())))
+    |> option.unwrap(
+      list.length(cache.bucket_items(shared.cache, admin_records_key())),
+    )
   html.div([attribute.class("dashboard-section")], [
     html.h2([], [html.text(t(i18n.HomeOverview))]),
     html.div([attribute.class("stats-grid")], [

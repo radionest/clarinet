@@ -34,14 +34,18 @@ pub const unassigned_user_value = "__unassigned__"
 /// other keys (notably `"sort"` / `"sort_dir"`) intact. Used by
 /// "Clear filters" actions that should reset filtering without
 /// touching the sort selection.
-pub fn clear_user_filters(filters: Dict(String, String)) -> Dict(String, String) {
+pub fn clear_user_filters(
+  filters: Dict(String, String),
+) -> Dict(String, String) {
   list.fold(user_filter_keys, filters, fn(acc, key) { dict.delete(acc, key) })
 }
 
 /// Drop any keys not in `serializable_filter_keys` from `filters`. Apply
 /// before writing to URL or localStorage so transient model fields can't
 /// leak into persistent state.
-pub fn keep_serializable(filters: Dict(String, String)) -> Dict(String, String) {
+pub fn keep_serializable(
+  filters: Dict(String, String),
+) -> Dict(String, String) {
   dict.filter(filters, fn(k, _) { list.contains(serializable_filter_keys, k) })
 }
 

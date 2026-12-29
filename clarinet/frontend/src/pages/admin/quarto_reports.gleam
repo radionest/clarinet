@@ -2,7 +2,7 @@
 // per-format download. Rendering is asynchronous: clicking "Render DOCX" starts
 // a server-side job; the page polls its status and swaps in a download link
 // once it finishes.
-import api/models.{type QuartoReportTemplate, type QuartoRenderState}
+import api/models.{type QuartoRenderState, type QuartoReportTemplate}
 import api/quarto_reports as quarto_api
 import api/types.{type ApiError}
 import gleam/dict.{type Dict}
@@ -295,7 +295,11 @@ fn load_reports_effect() -> Effect(Msg) {
   Nil
 }
 
-fn trigger_render_effect(name: String, format: String, key: String) -> Effect(Msg) {
+fn trigger_render_effect(
+  name: String,
+  format: String,
+  key: String,
+) -> Effect(Msg) {
   use dispatch <- effect.from
   quarto_api.render_report(name, [format])
   |> promise.tap(fn(result) { dispatch(RenderTriggered(key, result)) })
@@ -377,7 +381,10 @@ fn reports_view(model: Model) -> Element(Msg) {
               html.th([], [html.text("Render")]),
             ]),
           ]),
-          html.tbody([], list.map(model.reports, fn(r) { report_row(model, r) })),
+          html.tbody(
+            [],
+            list.map(model.reports, fn(r) { report_row(model, r) }),
+          ),
         ]),
       ])
   }

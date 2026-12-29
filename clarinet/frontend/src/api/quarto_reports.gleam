@@ -1,6 +1,6 @@
 // Quarto reports API endpoints (*.qmd rendered to DOCX/PDF in the background)
 import api/http_client
-import api/models.{type QuartoReportTemplate, type QuartoRenderState}
+import api/models.{type QuartoRenderState, type QuartoReportTemplate}
 import api/types.{type ApiError}
 import gleam/dynamic/decode
 import gleam/javascript/promise.{type Promise}
@@ -11,7 +11,9 @@ import gleam/uri
 const quarto_path = "/admin/quarto-reports"
 
 // List available Quarto report templates
-pub fn list_quarto_reports() -> Promise(Result(List(QuartoReportTemplate), ApiError)) {
+pub fn list_quarto_reports() -> Promise(
+  Result(List(QuartoReportTemplate), ApiError),
+) {
   http_client.get(quarto_path)
   |> promise.map(fn(res) {
     result.try(res, http_client.decode_response(

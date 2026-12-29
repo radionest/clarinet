@@ -10,8 +10,8 @@ import api/workflow_models.{
   type WorkflowGraph, type WorkflowNode, CallFunctionEdge, CallFunctionNode,
   CreateRecordEdge, EntityNode, FileNode, InvalidateEdge, PipelineDispatchEdge,
   PipelineNode, PipelineStepChainEdge, PipelineStepNode, RecordTypeNode,
-  TriggerOnCreated, TriggerOnDataUpdate, TriggerOnFileChange,
-  TriggerOnFileUpdate, TriggerOnStatus, TriggerNone, UpdateRecordEdge,
+  TriggerNone, TriggerOnCreated, TriggerOnDataUpdate, TriggerOnFileChange,
+  TriggerOnFileUpdate, TriggerOnStatus, UpdateRecordEdge,
 }
 import gleam/dict.{type Dict}
 import gleam/dynamic/decode
@@ -63,9 +63,7 @@ pub fn render(
   handlers: Handlers(msg),
 ) -> Element(msg) {
   let nodes_by_id =
-    list.fold(graph.nodes, dict.new(), fn(acc, n) {
-      dict.insert(acc, n.id, n)
-    })
+    list.fold(graph.nodes, dict.new(), fn(acc, n) { dict.insert(acc, n.id, n) })
   let label_offsets = compute_edge_label_offsets(graph.edges)
   svg.svg(
     [
@@ -87,8 +85,7 @@ pub fn render(
         svg.g(
           [attribute.class("workflow-edges")],
           list.map(graph.edges, fn(e) {
-            let offset =
-              dict.get(label_offsets, e.id) |> result.unwrap(0.0)
+            let offset = dict.get(label_offsets, e.id) |> result.unwrap(0.0)
             edge_view(
               e,
               nodes_by_id,
@@ -200,7 +197,9 @@ fn edge_view(
   on_click: fn(String) -> msg,
   label_offset: Float,
 ) -> Element(msg) {
-  case dict.get(nodes_by_id, edge.from_node), dict.get(nodes_by_id, edge.to_node)
+  case
+    dict.get(nodes_by_id, edge.from_node),
+    dict.get(nodes_by_id, edge.to_node)
   {
     Ok(from), Ok(to) ->
       render_edge(edge, from, to, selected_id, on_click, label_offset)
@@ -414,9 +413,11 @@ fn wheel_handler(
   let new_tx = pivot_x -. { pivot_x -. view.tx } *. ratio
   let new_ty = pivot_y -. { pivot_y -. view.ty } *. ratio
   decode.success(event.handler(
-    dispatch: on_pan_zoom(
-      ViewTransform(tx: new_tx, ty: new_ty, scale: new_scale),
-    ),
+    dispatch: on_pan_zoom(ViewTransform(
+      tx: new_tx,
+      ty: new_ty,
+      scale: new_scale,
+    )),
     prevent_default: True,
     stop_propagation: False,
   ))
@@ -456,11 +457,9 @@ fn drag_decoder(
     1 -> {
       use mx <- decode.field("movementX", decode.float)
       use my <- decode.field("movementY", decode.float)
-      decode.success(
-        on_pan_zoom(
-          ViewTransform(..view, tx: view.tx +. mx, ty: view.ty +. my),
-        ),
-      )
+      decode.success(on_pan_zoom(
+        ViewTransform(..view, tx: view.tx +. mx, ty: view.ty +. my),
+      ))
     }
     _ -> decode.failure(on_pan_zoom(view), "no drag")
   }

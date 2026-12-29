@@ -39,26 +39,26 @@ pub fn update(
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   case msg {
     QueryInput(v) -> #(Model(..model, query: v), effect.none(), [])
-    Submit ->
-      #(
-        Model(..model, results: None, loading: True),
-        run_search(model.query),
-        [],
-      )
-    SearchLoaded(Ok(results)) ->
-      #(Model(..model, results: Some(results), loading: False), effect.none(), [])
-    SearchLoaded(Error(AuthError(_))) ->
-      #(
-        Model(..model, results: None, loading: False),
-        effect.none(),
-        [shared.Logout],
-      )
-    SearchLoaded(Error(_err)) ->
-      #(
-        Model(..model, results: None, loading: False),
-        effect.none(),
-        [shared.ShowError(shared.translate(i18n.SearchFailed))],
-      )
+    Submit -> #(
+      Model(..model, results: None, loading: True),
+      run_search(model.query),
+      [],
+    )
+    SearchLoaded(Ok(results)) -> #(
+      Model(..model, results: Some(results), loading: False),
+      effect.none(),
+      [],
+    )
+    SearchLoaded(Error(AuthError(_))) -> #(
+      Model(..model, results: None, loading: False),
+      effect.none(),
+      [shared.Logout],
+    )
+    SearchLoaded(Error(_err)) -> #(
+      Model(..model, results: None, loading: False),
+      effect.none(),
+      [shared.ShowError(shared.translate(i18n.SearchFailed))],
+    )
   }
 }
 
@@ -102,12 +102,15 @@ fn search_form(model: Model, t: fn(Key) -> String) -> Element(Msg) {
 
 fn results(model: Model, t: fn(Key) -> String) -> Element(Msg) {
   case model.loading, model.results {
-    True, _ -> html.p([attribute.class("text-muted")], [html.text(t(i18n.LblLoading))])
+    True, _ ->
+      html.p([attribute.class("text-muted")], [html.text(t(i18n.LblLoading))])
     False, None -> html.text("")
     False, Some(res) ->
       case res.patients, res.studies {
         [], [] ->
-          html.p([attribute.class("text-muted")], [html.text(t(i18n.SearchNoResults))])
+          html.p([attribute.class("text-muted")], [
+            html.text(t(i18n.SearchNoResults)),
+          ])
         _, _ ->
           html.div([], [
             section_header(t(i18n.PatientsTitle), list.length(res.patients)),

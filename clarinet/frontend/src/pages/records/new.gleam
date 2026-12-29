@@ -539,7 +539,10 @@ fn optional_string(s: String) -> option.Option(String) {
   }
 }
 
-fn load_studies_for_patient(request_id: Int, patient_id: String) -> Effect(Msg) {
+fn load_studies_for_patient(
+  request_id: Int,
+  patient_id: String,
+) -> Effect(Msg) {
   use dispatch <- effect.from
   patients.get_patient(patient_id)
   |> promise.tap(fn(result) {
@@ -724,7 +727,9 @@ pub fn record_type_requires_parent(
 ///
 /// For `RecordArgs` the level follows the deepest filled UID — same rule
 /// the backend uses to decide whether a payload is valid.
-pub fn expected_level_for(host_mode: HostMode) -> Option(types.DicomQueryLevel) {
+pub fn expected_level_for(
+  host_mode: HostMode,
+) -> Option(types.DicomQueryLevel) {
   case host_mode {
     FullPage -> None
     Modal(shared.PatientArgs(_)) -> Some(types.Patient)

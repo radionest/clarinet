@@ -78,7 +78,10 @@ fn navbar(model: Model) -> Element(Msg) {
                   event.on_input(store.GlobalSearchInput),
                 ]),
                 html.button(
-                  [attribute.class("navbar-search-btn"), attribute.type_("submit")],
+                  [
+                    attribute.class("navbar-search-btn"),
+                    attribute.type_("submit"),
+                  ],
                   [html.text(t(i18n.BtnSearch))],
                 ),
               ],

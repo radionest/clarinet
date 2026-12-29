@@ -1,7 +1,8 @@
 // DICOM API endpoints for PACS query and import
 import api/http_client
 import api/models.{
-  type PacsSeriesResult, type PacsStudyResult, type PacsStudyWithSeries, type Study,
+  type PacsSeriesResult, type PacsStudyResult, type PacsStudyWithSeries,
+  type Study,
 }
 import api/studies
 import api/types.{type ApiError}
@@ -17,14 +18,11 @@ pub fn search_patient_studies(
 ) -> Promise(Result(List(PacsStudyWithSeries), ApiError)) {
   http_client.get("/dicom/patient/" <> patient_id <> "/studies")
   |> promise.map(fn(res) {
-    result.try(
-      res,
-      http_client.decode_response(
-        _,
-        decode.list(pacs_study_with_series_decoder()),
-        "Invalid PACS studies data",
-      ),
-    )
+    result.try(res, http_client.decode_response(
+      _,
+      decode.list(pacs_study_with_series_decoder()),
+      "Invalid PACS studies data",
+    ))
   })
 }
 
@@ -42,14 +40,11 @@ pub fn import_study(
 
   http_client.post("/dicom/import-study", body)
   |> promise.map(fn(res) {
-    result.try(
-      res,
-      http_client.decode_response(
-        _,
-        studies.study_detail_decoder(),
-        "Invalid imported study data",
-      ),
-    )
+    result.try(res, http_client.decode_response(
+      _,
+      studies.study_detail_decoder(),
+      "Invalid imported study data",
+    ))
   })
 }
 
@@ -153,7 +148,10 @@ fn pacs_series_result_decoder() -> decode.Decoder(PacsSeriesResult) {
 
 fn pacs_study_with_series_decoder() -> decode.Decoder(PacsStudyWithSeries) {
   use study <- decode.field("study", pacs_study_result_decoder())
-  use series <- decode.field("series", decode.list(pacs_series_result_decoder()))
+  use series <- decode.field(
+    "series",
+    decode.list(pacs_series_result_decoder()),
+  )
   use already_exists <- decode.field("already_exists", decode.bool)
 
   decode.success(models.PacsStudyWithSeries(

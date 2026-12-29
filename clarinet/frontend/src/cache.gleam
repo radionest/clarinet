@@ -8,8 +8,8 @@ import api/patients
 import api/record_page.{type RecordPage}
 import api/records
 import api/series as series_api
-import api/studies
 import api/sse_events
+import api/studies
 import api/types.{type ApiError}
 import api/users
 import cache/bucket.{type Bucket, type BucketKey, type BucketStatus}
@@ -81,11 +81,7 @@ pub type Msg {
   // Bucket-based pagination
   FetchBucketMsg(key: BucketKey)
   FetchMoreMsg(key: BucketKey)
-  BucketLoaded(
-    key: BucketKey,
-    gen: Int,
-    result: Result(RecordPage, ApiError),
-  )
+  BucketLoaded(key: BucketKey, gen: Int, result: Result(RecordPage, ApiError))
   BucketMoreLoaded(
     key: BucketKey,
     gen: Int,
@@ -176,15 +172,17 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
     ])
 
     // --- Patients ---
-    LoadPatients -> #(model, load_effect(patients.get_patients, PatientsLoaded), [
-      Loading(True),
-    ])
+    LoadPatients -> #(
+      model,
+      load_effect(patients.get_patients, PatientsLoaded),
+      [
+        Loading(True),
+      ],
+    )
 
     PatientsLoaded(Ok(list_)) -> {
       let patients =
-        list.fold(list_, dict.new(), fn(acc, p) {
-          dict.insert(acc, p.id, p)
-        })
+        list.fold(list_, dict.new(), fn(acc, p) { dict.insert(acc, p.id, p) })
       #(Model(..model, patients: patients), effect.none(), [Loading(False)])
     }
 
@@ -354,7 +352,8 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
               list_paging.page_size,
             )
           }
-          let new_buckets = bucket_lru.insert_bounded(model.record_buckets, topic, b)
+          let new_buckets =
+            bucket_lru.insert_bounded(model.record_buckets, topic, b)
           #(
             Model(..model, record_buckets: new_buckets),
             fetch_bucket_effect(key, b.gen, None, limit),
@@ -416,7 +415,8 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                   let new_buckets =
                     bucket_lru.insert_bounded(model.record_buckets, topic, b)
                   // Also upsert items into secondary records dict
-                  let new_records = upsert_records_dict(model.records, page.items)
+                  let new_records =
+                    upsert_records_dict(model.records, page.items)
                   #(
                     Model(
                       ..model,
@@ -439,12 +439,14 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                       refreshing: False,
                     )
                   let new_buckets =
-                    bucket_lru.insert_bounded(model.record_buckets, topic, updated)
-                  #(
-                    Model(..model, record_buckets: new_buckets),
-                    effect.none(),
-                    [ApiFailure(err, "Failed to load records")],
-                  )
+                    bucket_lru.insert_bounded(
+                      model.record_buckets,
+                      topic,
+                      updated,
+                    )
+                  #(Model(..model, record_buckets: new_buckets), effect.none(), [
+                    ApiFailure(err, "Failed to load records"),
+                  ])
                 }
               }
           }
@@ -470,11 +472,9 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                     bucket.Bucket(
                       ..b,
                       status: next_status,
-                      items: list_paging.append_new(
-                        b.items,
-                        page.items,
-                        fn(r) { r.id },
-                      ),
+                      items: list_paging.append_new(b.items, page.items, fn(r) {
+                        r.id
+                      }),
                       next_cursor: page.next_cursor,
                       total: b.total,
                       loading_more: False,
@@ -483,7 +483,8 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                   // Existing key — plain insert keeps the dict size unchanged.
                   let new_buckets =
                     dict.insert(model.record_buckets, topic, updated)
-                  let new_records = upsert_records_dict(model.records, page.items)
+                  let new_records =
+                    upsert_records_dict(model.records, page.items)
                   #(
                     Model(
                       ..model,
@@ -506,11 +507,9 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
                     )
                   let new_buckets =
                     dict.insert(model.record_buckets, topic, updated)
-                  #(
-                    Model(..model, record_buckets: new_buckets),
-                    effect.none(),
-                    [ApiFailure(err, "Failed to load more records")],
-                  )
+                  #(Model(..model, record_buckets: new_buckets), effect.none(), [
+                    ApiFailure(err, "Failed to load more records"),
+                  ])
                 }
               }
             }
@@ -534,9 +533,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
 
     InvalidateAllRecordBucketsMsg -> {
       let new_buckets =
-        dict.map_values(model.record_buckets, fn(_k, b) {
-          bucket.mark_stale(b)
-        })
+        dict.map_values(model.record_buckets, fn(_k, b) { bucket.mark_stale(b) })
       #(Model(..model, record_buckets: new_buckets), effect.none(), [])
     }
 

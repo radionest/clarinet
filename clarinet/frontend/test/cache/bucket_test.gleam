@@ -127,11 +127,7 @@ pub fn key_to_topic_distinguishes_study_and_series_test() {
 }
 
 pub fn key_to_topic_wo_user_flag_test() {
-  let q =
-    bucket.RecordsQuery(
-      ..bucket.default_query(),
-      wo_user: Some(True),
-    )
+  let q = bucket.RecordsQuery(..bucket.default_query(), wo_user: Some(True))
   let topic = bucket.key_to_topic(Records(q))
   topic |> should.equal("records|sort=changed_at_desc|wo_user=1")
 }
@@ -151,11 +147,7 @@ pub fn key_to_topic_strict_user_filter_test() {
 }
 
 pub fn key_to_topic_user_id_test() {
-  let q =
-    bucket.RecordsQuery(
-      ..bucket.default_query(),
-      user_id: Some("uid-1"),
-    )
+  let q = bucket.RecordsQuery(..bucket.default_query(), user_id: Some("uid-1"))
   let topic = bucket.key_to_topic(Records(q))
   topic |> should.equal("records|sort=changed_at_desc|user=uid-1")
 }

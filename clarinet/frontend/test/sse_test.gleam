@@ -47,7 +47,8 @@ pub fn watchdog_tick_when_idle_is_noop_test() {
 }
 
 pub fn stop_from_connecting_resets_test() {
-  let model = sse.Model(..sse.init(), state: sse.Connecting, has_connected_once: True)
+  let model =
+    sse.Model(..sse.init(), state: sse.Connecting, has_connected_once: True)
   let #(new_model, _eff, out) = sse.update(model, sse.Stop)
   new_model |> should.equal(sse.init())
   out |> should.equal([])

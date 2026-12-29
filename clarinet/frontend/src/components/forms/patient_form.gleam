@@ -31,7 +31,9 @@ fn is_valid_patient_id(value: String) -> Bool {
     True ->
       value
       |> string.to_utf_codepoints
-      |> list.all(fn(cp) { is_allowed_codepoint(string.utf_codepoint_to_int(cp)) })
+      |> list.all(fn(cp) {
+        is_allowed_codepoint(string.utf_codepoint_to_int(cp))
+      })
   }
 }
 
@@ -62,7 +64,9 @@ pub fn view(
   translate translate: fn(Key) -> String,
 ) -> Element(msg) {
   form.form(on_submit, [
-    html.h3([attribute.class("form-title")], [html.text(translate(i18n.FormPatientInfo))]),
+    html.h3([attribute.class("form-title")], [
+      html.text(translate(i18n.FormPatientInfo)),
+    ]),
 
     // Patient ID field (required) + DICOM-format hint
     form.field_with_hint(
@@ -95,7 +99,11 @@ pub fn view(
 
     // Form actions
     html.div([attribute.class("form-actions")], [
-      form.submit_button(text: translate(i18n.FormBtnCreatePatient), disabled: loading, on_click: None),
+      form.submit_button(
+        text: translate(i18n.FormBtnCreatePatient),
+        disabled: loading,
+        on_click: None,
+      ),
       form.cancel_button(text: translate(i18n.BtnCancel), on_click: on_cancel),
     ]),
 
@@ -114,17 +122,25 @@ pub fn validate(
   let trimmed_id = string.trim(data.id)
   let errors = dict.new()
 
-  let errors = case form.validate_required(value: trimmed_id, field_name: "Patient ID") {
+  let errors = case
+    form.validate_required(value: trimmed_id, field_name: "Patient ID")
+  {
     Error(msg) -> dict.insert(errors, "patient_id", msg)
     Ok(_) ->
       case is_valid_patient_id(trimmed_id) {
         True -> errors
         False ->
-          dict.insert(errors, "patient_id", translate(i18n.FormPatientIdInvalid))
+          dict.insert(
+            errors,
+            "patient_id",
+            translate(i18n.FormPatientIdInvalid),
+          )
       }
   }
 
-  let errors = case form.validate_required(value: data.name, field_name: "Patient Name") {
+  let errors = case
+    form.validate_required(value: data.name, field_name: "Patient Name")
+  {
     Error(msg) -> dict.insert(errors, "patient_name", msg)
     Ok(_) -> errors
   }

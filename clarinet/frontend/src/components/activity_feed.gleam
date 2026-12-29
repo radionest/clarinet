@@ -126,11 +126,7 @@ pub type Msg {
   EventsLoaded(gen: Int, result: Result(#(List(RecordEvent), Bool), ApiError))
   RunsLoaded(gen: Int, result: Result(#(List(PipelineRun), Bool), ApiError))
   LoadMore(ActivityTab)
-  MoreLoaded(
-    ActivityTab,
-    gen: Int,
-    result: Result(List(RecordEvent), ApiError),
-  )
+  MoreLoaded(ActivityTab, gen: Int, result: Result(List(RecordEvent), ApiError))
   // A separate constructor keeps run rows statically distinct from events.
   MoreRunsLoaded(gen: Int, result: Result(List(PipelineRun), ApiError))
   Retry(ActivityTab)
@@ -399,7 +395,11 @@ fn reload_events(
       events_more_failed: False,
       new_event_ids: set.new(),
     )
-  #(model, load_events(model.source, filters, gen, list.length(model.events)), [])
+  #(
+    model,
+    load_events(model.source, filters, gen, list.length(model.events)),
+    [],
+  )
 }
 
 /// Apply new filters and refetch the runs tab; the events tab is untouched.
@@ -569,7 +569,8 @@ fn apply_more_events(
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   case result {
     Ok(events) -> {
-      let #(page, has_more) = list_paging.split_probe(events, list_paging.page_size)
+      let #(page, has_more) =
+        list_paging.split_probe(events, list_paging.page_size)
       let new_items =
         list_paging.append_new(model.events, page, fn(event) { event.id })
       #(
@@ -602,7 +603,8 @@ fn apply_more_runs(
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   case result {
     Ok(runs) -> {
-      let #(page, has_more) = list_paging.split_probe(runs, list_paging.page_size)
+      let #(page, has_more) =
+        list_paging.split_probe(runs, list_paging.page_size)
       let new_items =
         list_paging.append_new(model.runs, page, fn(run) { run.id })
       #(
@@ -751,7 +753,9 @@ fn load_more_events(model: Model, more_gen: Int) -> Effect(Msg) {
     model.events_offset,
     list_paging.page_size + 1,
   )
-  |> promise.tap(fn(result) { dispatch(MoreLoaded(EventsTab, more_gen, result)) })
+  |> promise.tap(fn(result) {
+    dispatch(MoreLoaded(EventsTab, more_gen, result))
+  })
   Nil
 }
 
@@ -763,7 +767,8 @@ fn events_promise(
 ) -> Promise(Result(List(RecordEvent), ApiError)) {
   case source {
     RecordSource(id) -> audit.get_record_events(id, skip, limit)
-    PatientSource(id) -> audit.list_events(Some(id), None, None, None, None, skip, limit)
+    PatientSource(id) ->
+      audit.list_events(Some(id), None, None, None, None, skip, limit)
     GlobalSource ->
       audit.list_events(
         None,
@@ -814,7 +819,8 @@ fn runs_promise(
 ) -> Promise(Result(List(PipelineRun), ApiError)) {
   case source {
     RecordSource(id) -> audit.get_record_runs(id, skip, limit)
-    PatientSource(id) -> audit.list_runs(Some(id), None, None, None, skip, limit)
+    PatientSource(id) ->
+      audit.list_runs(Some(id), None, None, None, skip, limit)
     GlobalSource ->
       audit.list_runs(
         None,
@@ -927,7 +933,12 @@ fn filter_bar(
     GlobalSource ->
       case model.tab {
         EventsTab ->
-          events_filter_bar(model.filters, actor_options, record_type_options, t)
+          events_filter_bar(
+            model.filters,
+            actor_options,
+            record_type_options,
+            t,
+          )
         RunsTab -> runs_filter_bar(model.filters, t)
       }
     _ -> element.none()

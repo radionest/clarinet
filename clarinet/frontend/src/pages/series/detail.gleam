@@ -88,13 +88,11 @@ pub fn update(
         Ok(s) ->
           case s.study {
             Some(study) -> [
-              shared.OpenCreateRecordModal(
-                shared.SeriesArgs(
-                  patient_id: study.patient_id,
-                  study_uid: s.study_uid,
-                  series_uid: s.series_uid,
-                ),
-              ),
+              shared.OpenCreateRecordModal(shared.SeriesArgs(
+                patient_id: study.patient_id,
+                study_uid: s.study_uid,
+                series_uid: s.series_uid,
+              )),
             ]
             None -> []
           }
@@ -164,10 +162,7 @@ fn render_detail(s: Series, shared: Shared) -> Element(Msg) {
   ])
 }
 
-fn series_info_card(
-  viewers: List(ViewerInfo),
-  s: Series,
-) -> Element(Msg) {
+fn series_info_card(viewers: List(ViewerInfo), s: Series) -> Element(Msg) {
   html.div([attribute.class("card")], [
     html.h3([], [html.text("Series Information")]),
     html.dl([attribute.class("record-metadata")], [
@@ -208,7 +203,10 @@ fn series_info_card(
   ])
 }
 
-fn records_section(records: Option(List(Record)), translate: fn(Key) -> String) -> Element(Msg) {
+fn records_section(
+  records: Option(List(Record)),
+  translate: fn(Key) -> String,
+) -> Element(Msg) {
   html.div([attribute.class("card")], [
     html.h3([], [html.text("Records")]),
     case records {

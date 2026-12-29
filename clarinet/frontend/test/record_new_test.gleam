@@ -53,10 +53,7 @@ pub fn locked_fields_patient_args_test() {
 pub fn locked_fields_study_args_test() {
   let locked =
     record_new.compute_locked_fields(
-      record_new.Modal(shared.StudyArgs(
-        patient_id: "P001",
-        study_uid: "1.2.3",
-      )),
+      record_new.Modal(shared.StudyArgs(patient_id: "P001", study_uid: "1.2.3")),
     )
   // Order doesn't matter to consumers; assert membership.
   should.be_true(list.contains(locked, "patient_id"))
@@ -274,10 +271,7 @@ pub fn expected_level_patient_args_test() {
 
 pub fn expected_level_study_args_test() {
   record_new.expected_level_for(
-    record_new.Modal(shared.StudyArgs(
-      patient_id: "P001",
-      study_uid: "1.2.3",
-    )),
+    record_new.Modal(shared.StudyArgs(patient_id: "P001", study_uid: "1.2.3")),
   )
   |> should.equal(Some(types.Study))
 }

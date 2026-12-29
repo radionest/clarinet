@@ -42,9 +42,21 @@ pub fn delete_study(study_uid: String) -> Promise(Result(Nil, ApiError)) {
 pub fn study_decoder() -> decode.Decoder(Study) {
   use study_uid <- decode.field("study_uid", decode.string)
   use date <- decode.field("date", decode.string)
-  use anon_uid <- decode.optional_field("anon_uid", None, decode.optional(decode.string))
-  use study_description <- decode.optional_field("study_description", None, decode.optional(decode.string))
-  use modalities_in_study <- decode.optional_field("modalities_in_study", None, decode.optional(decode.string))
+  use anon_uid <- decode.optional_field(
+    "anon_uid",
+    None,
+    decode.optional(decode.string),
+  )
+  use study_description <- decode.optional_field(
+    "study_description",
+    None,
+    decode.optional(decode.string),
+  )
+  use modalities_in_study <- decode.optional_field(
+    "modalities_in_study",
+    None,
+    decode.optional(decode.string),
+  )
   use patient_id <- decode.field("patient_id", decode.string)
 
   decode.success(models.Study(
@@ -64,9 +76,21 @@ pub fn study_decoder() -> decode.Decoder(Study) {
 pub fn study_detail_decoder() -> decode.Decoder(Study) {
   use study_uid <- decode.field("study_uid", decode.string)
   use date <- decode.field("date", decode.string)
-  use anon_uid <- decode.optional_field("anon_uid", None, decode.optional(decode.string))
-  use study_description <- decode.optional_field("study_description", None, decode.optional(decode.string))
-  use modalities_in_study <- decode.optional_field("modalities_in_study", None, decode.optional(decode.string))
+  use anon_uid <- decode.optional_field(
+    "anon_uid",
+    None,
+    decode.optional(decode.string),
+  )
+  use study_description <- decode.optional_field(
+    "study_description",
+    None,
+    decode.optional(decode.string),
+  )
+  use modalities_in_study <- decode.optional_field(
+    "modalities_in_study",
+    None,
+    decode.optional(decode.string),
+  )
   use patient_id <- decode.field("patient_id", decode.string)
   use patient <- decode.optional_field(
     "patient",
@@ -95,10 +119,26 @@ pub fn study_detail_decoder() -> decode.Decoder(Study) {
 // Inline patient decoder to avoid circular deps with patients.gleam
 fn patient_base_decoder() -> decode.Decoder(models.Patient) {
   use id <- decode.field("id", decode.string)
-  use name <- decode.optional_field("name", None, decode.optional(decode.string))
-  use anon_id <- decode.optional_field("anon_id", None, decode.optional(decode.string))
-  use anon_name <- decode.optional_field("anon_name", None, decode.optional(decode.string))
-  use auto_id <- decode.optional_field("auto_id", None, decode.optional(decode.int))
+  use name <- decode.optional_field(
+    "name",
+    None,
+    decode.optional(decode.string),
+  )
+  use anon_id <- decode.optional_field(
+    "anon_id",
+    None,
+    decode.optional(decode.string),
+  )
+  use anon_name <- decode.optional_field(
+    "anon_name",
+    None,
+    decode.optional(decode.string),
+  )
+  use auto_id <- decode.optional_field(
+    "auto_id",
+    None,
+    decode.optional(decode.int),
+  )
 
   decode.success(models.Patient(
     id: id,

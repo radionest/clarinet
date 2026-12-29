@@ -19,7 +19,10 @@ pub type LoadStatus {
 /// flows into a global toast via `handle_error`; this helper only needs to
 /// remember the fact of failure plus a short fallback message for the retry
 /// view.
-pub fn from_result(result: Result(a, ApiError), fallback_msg: String) -> LoadStatus {
+pub fn from_result(
+  result: Result(a, ApiError),
+  fallback_msg: String,
+) -> LoadStatus {
   case result {
     Ok(_) -> Loaded
     Error(_) -> Failed(fallback_msg)

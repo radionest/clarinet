@@ -2155,7 +2155,10 @@ fn workflow_loading_view() -> Element(Msg) {
   ])
 }
 
-fn workflow_error_view(message: String, service_disabled: Bool) -> Element(Msg) {
+fn workflow_error_view(
+  message: String,
+  service_disabled: Bool,
+) -> Element(Msg) {
   html.div([attribute.class("error-container")], [
     html.p([attribute.class("error-message")], [html.text(message)]),
     case service_disabled {

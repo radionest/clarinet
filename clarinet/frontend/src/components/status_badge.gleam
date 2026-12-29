@@ -19,5 +19,7 @@ pub fn render(
     types.Failed -> #("badge-danger", i18n.StatusFailed)
     types.Paused -> #("badge-paused", i18n.StatusPaused)
   }
-  html.span([attribute.class("badge " <> class_suffix)], [html.text(translate(key))])
+  html.span([attribute.class("badge " <> class_suffix)], [
+    html.text(translate(key)),
+  ])
 }

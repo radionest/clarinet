@@ -72,7 +72,9 @@ pub fn admin_stats_decoder() -> decode.Decoder(AdminStats) {
 }
 
 // Get per-record-type statistics
-pub fn get_record_type_stats() -> Promise(Result(List(RecordTypeStats), ApiError)) {
+pub fn get_record_type_stats() -> Promise(
+  Result(List(RecordTypeStats), ApiError),
+) {
   http_client.get("/admin/record-types/stats")
   |> promise.map(fn(res) {
     result.try(res, http_client.decode_response(
@@ -171,9 +173,7 @@ pub fn add_user_role(
   role_name: String,
 ) -> Promise(Result(Nil, ApiError)) {
   http_client.post("/user/" <> user_id <> "/roles/" <> role_name, "{}")
-  |> promise.map(fn(res) {
-    result.map(res, fn(_) { Nil })
-  })
+  |> promise.map(fn(res) { result.map(res, fn(_) { Nil }) })
 }
 
 // Remove a role from a user
@@ -182,9 +182,7 @@ pub fn remove_user_role(
   role_name: String,
 ) -> Promise(Result(Nil, ApiError)) {
   http_client.delete("/user/" <> user_id <> "/roles/" <> role_name)
-  |> promise.map(fn(res) {
-    result.map(res, fn(_) { Nil })
-  })
+  |> promise.map(fn(res) { result.map(res, fn(_) { Nil }) })
 }
 
 // Decoder for UserRoleInfo

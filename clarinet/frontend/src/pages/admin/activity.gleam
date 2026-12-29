@@ -48,7 +48,11 @@ pub fn update(
   case msg {
     ActivityMsg(sub_msg) -> {
       let #(activity, eff, out) = activity_feed.update(model.activity, sub_msg)
-      #(Model(activity: activity), effect.map(eff, ActivityMsg), shared.activity_out(out))
+      #(
+        Model(activity: activity),
+        effect.map(eff, ActivityMsg),
+        shared.activity_out(out),
+      )
     }
   }
 }

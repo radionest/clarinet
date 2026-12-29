@@ -84,15 +84,18 @@ fn make_study(uid: String, patient_id: String) -> models.Study {
 }
 
 fn fixture_results() -> SearchResults {
-  SearchResults(
-    patients: [make_patient("PAT_9", "Fixture")],
-    studies: [make_study("1.2.840.9", "PAT_9")],
-  )
+  SearchResults(patients: [make_patient("PAT_9", "Fixture")], studies: [
+    make_study("1.2.840.9", "PAT_9"),
+  ])
 }
 
 pub fn search_page_renders_both_sections_test() {
   let model =
-    search_page.Model(query: "fixture", results: Some(fixture_results()), loading: False)
+    search_page.Model(
+      query: "fixture",
+      results: Some(fixture_results()),
+      loading: False,
+    )
   let html = search_page.view(model, make_shared()) |> element.to_string
   html |> string.contains("Patients (1)") |> should.be_true
   html |> string.contains("Studies (1)") |> should.be_true

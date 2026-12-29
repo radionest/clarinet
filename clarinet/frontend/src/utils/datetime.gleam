@@ -8,7 +8,8 @@ import gleam/string
 /// when it is too short to contain the expected prefix.
 pub fn format(iso: String) -> String {
   case string.length(iso) >= 16 {
-    True -> string.slice(iso, 0, 10) <> " " <> string.slice(iso, 11, 5) <> " UTC"
+    True ->
+      string.slice(iso, 0, 10) <> " " <> string.slice(iso, 11, 5) <> " UTC"
     False -> iso
   }
 }

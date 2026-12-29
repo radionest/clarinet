@@ -425,8 +425,7 @@ pub fn back_button_label_generic_for_other_routes_test() {
 pub fn back_button_label_generic_for_non_admin_direct_entry_test() {
   // Direct entry (no origin): the Records list is admin-gated, so a
   // non-admin's Back leads to the dashboard and keeps the generic label.
-  let html =
-    render_back_button_html_for_user(None, Some(make_non_admin_user()))
+  let html = render_back_button_html_for_user(None, Some(make_non_admin_user()))
   html |> string.contains("Back to Records") |> should.be_false
   html |> string.contains(">Back<") |> should.be_true
   // Guards against a vacuous pass: the admin-only "Add Record" button is

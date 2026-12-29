@@ -101,7 +101,11 @@ pub fn update(
     GraphLoaded(_, Error(err)) -> {
       let #(load_state, service_disabled) = wf_api.classify_load_error(err)
       #(
-        Model(..model, load_status: load_state, service_disabled: service_disabled),
+        Model(
+          ..model,
+          load_status: load_state,
+          service_disabled: service_disabled,
+        ),
         effect.none(),
         handle_error(err),
       )

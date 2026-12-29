@@ -37,9 +37,9 @@ pub fn insert_under_cap_keeps_all_entries_test() {
 }
 
 pub fn replace_existing_key_does_not_grow_test() {
-  let initial =
-    dict.new() |> dict.insert(topic(1), make_bucket(Live(100)))
-  let result = bucket_lru.insert_bounded(initial, topic(1), make_bucket(Live(200)))
+  let initial = dict.new() |> dict.insert(topic(1), make_bucket(Live(100)))
+  let result =
+    bucket_lru.insert_bounded(initial, topic(1), make_bucket(Live(200)))
   dict.size(result) |> should.equal(1)
 }
 
@@ -54,7 +54,8 @@ pub fn evicts_oldest_when_over_cap_test() {
   dict.size(buckets) |> should.equal(20)
 
   // 21st insert evicts topic-0 (loaded_at=1000, oldest).
-  let after = bucket_lru.insert_bounded(buckets, "fresh", make_bucket(Live(99_999)))
+  let after =
+    bucket_lru.insert_bounded(buckets, "fresh", make_bucket(Live(99_999)))
   dict.size(after) |> should.equal(20)
   dict.has_key(after, topic(0)) |> should.equal(False)
   dict.has_key(after, "fresh") |> should.equal(True)
@@ -153,7 +154,11 @@ pub fn stale_and_loading_more_use_their_timestamps_test() {
   dict.size(with_stale) |> should.equal(20)
 
   let after =
-    bucket_lru.insert_bounded(with_stale, "fresh", make_bucket(LoadingMore(2000)))
+    bucket_lru.insert_bounded(
+      with_stale,
+      "fresh",
+      make_bucket(LoadingMore(2000)),
+    )
   dict.size(after) |> should.equal(20)
   dict.has_key(after, "stale") |> should.equal(False)
   dict.has_key(after, "fresh") |> should.equal(True)
@@ -171,7 +176,8 @@ pub fn cold_and_failed_also_evict_first_test() {
     bucket_lru.insert_bounded(with_cold, "failed", make_bucket(Failed("oops")))
   dict.size(with_failed) |> should.equal(20)
 
-  let after1 = bucket_lru.insert_bounded(with_failed, "f1", make_bucket(Live(5000)))
+  let after1 =
+    bucket_lru.insert_bounded(with_failed, "f1", make_bucket(Live(5000)))
   let after2 = bucket_lru.insert_bounded(after1, "f2", make_bucket(Live(5001)))
   dict.size(after2) |> should.equal(20)
 

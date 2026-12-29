@@ -15,7 +15,10 @@ pub type SearchResults {
 
 /// Run a global search: one query string resolved server-side across
 /// patients and studies.
-pub fn search(query: String, limit: Int) -> Promise(Result(SearchResults, ApiError)) {
+pub fn search(
+  query: String,
+  limit: Int,
+) -> Promise(Result(SearchResults, ApiError)) {
   let body =
     json.object([
       #("query", json.string(query)),
@@ -34,7 +37,13 @@ pub fn search(query: String, limit: Int) -> Promise(Result(SearchResults, ApiErr
 }
 
 pub fn search_results_decoder() -> decode.Decoder(SearchResults) {
-  use patients <- decode.field("patients", decode.list(patients.patient_decoder()))
-  use studies <- decode.field("studies", decode.list(studies.study_detail_decoder()))
+  use patients <- decode.field(
+    "patients",
+    decode.list(patients.patient_decoder()),
+  )
+  use studies <- decode.field(
+    "studies",
+    decode.list(studies.study_detail_decoder()),
+  )
   decode.success(SearchResults(patients: patients, studies: studies))
 }

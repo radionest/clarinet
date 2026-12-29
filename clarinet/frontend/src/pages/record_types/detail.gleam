@@ -51,7 +51,9 @@ pub fn update(
   case msg {
     NoOp -> #(model, effect.none(), [])
     LoadMore -> #(model, effect.none(), [
-      shared.FetchMoreBucket(bucket.Records(bucket.query_with_record_type(model.name))),
+      shared.FetchMoreBucket(
+        bucket.Records(bucket.query_with_record_type(model.name)),
+      ),
     ])
   }
 }

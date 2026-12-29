@@ -58,21 +58,25 @@ pub fn update(
   shared: Shared,
 ) -> #(Model, Effect(Msg), List(OutMsg)) {
   case msg {
-    UpdateEmail(value) ->
-      #(Model(..model, email: value), effect.none(), [])
+    UpdateEmail(value) -> #(Model(..model, email: value), effect.none(), [])
 
-    UpdatePassword(value) ->
-      #(Model(..model, password: value), effect.none(), [])
+    UpdatePassword(value) -> #(
+      Model(..model, password: value),
+      effect.none(),
+      [],
+    )
 
-    UpdatePasswordConfirm(value) ->
-      #(Model(..model, password_confirm: value), effect.none(), [])
+    UpdatePasswordConfirm(value) -> #(
+      Model(..model, password_confirm: value),
+      effect.none(),
+      [],
+    )
 
     Submit -> {
       // Guard against double-submit — same rationale as login.Submit.
       use <- bool.lazy_guard(model.loading, fn() { #(model, effect.none(), []) })
       case validate(model) {
-        Some(err) ->
-          #(Model(..model, error: Some(err)), effect.none(), [])
+        Some(err) -> #(Model(..model, error: Some(err)), effect.none(), [])
         None -> {
           let request =
             models.RegisterRequest(email: model.email, password: model.password)
@@ -87,14 +91,17 @@ pub fn update(
       }
     }
 
-    RegisterResult(Ok(user)) ->
-      #(Model(..model, loading: False), effect.none(), [
+    RegisterResult(Ok(user)) -> #(
+      Model(..model, loading: False),
+      effect.none(),
+      [
         shared.SetUser(user),
         shared.ShowSuccess(
           "Registration successful! Welcome to " <> shared.project_name <> ".",
         ),
         shared.Navigate(router.Home),
-      ])
+      ],
+    )
 
     RegisterResult(Error(err)) -> {
       let error_msg = case err {
@@ -106,7 +113,11 @@ pub fn update(
         types.NetworkError(msg) -> "Network error: " <> msg
         _ -> "Registration failed. Please try again."
       }
-      #(Model(..model, loading: False, error: Some(error_msg)), effect.none(), [])
+      #(
+        Model(..model, loading: False, error: Some(error_msg)),
+        effect.none(),
+        [],
+      )
     }
   }
 }
@@ -145,10 +156,9 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
         html.div([attribute.class("register-footer")], [
           html.p([attribute.class("text-muted")], [
             html.text("Already have an account? "),
-            html.a(
-              [attribute.href(router.route_to_path(router.Login))],
-              [html.text("Login here")],
-            ),
+            html.a([attribute.href(router.route_to_path(router.Login))], [
+              html.text("Login here"),
+            ]),
           ]),
         ]),
       ]),
@@ -162,10 +172,9 @@ fn register_form(model: Model) -> Element(Msg) {
     [
       // Email field
       html.div([attribute.class("form-group")], [
-        html.label(
-          [attribute.for("reg-email"), attribute.class("form-label")],
-          [html.text("Email")],
-        ),
+        html.label([attribute.for("reg-email"), attribute.class("form-label")], [
+          html.text("Email"),
+        ]),
         html.input([
           attribute.class("form-input"),
           attribute.type_("email"),

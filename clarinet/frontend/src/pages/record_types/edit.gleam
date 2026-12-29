@@ -138,7 +138,8 @@ pub fn view(model: Model, shared: Shared) -> Element(Msg) {
 }
 
 /// JSON Schema for the RecordType edit form
-const record_type_edit_schema = "{
+const record_type_edit_schema =
+  "{
   \"type\": \"object\",
   \"properties\": {
     \"description\": {
@@ -355,7 +356,9 @@ fn level_to_json(level: types.DicomQueryLevel) -> json.Json {
   }
 }
 
-fn dict_to_json_string(d: option.Option(dict.Dict(String, String))) -> json.Json {
+fn dict_to_json_string(
+  d: option.Option(dict.Dict(String, String)),
+) -> json.Json {
   case d {
     Some(dict_val) -> {
       let entries =

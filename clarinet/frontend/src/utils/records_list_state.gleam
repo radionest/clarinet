@@ -41,9 +41,7 @@ pub fn common_comparator(
         )
       })
     "patient" ->
-      Ok(fn(a: Record, b: Record) {
-        string.compare(a.patient_id, b.patient_id)
-      })
+      Ok(fn(a: Record, b: Record) { string.compare(a.patient_id, b.patient_id) })
     _ -> Error(Nil)
   }
 }

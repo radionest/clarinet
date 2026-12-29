@@ -59,7 +59,10 @@ pub fn get_record(id: String) -> Promise(Result(Record, ApiError)) {
 // Build the URL used as `<a href download>` to fetch an OUTPUT file.
 // Cookie auth is automatic; the backend's `Content-Disposition: attachment`
 // triggers the browser's native download flow.
-pub fn output_file_download_url(record_id: String, file_name: String) -> String {
+pub fn output_file_download_url(
+  record_id: String,
+  file_name: String,
+) -> String {
   http_client.api_url("/records/" <> record_id <> "/output-files/" <> file_name)
 }
 
@@ -701,7 +704,9 @@ pub fn get_available_types() -> Promise(
 /// Claim a random unassigned pending record of `record_type_name` from the pool
 /// (POST /records/claim-next). The record is assigned to the caller and set to
 /// inwork; a 404 means the pool holds no claimable record of that type.
-pub fn claim_next(record_type_name: String) -> Promise(Result(Record, ApiError)) {
+pub fn claim_next(
+  record_type_name: String,
+) -> Promise(Result(Record, ApiError)) {
   let path =
     "/records/claim-next?record_type_name="
     <> uri.percent_encode(record_type_name)
@@ -824,8 +829,7 @@ pub fn get_hydrated_schema(
   |> promise.map(fn(res) {
     let nil_value = dynamic.nil()
     case res {
-      Ok(data) if data == nil_value ->
-        Error(types.ServerError(204, "No schema"))
+      Ok(data) if data == nil_value -> Error(types.ServerError(204, "No schema"))
       Ok(data) -> Ok(json_utils.dynamic_to_string(data))
       Error(err) -> Error(err)
     }

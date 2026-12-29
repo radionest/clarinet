@@ -73,10 +73,10 @@ pub fn load_sync() -> ClientSettings {
   let data = storage.load_dict_sync(storage.Local, settings_key)
   ClientSettings(
     storage_path_client: dict.get(data, storage_path_field)
-      |> result.lazy_unwrap(fn() {
-        cookie.get_cookie(cookie_name_for(config.base_path()))
-      })
-      |> non_empty,
+    |> result.lazy_unwrap(fn() {
+      cookie.get_cookie(cookie_name_for(config.base_path()))
+    })
+    |> non_empty,
   )
 }
 

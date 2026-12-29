@@ -18,7 +18,10 @@ fn make_user(role_names: List(String), is_superuser: Bool) -> models.User {
   )
 }
 
-fn make_record(user_id: option.Option(String), shared_editing: Bool) -> models.Record {
+fn make_record(
+  user_id: option.Option(String),
+  shared_editing: Bool,
+) -> models.Record {
   models.Record(
     id: Some(42),
     context_info: None,

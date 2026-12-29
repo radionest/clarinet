@@ -101,10 +101,7 @@ pub fn apply_filters_record_type_test() {
 pub fn apply_filters_patient_test() {
   let r1 = make_record(1, types.Pending, "ct", "alice", None)
   let r2 = make_record(2, types.Pending, "ct", "bob", None)
-  record_filters.apply_filters(
-    [r1, r2],
-    dict.from_list([#("patient", "bob")]),
-  )
+  record_filters.apply_filters([r1, r2], dict.from_list([#("patient", "bob")]))
   |> should.equal([r2])
 }
 
@@ -230,8 +227,7 @@ pub fn user_options_empty_list_returns_only_all_users_test() {
 }
 
 pub fn user_options_includes_unassigned_when_present_test() {
-  let users =
-    dict.from_list([#("uid-a", make_user("uid-a", "alice@test"))])
+  let users = dict.from_list([#("uid-a", make_user("uid-a", "alice@test"))])
   // Backend places the sentinel at index 0 when applicable.
   let options =
     record_filters.user_options(
@@ -250,10 +246,8 @@ pub fn user_options_includes_unassigned_when_present_test() {
 }
 
 pub fn user_options_skips_unassigned_when_absent_test() {
-  let users =
-    dict.from_list([#("uid-a", make_user("uid-a", "alice@test"))])
-  let values =
-    record_filters.user_options(["uid-a"], users, t) |> list_values
+  let users = dict.from_list([#("uid-a", make_user("uid-a", "alice@test"))])
+  let values = record_filters.user_options(["uid-a"], users, t) |> list_values
   values
   |> contains(record_filters.unassigned_user_value)
   |> should.equal(False)
@@ -275,8 +269,7 @@ pub fn user_options_preserves_backend_order_test() {
       #("uid-a", make_user("uid-a", "alice@test")),
       #("uid-b", make_user("uid-b", "bob@test")),
     ])
-  let options =
-    record_filters.user_options(["uid-a", "uid-b"], users, t)
+  let options = record_filters.user_options(["uid-a", "uid-b"], users, t)
   case options {
     [_all, first, second] -> {
       first.0 |> should.equal("uid-a")

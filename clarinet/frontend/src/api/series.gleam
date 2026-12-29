@@ -2,11 +2,11 @@
 import api/http_client
 import api/models.{type Series}
 import api/types.{type ApiError}
-import utils/status
 import gleam/dynamic/decode
 import gleam/javascript/promise.{type Promise}
 import gleam/option.{None}
 import gleam/result
+import utils/status
 
 // Get a single series by UID
 pub fn get_series(series_uid: String) -> Promise(Result(Series, ApiError)) {
@@ -39,7 +39,11 @@ pub fn series_base_decoder() -> decode.Decoder(Series) {
     None,
     decode.optional(decode.int),
   )
-  use anon_uid <- decode.optional_field("anon_uid", None, decode.optional(decode.string))
+  use anon_uid <- decode.optional_field(
+    "anon_uid",
+    None,
+    decode.optional(decode.string),
+  )
   use study_uid <- decode.field("study_uid", decode.string)
 
   decode.success(models.Series(
@@ -74,7 +78,11 @@ fn series_detail_decoder() -> decode.Decoder(Series) {
     None,
     decode.optional(decode.int),
   )
-  use anon_uid <- decode.optional_field("anon_uid", None, decode.optional(decode.string))
+  use anon_uid <- decode.optional_field(
+    "anon_uid",
+    None,
+    decode.optional(decode.string),
+  )
   use study_uid <- decode.field("study_uid", decode.string)
   use study <- decode.optional_field(
     "study",
@@ -104,9 +112,21 @@ fn series_detail_decoder() -> decode.Decoder(Series) {
 fn study_base_decoder() -> decode.Decoder(models.Study) {
   use study_uid <- decode.field("study_uid", decode.string)
   use date <- decode.field("date", decode.string)
-  use anon_uid <- decode.optional_field("anon_uid", None, decode.optional(decode.string))
-  use study_description <- decode.optional_field("study_description", None, decode.optional(decode.string))
-  use modalities_in_study <- decode.optional_field("modalities_in_study", None, decode.optional(decode.string))
+  use anon_uid <- decode.optional_field(
+    "anon_uid",
+    None,
+    decode.optional(decode.string),
+  )
+  use study_description <- decode.optional_field(
+    "study_description",
+    None,
+    decode.optional(decode.string),
+  )
+  use modalities_in_study <- decode.optional_field(
+    "modalities_in_study",
+    None,
+    decode.optional(decode.string),
+  )
   use patient_id <- decode.field("patient_id", decode.string)
 
   decode.success(models.Study(
@@ -174,7 +194,11 @@ fn record_base_decoder() -> decode.Decoder(models.Record) {
     decode.optional(decode.string),
   )
   use is_editable <- decode.optional_field("is_editable", True, decode.bool)
-  use shared_editing <- decode.optional_field("shared_editing", False, decode.bool)
+  use shared_editing <- decode.optional_field(
+    "shared_editing",
+    False,
+    decode.bool,
+  )
   use display_anon_id <- decode.optional_field(
     "display_anon_id",
     None,

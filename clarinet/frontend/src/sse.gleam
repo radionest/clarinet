@@ -53,7 +53,12 @@ pub type OutMsg {
 }
 
 pub fn init() -> Model {
-  Model(state: Idle, has_connected_once: False, watchdog: None, last_frame_ms: 0)
+  Model(
+    state: Idle,
+    has_connected_once: False,
+    watchdog: None,
+    last_frame_ms: 0,
+  )
 }
 
 pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
@@ -81,8 +86,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
       [SseConnected(reconnected: model.has_connected_once)],
     )
 
-    Event(event_source.MessageReceived(text)) ->
-      handle_frame(model, text)
+    Event(event_source.MessageReceived(text)) -> handle_frame(model, text)
 
     // CLOSED (401/503/404): stop, no reconnect, no Logout (see plan deviation #8).
     Event(event_source.Errored(2)) -> #(
@@ -124,7 +128,10 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg), List(OutMsg)) {
   }
 }
 
-fn handle_frame(model: Model, text: String) -> #(Model, Effect(Msg), List(OutMsg)) {
+fn handle_frame(
+  model: Model,
+  text: String,
+) -> #(Model, Effect(Msg), List(OutMsg)) {
   let now = time.now_ms()
   case sse_events.decode_frame(text) {
     Ok(sse_events.Entity(e)) -> #(

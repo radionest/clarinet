@@ -84,7 +84,8 @@ pub fn fire(
   status_override: Option(String),
   plan_digest: String,
 ) -> Promise(Result(FireResponse, ApiError)) {
-  let body = trigger_body(record_id, trigger_kind, status_override, Some(plan_digest))
+  let body =
+    trigger_body(record_id, trigger_kind, status_override, Some(plan_digest))
   http_client.post(base_path <> "/fire", body)
   |> promise.map(fn(res) {
     result.try(res, http_client.decode_response(

@@ -34,7 +34,11 @@ pub type ProjectInfo {
 
 fn viewer_info_decoder() -> decode.Decoder(ViewerInfo) {
   use name <- decode.field("name", decode.string)
-  use pacs_name <- decode.optional_field("pacs_name", None, decode.optional(decode.string))
+  use pacs_name <- decode.optional_field(
+    "pacs_name",
+    None,
+    decode.optional(decode.string),
+  )
   decode.success(ViewerInfo(name:, pacs_name:))
 }
 
@@ -46,7 +50,11 @@ fn project_info_decoder() -> decode.Decoder(ProjectInfo) {
     decode.string,
   )
   use project_description <- decode.field("project_description", decode.string)
-  use viewers <- decode.optional_field("viewers", [], decode.list(viewer_info_decoder()))
+  use viewers <- decode.optional_field(
+    "viewers",
+    [],
+    decode.list(viewer_info_decoder()),
+  )
   use sse_enabled <- decode.optional_field("sse_enabled", False, decode.bool)
   use anon_per_study <- decode.optional_field(
     "anon_per_study_patient_id",
@@ -77,5 +85,9 @@ fn project_info_decoder() -> decode.Decoder(ProjectInfo) {
 
 pub fn get_project_info() -> Promise(Result(ProjectInfo, ApiError)) {
   use data <- promise.map_try(http_client.get("/info"))
-  http_client.decode_response(data, project_info_decoder(), "Invalid project info")
+  http_client.decode_response(
+    data,
+    project_info_decoder(),
+    "Invalid project info",
+  )
 }

@@ -126,9 +126,12 @@ fn picker_html() -> String {
       ..initial,
       record_load_status: load_status.Loaded,
       workflow_load_status: load_status.Loaded,
-      workflow_graph: Some(
-        WorkflowGraph(nodes: [], edges: [], width: 100.0, height: 100.0),
-      ),
+      workflow_graph: Some(WorkflowGraph(
+        nodes: [],
+        edges: [],
+        width: 100.0,
+        height: 100.0,
+      )),
       trigger_picker: execute.PickerOpen("record_type:p", StatusTrigger, None),
     ),
     ctx,

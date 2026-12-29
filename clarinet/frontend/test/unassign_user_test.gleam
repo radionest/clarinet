@@ -138,7 +138,11 @@ pub fn admin_online_users_loaded_sets_ids_test() {
 
 pub fn admin_presence_online_inserts_user_test() {
   let #(model, _eff, out) =
-    admin.update(make_admin_model(), admin.PresenceChanged("u9", True), make_shared())
+    admin.update(
+      make_admin_model(),
+      admin.PresenceChanged("u9", True),
+      make_shared(),
+    )
   model.online_user_ids |> set.contains("u9") |> should.be_true
   out |> should.equal([])
 }

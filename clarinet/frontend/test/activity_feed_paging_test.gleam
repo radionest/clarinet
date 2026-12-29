@@ -246,7 +246,10 @@ pub fn silent_refresh_keeps_in_flight_page_and_page_still_applies_test() {
       events_offset: 2,
     )
   let #(loading_model, _eff, _out) =
-    activity_feed.update(model0, activity_feed.LoadMore(activity_feed.EventsTab))
+    activity_feed.update(
+      model0,
+      activity_feed.LoadMore(activity_feed.EventsTab),
+    )
   loading_model.events_loading_more |> should.be_true
   let dispatched_more_gen = loading_model.events_more_gen
 
@@ -304,7 +307,10 @@ pub fn filter_change_invalidates_in_flight_events_page_test() {
       events_offset: 1,
     )
   let #(loading_model, _eff, _out) =
-    activity_feed.update(model0, activity_feed.LoadMore(activity_feed.EventsTab))
+    activity_feed.update(
+      model0,
+      activity_feed.LoadMore(activity_feed.EventsTab),
+    )
   loading_model.events_loading_more |> should.be_true
   loading_model.events_more_gen
   |> should.equal(model0.events_more_gen + 1)
@@ -331,7 +337,10 @@ pub fn filter_change_invalidates_in_flight_events_page_test() {
   after_late |> should.equal(after_filter)
 
   let #(restarted, _eff4, _out4) =
-    activity_feed.update(after_filter, activity_feed.LoadMore(activity_feed.EventsTab))
+    activity_feed.update(
+      after_filter,
+      activity_feed.LoadMore(activity_feed.EventsTab),
+    )
   restarted.events_loading_more |> should.be_true
   restarted.events_more_gen |> should.equal(after_filter.events_more_gen + 1)
 }
@@ -366,7 +375,10 @@ pub fn runs_filter_change_invalidates_in_flight_page_test() {
   after_late.runs |> list.map(fn(r) { r.id }) |> should.equal(["r1"])
 
   let #(restarted, _eff4, _out4) =
-    activity_feed.update(after_filter, activity_feed.LoadMore(activity_feed.RunsTab))
+    activity_feed.update(
+      after_filter,
+      activity_feed.LoadMore(activity_feed.RunsTab),
+    )
   restarted.runs_loading_more |> should.be_true
   restarted.runs_more_gen |> should.equal(after_filter.runs_more_gen + 1)
 }
@@ -595,7 +607,10 @@ pub fn success_and_restart_clear_more_failed_flag_test() {
     )
   reloaded.events_more_failed |> should.be_false
   let #(retried, _eff, _out) =
-    activity_feed.update(failed_model, activity_feed.Retry(activity_feed.RunsTab))
+    activity_feed.update(
+      failed_model,
+      activity_feed.Retry(activity_feed.RunsTab),
+    )
   retried.runs_more_failed |> should.be_false
 
   // Remaining tab/branches: runs MoreLoaded Ok, events/runs first-page Ok arms
@@ -669,13 +684,13 @@ pub fn success_and_restart_clear_more_failed_flag_test() {
   runs_added_ok.runs_more_failed |> should.be_false
 
   let #(runs_reloaded, _eff, _out) =
-    activity_feed.update(
-      failed_model,
-      activity_feed.RunStatusSelected("done"),
-    )
+    activity_feed.update(failed_model, activity_feed.RunStatusSelected("done"))
   runs_reloaded.runs_more_failed |> should.be_false
 
   let #(events_retried, _eff, _out) =
-    activity_feed.update(failed_model, activity_feed.Retry(activity_feed.EventsTab))
+    activity_feed.update(
+      failed_model,
+      activity_feed.Retry(activity_feed.EventsTab),
+    )
   events_retried.events_more_failed |> should.be_false
 }

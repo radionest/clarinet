@@ -336,7 +336,10 @@ pub fn submit_button(
 }
 
 // Cancel button
-pub fn cancel_button(text text: String, on_click on_click: msg) -> Element(msg) {
+pub fn cancel_button(
+  text text: String,
+  on_click on_click: msg,
+) -> Element(msg) {
   html.button(
     [
       attribute.type_("button"),

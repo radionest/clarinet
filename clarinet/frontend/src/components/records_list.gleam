@@ -319,7 +319,7 @@ fn header_row(
             sort_col,
             sort_dir,
             config.on_column_click,
-          )
+          ),
         ]
         False -> []
       },

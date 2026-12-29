@@ -1,10 +1,10 @@
 // Study detail page — self-contained MVU module
 import api/info.{type ViewerInfo}
 import api/models.{type Record, type Series, type Study}
-import cache
-import cache/bucket
 import api/studies
 import api/types.{type ApiError, AuthError}
+import cache
+import cache/bucket
 import clarinet_frontend/i18n.{type Key}
 import components/entity_link
 import components/load_more
@@ -116,18 +116,18 @@ pub fn update(
     ])
 
     LoadMore -> #(model, effect.none(), [
-      shared.FetchMoreBucket(bucket.Records(bucket.query_with_study(model.study_uid))),
+      shared.FetchMoreBucket(
+        bucket.Records(bucket.query_with_study(model.study_uid)),
+      ),
     ])
 
     OpenAddRecord ->
       case dict.get(shared.cache.studies, model.study_uid) {
         Ok(s) -> #(model, effect.none(), [
-          shared.OpenCreateRecordModal(
-            shared.StudyArgs(
-              patient_id: s.patient_id,
-              study_uid: model.study_uid,
-            ),
-          ),
+          shared.OpenCreateRecordModal(shared.StudyArgs(
+            patient_id: s.patient_id,
+            study_uid: model.study_uid,
+          )),
         ])
         Error(_) -> #(model, effect.none(), [
           shared.ShowError("Study not loaded yet"),

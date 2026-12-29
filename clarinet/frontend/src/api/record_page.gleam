@@ -20,5 +20,9 @@ pub fn decoder(
     decode.optional(decode.string),
   )
   use total <- decode.optional_field("total", None, decode.optional(decode.int))
-  decode.success(RecordPage(items: items, next_cursor: next_cursor, total: total))
+  decode.success(RecordPage(
+    items: items,
+    next_cursor: next_cursor,
+    total: total,
+  ))
 }

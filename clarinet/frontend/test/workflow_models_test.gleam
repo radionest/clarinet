@@ -208,10 +208,7 @@ pub fn fire_decoder_test() {
 // --- pipeline_name_from_id helper ---
 
 pub fn pipeline_name_from_id_test() {
-  should.equal(
-    workflow_models.pipeline_name_from_id("pipeline:p1"),
-    Some("p1"),
-  )
+  should.equal(workflow_models.pipeline_name_from_id("pipeline:p1"), Some("p1"))
   should.equal(
     workflow_models.pipeline_name_from_id("record_type:wf-parent"),
     None,
@@ -283,10 +280,7 @@ pub fn is_dispatchable_node_test() {
     workflow_models.is_dispatchable_node("pipeline_step:p1::0"),
     False,
   )
-  should.equal(
-    workflow_models.is_dispatchable_node("record_type:foo"),
-    False,
-  )
+  should.equal(workflow_models.is_dispatchable_node("record_type:foo"), False)
   should.equal(workflow_models.is_dispatchable_node("entity:series"), False)
   should.equal(workflow_models.is_dispatchable_node("plain"), False)
 }

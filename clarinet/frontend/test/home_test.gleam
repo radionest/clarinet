@@ -240,9 +240,11 @@ pub fn drained_type_is_deselected_test() {
 
 // --- Rendered state ---
 
-const enabled_take_task_button = "<button class=\"btn btn-primary\" type=\"button\">Take a task</button>"
+const enabled_take_task_button =
+  "<button class=\"btn btn-primary\" type=\"button\">Take a task</button>"
 
-const disabled_take_task_button = "<button class=\"btn btn-primary\" disabled type=\"button\">Take a task</button>"
+const disabled_take_task_button =
+  "<button class=\"btn btn-primary\" disabled type=\"button\">Take a task</button>"
 
 pub fn restored_type_is_rendered_selected_test() {
   storage_mock.install()

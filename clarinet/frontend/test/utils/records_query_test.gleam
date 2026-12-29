@@ -28,8 +28,7 @@ pub fn from_filters_empty_test() {
 }
 
 pub fn from_filters_status_test() {
-  let q =
-    records_query.from_filters(dict.from_list([#("status", "failed")]))
+  let q = records_query.from_filters(dict.from_list([#("status", "failed")]))
   q.record_status |> should.equal(Some("failed"))
 }
 
@@ -81,8 +80,7 @@ pub fn from_filters_invalid_study_series_value_is_ignored_test() {
 pub fn from_filters_user_uuid_test() {
   // An explicit user id pins wo_user=Some(False) so the backend's
   // include_unassigned widening can't mix free records into the result.
-  let q =
-    records_query.from_filters(dict.from_list([#("user", "uid-xyz")]))
+  let q = records_query.from_filters(dict.from_list([#("user", "uid-xyz")]))
   q.user_id |> should.equal(Some("uid-xyz"))
   q.wo_user |> should.equal(Some(False))
 }
@@ -118,8 +116,7 @@ pub fn parse_sort_missing_defaults_to_id_asc_test() {
 }
 
 pub fn parse_sort_patient_asc_test() {
-  let filters =
-    dict.from_list([#("sort", "patient"), #("sort_dir", "asc")])
+  let filters = dict.from_list([#("sort", "patient"), #("sort_dir", "asc")])
   records_query.parse_sort_from_filters(filters)
   |> should.equal(PatientAsc)
 }
@@ -144,8 +141,7 @@ pub fn parse_sort_user_desc_test() {
 }
 
 pub fn parse_sort_modality_desc_test() {
-  let filters =
-    dict.from_list([#("sort", "modality"), #("sort_dir", "desc")])
+  let filters = dict.from_list([#("sort", "modality"), #("sort_dir", "desc")])
   records_query.parse_sort_from_filters(filters)
   |> should.equal(ModalityDesc)
 }
@@ -157,8 +153,7 @@ pub fn parse_sort_study_date_asc_test() {
 }
 
 pub fn parse_sort_study_date_desc_test() {
-  let filters =
-    dict.from_list([#("sort", "study_date"), #("sort_dir", "desc")])
+  let filters = dict.from_list([#("sort", "study_date"), #("sort_dir", "desc")])
   records_query.parse_sort_from_filters(filters)
   |> should.equal(StudyDateDesc)
 }
@@ -172,8 +167,7 @@ pub fn parse_sort_unknown_column_falls_back_test() {
 // --- with_user_scope: layers user filter on a query ---
 
 pub fn with_user_scope_overrides_user_id_test() {
-  let scoped =
-    records_query.with_user_scope(bucket.default_query(), "user-42")
+  let scoped = records_query.with_user_scope(bucket.default_query(), "user-42")
   scoped.user_id |> should.equal(Some("user-42"))
   scoped.wo_user |> should.equal(None)
 }

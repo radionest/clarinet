@@ -111,19 +111,16 @@ pub fn th_sortable(
   }
   // The clickable element is a <button> inside <th> so it is keyboard-
   // focusable and screen readers announce it as a control.
-  html.th(
-    [attribute.class(cls), attribute.attribute("aria-sort", aria_sort)],
-    [
-      html.button(
-        [
-          attribute.type_("button"),
-          attribute.class("table-sort-trigger"),
-          event.on_click(on_click_for(key)),
-        ],
-        [html.text(label <> arrow)],
-      ),
-    ],
-  )
+  html.th([attribute.class(cls), attribute.attribute("aria-sort", aria_sort)], [
+    html.button(
+      [
+        attribute.type_("button"),
+        attribute.class("table-sort-trigger"),
+        event.on_click(on_click_for(key)),
+      ],
+      [html.text(label <> arrow)],
+    ),
+  ])
 }
 
 pub fn th_static(label: String) -> Element(msg) {

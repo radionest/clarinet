@@ -76,10 +76,26 @@ pub fn delete_patient(id: String) -> Promise(Result(Nil, ApiError)) {
 // Patient decoder
 pub fn patient_decoder() -> decode.Decoder(Patient) {
   use id <- decode.field("id", decode.string)
-  use name <- decode.optional_field("name", None, decode.optional(decode.string))
-  use anon_id <- decode.optional_field("anon_id", None, decode.optional(decode.string))
-  use anon_name <- decode.optional_field("anon_name", None, decode.optional(decode.string))
-  use auto_id <- decode.optional_field("auto_id", None, decode.optional(decode.int))
+  use name <- decode.optional_field(
+    "name",
+    None,
+    decode.optional(decode.string),
+  )
+  use anon_id <- decode.optional_field(
+    "anon_id",
+    None,
+    decode.optional(decode.string),
+  )
+  use anon_name <- decode.optional_field(
+    "anon_name",
+    None,
+    decode.optional(decode.string),
+  )
+  use auto_id <- decode.optional_field(
+    "auto_id",
+    None,
+    decode.optional(decode.int),
+  )
   use patient_studies <- decode.optional_field(
     "studies",
     None,
