@@ -29,7 +29,7 @@ from clarinet.services.recordflow import record, flow, series, file  # flow is a
 record('first-check')
     .on_status('finished')
     .if_(record('first-check').data.verdict != record('second-review').data.verdict)
-    .add_record('comparison-adjudication', context_info='Verdict disagreement')
+    .add_record('comparison-adjudication', parent_record_id=42, context_info='Verdict disagreement')
 
 # Invalidate dependent records when parent data is updated
 record('master-model')
