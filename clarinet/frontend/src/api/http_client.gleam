@@ -108,67 +108,78 @@ pub fn process_response(
     404 -> promise.resolve(Error(types.ServerError(404, "Not Found")))
     400 -> promise.resolve(Error(types.ValidationError([])))
     422 -> {
-      // RecordDataValidationError envelope: {"detail": "...", "errors": [...]}.
-      // Backwards-compatible: a legacy {"detail": "..."} (plain
-      // ValidationError) decodes as Error from field_errors_decoder and
-      // falls back to ServerError(422, detail). Empty `errors` list is also
-      // treated as the legacy shape — the server-side constructor for
-      // RecordDataValidationError forbids zero errors, so a real structured
-      // 422 always has at least one entry.
+      // Three shapes reach the SPA: the RecordDataValidationError envelope
+      // {"detail": "...", "errors": [...]} (→ ValidationError), a `code`
+      // envelope such as the INPUT grid-mismatch verdict (GRID_MISMATCH) or
+      // INVALID_PATIENT_IDENTIFIER (→ StructuredError, like any other 4xx
+      // with a `code`), and the legacy {"detail": "..."} — including
+      // FastAPI's request-validation list — which stays ServerError(422, …).
+      // Empty `errors` is treated as the legacy shape: the server-side
+      // constructor for RecordDataValidationError forbids zero errors.
+      // The decision itself lives in error_from_422_body.
       use body_result <- promise.await(fetch.read_text_body(response))
       case body_result {
-        Ok(text_response) -> {
-          let err = case
-            json.parse(text_response.body, field_errors_decoder())
-          {
-            Ok(errors) if errors != [] -> types.ValidationError(errors)
-            _ -> {
-              let detail = case
-                json.parse(
-                  text_response.body,
-                  decode.at(["detail"], decode.string),
-                )
-              {
-                Ok(msg) -> msg
-                Error(_) -> "Validation failed"
-              }
-              types.ServerError(422, detail)
-            }
-          }
-          promise.resolve(Error(err))
-        }
+        Ok(text_response) ->
+          promise.resolve(Error(error_from_422_body(text_response.body)))
         Error(_) ->
           promise.resolve(Error(types.ServerError(422, "Validation failed")))
       }
     }
     code -> {
+      // Try to upgrade to StructuredError when the server provides a
+      // machine-readable `code` field (and optional `metadata`).
+      // Fires for any 4xx with a `code` envelope, not only 409 — the 422
+      // arm now shares this helper too.
+      // Falls back to ServerError when `code` is absent (e.g. raw
+      // HTTPException(409) in record/auth routers).
       use body_result <- promise.await(fetch.read_text_body(response))
       case body_result {
-        Ok(text_response) -> {
-          let detail = case json.parse(
-            text_response.body,
-            decode.at(["detail"], decode.string),
-          ) {
-            Ok(msg) -> msg
-            Error(_) -> "Server error"
-          }
-          // Try to upgrade to StructuredError when the server provides a
-          // machine-readable `code` field (and optional `metadata`).
-          // Fires for any 4xx with a `code` envelope, not only 409.
-          // Falls back to ServerError when `code` is absent (e.g. raw
-          // HTTPException(409) in record/auth routers).
-          let err = case
-            json.parse(text_response.body, structured_payload_decoder())
-          {
-            Ok(#(error_code, metadata)) ->
-              types.StructuredError(error_code, detail, metadata)
-            Error(_) -> types.ServerError(code, detail)
-          }
-          promise.resolve(Error(err))
-        }
-        Error(_) -> promise.resolve(Error(types.ServerError(code, "Server error")))
+        Ok(text_response) ->
+          promise.resolve(
+            Error(error_from_body(code, "Server error", text_response.body)),
+          )
+        Error(_) ->
+          promise.resolve(Error(types.ServerError(code, "Server error")))
       }
     }
+  }
+}
+
+/// Maps a 422 body onto the error the SPA sees. Three shapes are emitted by
+/// the backend: the field-errors envelope `{"detail", "errors": [...]}` of
+/// RecordDataValidationError (→ `ValidationError`), a `code` envelope such as
+/// `{"detail", "code": "GRID_MISMATCH"}` (→ `StructuredError`), and the
+/// legacy `{"detail"}` — including FastAPI's request-validation list — which
+/// stays `ServerError(422, detail)`.
+///
+/// Public so `test/http_client_test.gleam` can exercise it — `process_response`
+/// takes a `fetch.FetchBody`, which only the FFI can construct.
+pub fn error_from_422_body(body: String) -> types.ApiError {
+  case json.parse(body, field_errors_decoder()) {
+    Ok(errors) if errors != [] -> types.ValidationError(errors)
+    _ -> error_from_body(422, "Validation failed", body)
+  }
+}
+
+/// Maps an error body onto `StructuredError` when it carries a machine-readable
+/// `code` (with optional `metadata`), else `ServerError(status, detail)`.
+/// `fallback_detail` is used when the body has no string `detail`.
+///
+/// Public so `test/http_client_test.gleam` can exercise it — `process_response`
+/// takes a `fetch.FetchBody`, which only the FFI can construct.
+pub fn error_from_body(
+  status: Int,
+  fallback_detail: String,
+  body: String,
+) -> types.ApiError {
+  let detail = case json.parse(body, decode.at(["detail"], decode.string)) {
+    Ok(msg) -> msg
+    Error(_) -> fallback_detail
+  }
+  case json.parse(body, structured_payload_decoder()) {
+    Ok(#(error_code, metadata)) ->
+      types.StructuredError(error_code, detail, metadata)
+    Error(_) -> types.ServerError(status, detail)
   }
 }
 

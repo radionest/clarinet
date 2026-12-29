@@ -19,9 +19,11 @@ pub type ApiError {
   ServerError(code: Int, message: String)
   // Structured server error carrying a machine-readable code and optional
   // metadata. Emitted on any 4xx response whose body contains a `code`
-  // field — not limited to 409 (e.g. a future 422 with `code` would land
-  // here too). Currently produced by EntityAlreadyExistsError handler and
-  // record-quota errors (RECORD_LIMIT_REACHED / UNIQUE_PER_USER).
+  // field — not limited to 409: the 422s carrying a top-level `code`
+  // (GRID_MISMATCH, INVALID_PATIENT_IDENTIFIER) land here too, while a 422
+  // with an `errors` array is ValidationError instead. The variant carries
+  // no HTTP status. Currently produced by EntityAlreadyExistsError handler
+  // and record-quota errors (RECORD_LIMIT_REACHED / UNIQUE_PER_USER).
   StructuredError(
     error_code: String,
     message: String,
