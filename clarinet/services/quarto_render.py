@@ -20,8 +20,10 @@ import json
 import os
 import re
 import shutil
+import signal
 import site
 import sys
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -45,8 +47,10 @@ _KERNEL_ERROR_MARKERS = re.compile(r"ModuleNotFoundError|Jupyter is not availabl
 # end. Failure messages keep this many characters counted back from there.
 _ERROR_TAIL_CHARS = 4000
 
-# Terminal colour codes quarto emits even when stdout and stderr are pipes.
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# Terminal escape sequences quarto emits even when stdout and stderr are pipes:
+# CSI (parameters incl. private ``?`` like cursor hide/show, intermediates, any
+# final byte) and OSC (window title, hyperlinks) ended by BEL or ST (ESC \).
+_ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
 
 
 def _is_executable(path: Path) -> bool:
@@ -288,8 +292,12 @@ async def _materialize_data(
 
 
 def _clean_output(text: str) -> str:
-    """Drop ANSI escape sequences and carriage returns from captured quarto output."""
-    return _ANSI_RE.sub("", text).replace("\r", "")
+    """Drop terminal escape sequences and put carriage-return updates on their own lines.
+
+    CRLF stays a single line break; a bare CR (progress-bar redraw) becomes a
+    line break so successive redraws do not glue into one long pseudo-line.
+    """
+    return _ANSI_RE.sub("", text).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _failure_tail(text: str, log_path: Path) -> str:
@@ -311,11 +319,50 @@ def _failure_tail(text: str, log_path: Path) -> str:
 
 
 def _read_log(path: Path) -> str:
-    """Contents of quarto's own log file; ``""`` when it is absent or unreadable."""
+    """Contents of quarto's own log file; ``""`` when it is absent or unreadable.
+
+    A missing log is expected when quarto is killed before creating it. Other
+    read failures (permissions, I/O error) are logged so an empty fallback is
+    not mistaken for a render that wrote nothing to its log.
+    """
     try:
         return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    except FileNotFoundError:
         return ""
+    except OSError as exc:
+        logger.warning(f"Failed to read Quarto log {path}: {exc}")
+        return ""
+
+
+async def _kill_process_tree(proc: asyncio.subprocess.Process) -> None:
+    """Kill ``proc`` and its child processes, close its pipes and reap it.
+
+    ``bin/quarto`` is a shell wrapper that runs ``deno`` without ``exec`` and a
+    render spawns further tools (pandoc, LaTeX), so killing only ``proc`` leaves
+    them running and appending to the log after a timeout. On POSIX ``proc`` is
+    started with ``start_new_session=True``, making ``proc.pid`` the process-group
+    id so ``SIGKILL`` reaches the whole group; Windows ignores ``start_new_session``
+    and has no ``killpg``, so ``taskkill /T`` terminates the tree there.
+    """
+    if sys.platform == "win32":
+        killer = await asyncio.create_subprocess_exec(
+            "taskkill",
+            "/F",
+            "/T",
+            "/PID",
+            str(proc.pid),
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await killer.communicate()
+    else:
+        with suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    # Also kills proc if still running and closes pipe transports left open by
+    # the cancelled communicate(), so open fds and unclosed-transport warnings
+    # do not leak in the worker loop; Process has no public pipe-close method.
+    proc._transport.close()  # type: ignore[attr-defined]
+    await proc.wait()
 
 
 async def _invoke_quarto(
@@ -353,14 +400,14 @@ async def _invoke_quarto(
         env=env,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
     )
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_seconds)
     except TimeoutError as exc:
-        proc.kill()
-        await proc.wait()
-        # The cancelled communicate() took its pipes with it; the log file keeps
-        # what quarto had printed so far.
+        await _kill_process_tree(proc)
+        # The cancelled communicate() discarded what it had buffered; the log
+        # file keeps what quarto had printed so far.
         log_text = _clean_output(await asyncio.to_thread(_read_log, log_path))
         message = f"quarto render timed out after {timeout_seconds:.0f}s for format {fmt.value}"
         tail = _failure_tail(log_text, log_path)
@@ -468,12 +515,12 @@ async def _kernel_diagnostics(env: dict[str, str]) -> str:
             env=env,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
         )
         try:
             _, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
         except TimeoutError:
-            proc.kill()
-            await proc.wait()
+            await _kill_process_tree(proc)
             return ""
     except OSError:
         return ""

@@ -249,16 +249,17 @@ status means renders will find their kernel.
 render (the `error` field of `status.json` and of the status endpoint, also
 shown as the hover tooltip on the failed render's Retry button) carries the
 *end* of quarto's output — its last 4000 characters, trimmed to a line
-boundary, with colour codes removed — because quarto prints the failing
-traceback last, after the progress lines of every file it rendered. When
-text was dropped, a `[... N characters omitted; full log: <path> ...]` marker
-after the error prefix gives the omitted size and the complete log's path.
+boundary, with terminal escape codes removed and carriage-return progress
+updates on their own lines — because quarto prints the failing traceback
+last, after the progress lines of every file it rendered. When text was
+dropped, a `[... N characters omitted; full log: <path> ...]` marker after
+the error prefix gives the omitted size and the complete log's path.
 Quarto writes that log to `quarto.<format>.log` in the render directory,
 beside `status.json` — read it for everything before the tail; it is removed
 with the render directory by `clarinet quarto cleanup`. A non-zero exit that
 left stdout and stderr empty after cleaning reports the tail of that log
-instead; a timeout also reports its last lines (or just the timeout line
-when the log is empty).
+instead; a timeout stops the render's process tree and also reports its last
+lines (or just the timeout line when the log is empty).
 
 Two Quarto features are deliberately **not** supported: `--execute-params`
 (papermill) and `cache: true` (jupyter-cache) — their packages are not
