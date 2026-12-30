@@ -762,10 +762,11 @@
   `status.json` and logged by the worker kept the first 2000 characters of
   quarto's output — for a multi-chapter book, the progress lines of its
   opening chapters — while quarto prints the failing traceback last, so the
-  cause was lost. The message now carries the last 4000 characters with
-  terminal colour codes removed, so it can be about twice as long as before
-  and it names the complete log's path on the server: quarto now also writes
-  its full output to `quarto.<format>.log` in the render directory (removed
+  cause was lost. The message now carries the end of quarto's output (up to
+  4000 characters trimmed to a line boundary, with terminal colour codes
+  removed) and, when text was omitted, a marker naming the dropped size and
+  the complete log's path on the server: quarto now also writes its full
+  output to `quarto.<format>.log` in the render directory (removed
   with it by `clarinet quarto cleanup`). A render that times out reports the
   last lines quarto had written instead of nothing, and a render that left
   its output pipes empty falls back to that log.

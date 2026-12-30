@@ -330,8 +330,9 @@ async def _invoke_quarto(
 
     Shared by the single-file (:func:`_run_quarto`) and book (:func:`_run_quarto_book`)
     paths. The environment is built from scratch (``build_render_env``) so secrets never
-    reach executed chunks; output collection is left to the caller. Quarto also keeps its
-    complete output in ``render_dir/quarto.<format>.log``; failure messages carry its tail.
+    reach executed chunks. Quarto also keeps its complete output in
+    ``render_dir/quarto.<format>.log``. Non-zero exits report the stderr/stdout
+    tail (or the log's tail when both pipes are empty); timeouts report the log's tail.
     """
     tmp_dir = render_dir / "tmp"
     await asyncio.to_thread(tmp_dir.mkdir, parents=True, exist_ok=True)

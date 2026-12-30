@@ -245,15 +245,20 @@ interpreter). `clarinet quarto status` runs `quarto check` in the same minimal
 environment real renders use and prints the kernel interpreter, so a green
 status means renders will find their kernel.
 
-**A render fails and the error does not say why** — the error shown for a
-render is the *end* of quarto's output (its last 4000 characters, colour
-codes removed), because quarto prints the failing traceback last, after the
-progress lines of every file it rendered. When text was dropped, the message
-starts with a marker saying how much and naming the complete log. Quarto
-writes that log to `quarto.<format>.log` in the render directory, beside
-`status.json` — read it for everything before the tail; it is removed with
-the render directory by `clarinet quarto cleanup`. A render that times out
-reports the last lines of that log.
+**A render fails and the error does not say why** — the error for a failed
+render (the `error` field of `status.json` and of the status endpoint, also
+shown as the hover tooltip on the failed render's Retry button) carries the
+*end* of quarto's output — its last 4000 characters, trimmed to a line
+boundary, with colour codes removed — because quarto prints the failing
+traceback last, after the progress lines of every file it rendered. When
+text was dropped, a `[... N characters omitted; full log: <path> ...]` marker
+after the error prefix gives the omitted size and the complete log's path.
+Quarto writes that log to `quarto.<format>.log` in the render directory,
+beside `status.json` — read it for everything before the tail; it is removed
+with the render directory by `clarinet quarto cleanup`. A non-zero exit that
+left stdout and stderr empty after cleaning reports the tail of that log
+instead; a timeout also reports its last lines (or just the timeout line
+when the log is empty).
 
 Two Quarto features are deliberately **not** supported: `--execute-params`
 (papermill) and `cache: true` (jupyter-cache) — their packages are not
