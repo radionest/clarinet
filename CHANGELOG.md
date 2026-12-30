@@ -617,6 +617,13 @@
 
 ### Fixed
 
+- **The generated `alembic.ini` example works with multiple version directories.**
+  Existing projects must edit their own file to use the example. Put
+  `version_path_separator = os` on a line by itself and change both
+  `%%(here)s` placeholders in `version_locations` to `%(here)s`. Use
+  `%(here)s/alembic/versions` for the third directory so it works outside
+  the project. Separate directories with a colon on POSIX or a semicolon
+  on Windows, adjusting them if you move the file between platforms.
 - **Framed scripts keep stdout for their own output.** The `@script` frame no
   longer writes to stdout: its run epilogue (the tally summary with recorded
   failures and the `DRY-RUN` rerun hint), `ctx.would()` dry-run lines and the

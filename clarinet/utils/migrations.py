@@ -1,6 +1,7 @@
 """Database migration utilities using Alembic."""
 
 import asyncio
+import os
 from functools import partial
 from logging.config import fileConfig
 from pathlib import Path
@@ -80,25 +81,21 @@ def generate_alembic_ini(project_path: Path | None = None) -> str:
     # version location specification; This defaults
     # to alembic/versions.  When using multiple version
     # directories, initial revisions must be specified with --version-path.
-    # The path separator used here should be the separator specified by "version_path_separator" below.
-    # version_locations = %%(here)s/bar:%%(here)s/bat:alembic/versions
+    # When moving this file between POSIX and Windows, update the separators below.
+    # version_locations = %(here)s/bar{os.pathsep}%(here)s/bat{os.pathsep}%(here)s/alembic/versions
 
-    # version path separator; As mentioned above, this is the character used to split
-    # version_locations. The default separator is OS dependent, but a forward slash is
-    # recommended. Valid values for version_path_separator are:
+    # Valid values for version_path_separator include:
     #
     # version_path_separator = :
     # version_path_separator = ;
     # version_path_separator = space
-    version_path_separator = os  # Use os.pathsep.
+    # Use os.pathsep (':' on POSIX and ';' on Windows).
+    version_path_separator = os
     # path_separator (Alembic >= 1.16) supersedes version_path_separator; both are
     # set so newer Alembic does not warn and older versions keep the legacy key.
     # No inline comment on the value: Alembic validates it strictly and ini
     # inline comments are not stripped.
     path_separator = os
-    # Default and recommended is 'os', which uses os.pathsep.
-    # If this key is omitted entirely, it falls back to the legacy behavior of
-    # splitting on ':' on Windows and ';' on all other platforms.
 
     # set to 'true' to search source files recursively
     # in each "version_locations" directory
@@ -360,8 +357,10 @@ def get_alembic_config(project_path: Path | None = None) -> Config:
         )
 
     config = Config(str(alembic_ini))
-    # Set the script location to absolute path
-    config.set_main_option("script_location", str(project_path / "alembic"))
+    # ConfigParser interpolates %(here)s recursively, including '%' in directory names.
+    parser = config.file_config
+    parser.set(parser.default_section, "here", parser.defaults()["here"].replace("%", "%%"))
+    config.set_main_option("script_location", str(project_path / "alembic").replace("%", "%%"))
     # Set the database URL from settings (sync — Alembic uses synchronous SQLAlchemy)
     config.set_main_option("sqlalchemy.url", settings.sync_database_url)
 
