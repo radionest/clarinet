@@ -35,6 +35,13 @@ def test_compute_plan_hash_ignores_artifacts(plan_dir: Path) -> None:
     assert fp.compute_plan_hash(plan_dir) == before
 
 
+@pytest.mark.parametrize("suffix", [".PYC", ".PYO", ".LOG", ".SWP", ".TMP", ".LoG", ".TmP"])
+def test_compute_plan_hash_ignores_artifact_suffix_case(plan_dir: Path, suffix: str) -> None:
+    before = fp.compute_plan_hash(plan_dir)
+    (plan_dir / f"scratch{suffix}").write_bytes(b"noise")
+    assert fp.compute_plan_hash(plan_dir) == before
+
+
 def test_compute_plan_hash_missing_root(tmp_path: Path) -> None:
     assert fp.compute_plan_hash(tmp_path / "nope") == hashlib.sha256().hexdigest()
 

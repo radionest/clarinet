@@ -37,7 +37,7 @@ def _is_source_file(p: Path) -> bool:
     return (
         p.is_file()
         and not _SKIP_DIR_PARTS & set(p.parts)
-        and p.suffix not in _SKIP_SUFFIXES
+        and p.suffix.lower() not in _SKIP_SUFFIXES
         and p.name not in _SKIP_NAMES
         and not p.name.endswith("~")  # editor backups
     )
